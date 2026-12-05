@@ -24,6 +24,7 @@ import type { ShipKind } from "../generated/ShipKind";
 import { zoneRects } from "../settings/maps";
 import { useMapDisplay, type MapDisplay } from "./map-display";
 import { MapLayers } from "./map-overlays";
+import { at } from "./motion";
 import { popup, popupItem } from "../ui/styles";
 import { attempt } from "../ui/attempt";
 
@@ -195,15 +196,6 @@ function named(display: MapDisplay, kind: string) {
   if (kind === "box") return display.boxNames;
   if (kind === "ore") return display.oreNames;
   return false;
-}
-
-type Flying = { x: number; y: number; target: { x: number; y: number } | null; arrivesIn: number };
-
-/** Where something flying is `elapsed` milliseconds after the server said. */
-function at(p: Flying, elapsed: number) {
-  if (!p.target || p.arrivesIn <= 0) return { x: p.x, y: p.y };
-  const done = Math.min(1, elapsed / p.arrivesIn);
-  return { x: p.x + (p.target.x - p.x) * done, y: p.y + (p.target.y - p.y) * done };
 }
 
 /** The time of the current animation frame, every frame while `active`. */
@@ -516,7 +508,7 @@ export function SpaceMap({ id, game }: { id: string; game: GameView }) {
           scene={game}
           elapsed={elapsed}
           zones={profile}
-          layers={<MapLayers game={game} unit={width / 400} />}
+          layers={<MapLayers game={game} unit={width / 400} elapsed={elapsed} />}
           trail={trail}
         />
       </MenuContextTrigger>

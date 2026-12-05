@@ -16,7 +16,7 @@ use tokio::sync::broadcast;
 use crate::AbortOnDrop;
 use crate::api::{
     AccountGroup, AccountInput, AccountOptions, AccountRotation, AccountStatus, AccountView,
-    ApiError, BoardEntry, Brush, Call, ClanOutcome, FleetEvent, FleetNpc, GameView,
+    ApiError, BoardEntry, Brush, Call, ClanOutcome, FleetEvent, FleetNpc, FleetShip, GameView,
     GateAvailability, HangarView, LoadoutTemplate, LoginInput, LoginView, ModuleKind, NamedProfile,
     NamedRotationPlan, NamedSchedule, Profile, ProxyInput, QuestView, Recovery, Reply,
     RotationPlan, RotationView, Schedule, Server, SessionView, ShipCommand, ShipKind,
@@ -1997,17 +1997,22 @@ impl State {
         self.live.entry(id.to_owned()).or_default()
     }
 
-    /// The NPCs the other accounts online on `id`'s server and map see, for its view.
-    fn fleet_npcs(&self, id: &str, game: &GameView) -> Vec<FleetNpc> {
+    /// The NPCs the other accounts online on `id`'s server and map see, and those accounts, for
+    /// its view.
+    fn fleet(&self, id: &str, game: &GameView) -> (Vec<FleetNpc>, Vec<FleetShip>) {
         let server = |id: &str| (self.live.get(id)?.session.as_ref()).map(|(s, _)| s.as_str());
         let Some(mine) = server(id) else {
-            return Vec::new();
+            return Default::default();
         };
         let others = (self.accounts.iter())
             .filter(|a| a.id != id && self.status_of(&a.id) == Status::Online)
             .filter(|a| server(&a.id) == Some(mine))
             .filter_map(|a| Some((a.name.as_str(), self.live.get(&a.id)?.game.as_ref()?)));
-        fleet_npcs(game, others)
+        let others: Vec<_> = others.collect();
+        (
+            fleet_npcs(game, others.iter().copied()),
+            fleet_ships(game, others.iter().map(|(_, g)| *g)),
+        )
     }
 
     fn view(&self, account: &Account) -> AccountView {
@@ -2051,7 +2056,7 @@ impl State {
                 })
                 .map(Box::new),
             game: live.and_then(|l| l.game.clone()).map(|mut game| {
-                game.fleet_npcs = self.fleet_npcs(&account.id, &game);
+                (game.fleet_npcs, game.fleet_ships) = self.fleet(&account.id, &game);
                 Box::new(game)
             }),
             running: live.is_some_and(|l| l.running),
@@ -2068,16 +2073,37 @@ impl State {
     }
 }
 
+/// Whether everyone on `map` shares it: not a gate, where every player has their own copy.
+fn shared_map(map: u32) -> bool {
+    let name = game::world::map_name(map);
+    let mut name = name.bytes();
+    name.next().is_some_and(|c| c.is_ascii_digit()) && name.next() == Some(b'-')
+}
+
+/// The `others` on `mine`'s map that it doesn't see itself, on shared maps only.
+fn fleet_ships<'a>(mine: &GameView, others: impl Iterator<Item = &'a GameView>) -> Vec<FleetShip> {
+    if !shared_map(mine.map_id) {
+        return Vec::new();
+    }
+    let seen = |name: &str| mine.ships.iter().any(|s| s.name == name);
+    (others.filter(|g| g.map_id == mine.map_id && !seen(&g.hero_name)))
+        .map(|g| FleetShip {
+            name: g.hero_name.clone(),
+            x: g.x,
+            y: g.y,
+            target: g.target.clone(),
+            arrives_in: g.arrives_in,
+        })
+        .collect()
+}
+
 /// The NPCs the `others` (by account name) see on `mine`'s map that it doesn't, each once: on
 /// shared maps only, as every player has their own copy of a gate.
 fn fleet_npcs<'a>(
     mine: &GameView,
     others: impl Iterator<Item = (&'a str, &'a GameView)>,
 ) -> Vec<FleetNpc> {
-    let name = game::world::map_name(mine.map_id);
-    let mut name = name.bytes();
-    let shared = name.next().is_some_and(|c| c.is_ascii_digit()) && name.next() == Some(b'-');
-    if !shared {
+    if !shared_map(mine.map_id) {
         return Vec::new();
     }
     let mut seen: std::collections::HashSet<i32> = (mine.ships.iter()).map(|s| s.id).collect();
@@ -2090,6 +2116,8 @@ fn fleet_npcs<'a>(
                     name: ship.name.clone(),
                     x: ship.x,
                     y: ship.y,
+                    target: ship.target.clone(),
+                    arrives_in: ship.arrives_in,
                     by: by.to_owned(),
                 });
             }
@@ -4189,5 +4217,24 @@ mod fleet_npc_tests {
         let gate = seeing(51, &[]);
         let other = seeing(51, &[(20, true)]);
         assert!(fleet_npcs(&gate, [("b", &other)].into_iter()).is_empty());
+    }
+
+    #[test]
+    fn shows_the_other_accounts_on_the_map_that_it_doesnt_see() {
+        // Mine sees player s21 (account c's hero); b is out of sight, d on another map.
+        let mine = seeing(1, &[(21, false)]);
+        let named = |mut g: GameView, name: &str| {
+            g.hero_name = name.into();
+            g
+        };
+        let (b, c, d) = (
+            named(seeing(1, &[]), "b"),
+            named(seeing(1, &[]), "s21"),
+            named(seeing(2, &[]), "d"),
+        );
+        let ships = fleet_ships(&mine, [&b, &c, &d].into_iter());
+        let names: Vec<_> = ships.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["b"]);
+        assert!(fleet_ships(&seeing(51, &[]), [&b].into_iter()).is_empty());
     }
 }

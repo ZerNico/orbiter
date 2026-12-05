@@ -1743,6 +1743,7 @@ impl World {
                 })
                 .collect(),
             fleet_npcs: Vec::new(),
+            fleet_ships: Vec::new(),
             hero_name: hero.name.clone(),
             clan_tag: hero.clan_tag.clone(),
             config: self.config,

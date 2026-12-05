@@ -1,5 +1,5 @@
-// What the map draws over the game: the P.E.T. locator's ping, the NPCs the fleet's other accounts
-// see on the map (its crowd NPC map), the bot's uptime and the event log's last lines. Each behind
+// What the map draws over the game: the P.E.T. locator's ping, the fleet's other accounts on the
+// map and the NPCs they see (its crowd NPC map), the bot's uptime and the event log's last lines. Each behind
 // its Map display toggle.
 
 import type { ReactNode } from "react";
@@ -7,6 +7,7 @@ import { arrivedAt } from "../client";
 import type { AccountView } from "../generated/AccountView";
 import type { GameView } from "../generated/GameView";
 import { useMapDisplay } from "./map-display";
+import { at } from "./motion";
 import { RightPanels } from "./map-panels";
 import { useNow } from "../ui/now";
 import { hms } from "../ui/format";
@@ -17,13 +18,46 @@ const LOG_SHOWN = 12_000;
 const LOG_FADE = 2_000;
 
 /** In the map's SVG, over the ships, under the hero. */
-export function MapLayers({ game, unit }: { game: GameView; unit: number }) {
+export function MapLayers({
+  game,
+  unit,
+  elapsed,
+}: {
+  game: GameView;
+  unit: number;
+  elapsed: number;
+}) {
   const display = useMapDisplay();
   const ping = game.petLocator;
+  const npcs = game.fleetNpcs.map((npc) => ({ ...npc, ...at(npc, elapsed) }));
+  const ships = game.fleetShips.map((ship) => ({ ...ship, ...at(ship, elapsed) }));
   return (
     <>
+      {display.fleetShips &&
+        ships.map((ship) => (
+          <g key={`s${ship.name}`} className="pointer-events-none">
+            <circle
+              cx={ship.x}
+              cy={ship.y}
+              r={unit * 2}
+              className="fill-none stroke-ok/70"
+              strokeWidth={unit / 2.5}
+            />
+            <text
+              x={ship.x}
+              y={ship.y + unit * 5.5}
+              fontSize={unit * 3.5}
+              textAnchor="middle"
+              paintOrder="stroke"
+              strokeWidth={unit * 0.8}
+              className="fill-ok/70 stroke-bg"
+            >
+              {ship.name}
+            </text>
+          </g>
+        ))}
       {display.fleetNpcs &&
-        game.fleetNpcs.map((npc) => (
+        npcs.map((npc) => (
           <rect
             key={`f${npc.id}`}
             x={npc.x - unit * 1.5}
@@ -40,7 +74,7 @@ export function MapLayers({ game, unit }: { game: GameView; unit: number }) {
         ))}
       {display.fleetNpcs &&
         display.npcNames &&
-        game.fleetNpcs.map((npc) => (
+        npcs.map((npc) => (
           <text
             key={`fn${npc.id}`}
             x={npc.x}

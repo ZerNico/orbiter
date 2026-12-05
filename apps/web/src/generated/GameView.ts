@@ -8,6 +8,7 @@ import type { ClanPaid } from "./ClanPaid";
 import type { ClanView } from "./ClanView";
 import type { DispatchGateView } from "./DispatchGateView";
 import type { FleetNpc } from "./FleetNpc";
+import type { FleetShip } from "./FleetShip";
 import type { FocusView } from "./FocusView";
 import type { GgGateView } from "./GgGateView";
 import type { GroupView } from "./GroupView";
@@ -192,6 +193,11 @@ log: Array<LogLineView>,
  * Filled by the fleet.
  */
 fleetNpcs: Array<FleetNpc>, 
+/**
+ * The fleet's other accounts on this server and map that this one doesn't see. Filled by the
+ * fleet.
+ */
+fleetShips: Array<FleetShip>, 
 /**
  * The hero's name, and its clan's tag (empty without a clan).
  */

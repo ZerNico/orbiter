@@ -261,6 +261,9 @@ pub struct GameView {
     /// NPCs the fleet's other accounts on this server and map see that this one doesn't.
     /// Filled by the fleet.
     pub fleet_npcs: Vec<FleetNpc>,
+    /// The fleet's other accounts on this server and map that this one doesn't see. Filled by the
+    /// fleet.
+    pub fleet_ships: Vec<FleetShip>,
     /// The hero's name, and its clan's tag (empty without a clan).
     pub hero_name: String,
     pub clan_tag: String,
@@ -346,7 +349,22 @@ pub struct FleetNpc {
     pub name: String,
     pub x: i32,
     pub y: i32,
+    /// Where it is flying, while it flies, and in how many milliseconds it gets there.
+    pub target: Option<MapPoint>,
+    pub arrives_in: u32,
     pub by: String,
+}
+
+/// Another account of the fleet on the same map: its hero's name, where, and where it flies.
+#[derive(Serialize, TS, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FleetShip {
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+    pub target: Option<MapPoint>,
+    pub arrives_in: u32,
 }
 
 /// What the Auto Range Detector learnt of an NPC: the

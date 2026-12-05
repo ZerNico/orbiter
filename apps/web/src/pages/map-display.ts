@@ -21,6 +21,7 @@ export const MAP_DISPLAY = [
       { key: "npcs", label: "NPCs", on: true },
       { key: "npcNames", label: "NPC names", on: true },
       { key: "fleetNpcs", label: "Fleet NPCs", on: true },
+      { key: "fleetShips", label: "Fleet ships", on: true },
       { key: "players", label: "Players", on: true },
       { key: "playerNames", label: "Player names", on: true },
       { key: "factionColors", label: "Faction colors", on: true },
