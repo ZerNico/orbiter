@@ -82,6 +82,14 @@ impl Stall {
         (self.since, self.best) = (now, (hp, shield));
     }
 
+    /// Parked again: the count goes on while hull and shield stand where it stood, so the
+    /// module's turns in between (flying off and back) don't restart it.
+    fn park(&mut self, now: Ms, hp: i64, shield: i64) {
+        if self.since == 0 || self.best != (hp, shield) {
+            self.arm(now, hp, shield);
+        }
+    }
+
     /// Whether the repair's stalled now; anything firing, or the hull or shield rising, starts
     /// the count again.
     fn stalled(&mut self, now: Ms, hp: i64, shield: i64, reset: bool) -> bool {
@@ -96,10 +104,11 @@ impl Stall {
         true
     }
 
-    /// No repair now: stalled at this very hull, not long ago.
+    /// No repair now: stalled at this hull or lower, not long ago. A lower hull doesn't start
+    /// another wait, since nothing repaired the higher one; a risen one shows repair works again.
     fn suppresses(&mut self, now: Ms, hp: i64) -> bool {
         match self.stalled {
-            Some((at, until)) if at == hp && now < until => true,
+            Some((at, until)) if hp <= at && now < until => true,
             _ => {
                 self.stalled = None;
                 false
@@ -495,7 +504,7 @@ impl Safety {
         self.escape = Escaping::Waiting;
         if self.parked.is_none() {
             self.second = Second::Idle;
-            self.stall.arm(now, hp, i64::from(hero.shield));
+            self.stall.park(now, hp, i64::from(hero.shield));
         }
         let parked = *self.parked.get_or_insert(Parked {
             since: now,
@@ -1265,6 +1274,32 @@ mod tests {
     }
 
     #[test]
+    fn a_repair_that_never_progresses_lets_go_though_the_module_flies_off_between_waits() {
+        let profile = Profile::default();
+        let mut safety = Safety::new(1);
+        let mut world = world(450);
+        tick(&mut safety, &world, &profile, 100);
+        world.hero.as_mut().unwrap().motion = Motion::still(2000, 1000);
+        assert_eq!(tick(&mut safety, &world, &profile, 350), (false, None));
+        // Each time the wait times out the module flies off, and the ship is parked afresh.
+        let (mut free, mut released) = (0, None);
+        for now in (2350..400_350).step_by(2000) {
+            if tick(&mut safety, &world, &profile, now).0 {
+                free += 1;
+                world.hero.as_mut().unwrap().motion = Motion::still(2000, 4000);
+                if safety.escaping() == Escaping::None {
+                    released = Some(now);
+                    break;
+                }
+            } else if free > 0 {
+                world.hero.as_mut().unwrap().motion = Motion::still(2000, 1000);
+            }
+        }
+        let released = released.expect("the stalled repair let go");
+        assert!((300_000..320_000).contains(&released), "{released}");
+    }
+
+    #[test]
     fn a_repair_that_never_progresses_lets_the_module_go_on() {
         let profile = Profile::default();
         let mut safety = Safety::new(1);
@@ -1282,12 +1317,14 @@ mod tests {
         assert_eq!(free, 6);
         assert_eq!(tick(&mut safety, &world, &profile, 300_350), (true, None));
         assert_eq!(safety.escaping(), Escaping::None);
-        // Not repaired again on that hull for 30 min…
+        // Not repaired again on that hull or a lower one for 30 min…
         assert_eq!(tick(&mut safety, &world, &profile, 301_000), (true, None));
-        // …but once it changes.
         set_hp(&mut world, 440, 302_000);
-        assert!(!tick(&mut safety, &world, &profile, 302_000).0);
-        assert_eq!(safety.escaping(), Escaping::Repair);
+        assert_eq!(tick(&mut safety, &world, &profile, 302_000), (true, None));
+        // …but once it rises.
+        set_hp(&mut world, 460, 303_000);
+        assert!(!tick(&mut safety, &world, &profile, 303_000).0);
+        assert_eq!(safety.escaping(), Escaping::Waiting);
     }
 
     #[test]
