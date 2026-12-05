@@ -6,6 +6,7 @@ import type { GameSummary } from "./GameSummary";
 import type { GateAvailability } from "./GateAvailability";
 import type { LoginView } from "./LoginView";
 import type { ModuleKind } from "./ModuleKind";
+import type { Pact } from "./Pact";
 import type { ProxyView } from "./ProxyView";
 import type { RotationView } from "./RotationView";
 import type { Server } from "./Server";
@@ -78,4 +79,8 @@ group?: string,
 /**
  * The module it runs now (its profile's, or what the hour, an event or a gate put instead).
  */
-module: ModuleKind, };
+module: ModuleKind, 
+/**
+ * The in-game group it forms or keeps together, leading it.
+ */
+pact?: Pact, };

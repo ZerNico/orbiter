@@ -558,7 +558,7 @@ function Settings({
     case "pet":
       return <PetPage profile={profile} save={save} />;
     case "players":
-      return <PlayersPage profile={profile} game={game} save={save} />;
+      return <PlayersPage name={name} profile={profile} game={game} save={save} />;
     case "group":
       return <GroupPage profile={profile} save={save} />;
     case "modules":

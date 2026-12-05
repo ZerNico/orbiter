@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::api::{
-    AccountRotation, GameView, GateAvailability, ModuleKind, Profile, RotationView, SessionView,
-    ShipCommand, StatsView,
+    AccountRotation, GameView, GateAvailability, GroupView, ModuleKind, Pact, Profile,
+    RotationView, SessionView, ShipCommand, StatsView,
 };
 
 #[derive(Serialize, TS, Clone, Debug, PartialEq)]
@@ -79,6 +79,10 @@ pub struct AccountView {
     pub group: Option<String>,
     /// The module it runs now (its profile's, or what the hour, an event or a gate put instead).
     pub module: ModuleKind,
+    /// The in-game group it forms or keeps together, leading it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pact: Option<Pact>,
 }
 
 /// Where the hero is and how it fares, of its [`GameView`].
@@ -99,6 +103,10 @@ pub struct GameSummary {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub doing: Option<String>,
+    /// The hero's in-game group, if it's in one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub group: Option<GroupView>,
 }
 
 impl From<&GameView> for GameSummary {
@@ -113,6 +121,7 @@ impl From<&GameView> for GameSummary {
             cargo: game.cargo,
             cargo_max: game.cargo_max,
             doing: game.doing.clone(),
+            group: game.group.clone(),
         }
     }
 }

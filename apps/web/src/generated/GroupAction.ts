@@ -2,6 +2,6 @@
 
 /**
  * What to do about the group: leave it; kick a member or make it the leader (leading); invite
- * a player by name; take or turn down an invite.
+ * a player by name or user id; take or turn down an invite.
  */
-export type GroupAction = { "type": "leave" } | { "type": "kick", member: number, } | { "type": "lead", member: number, } | { "type": "invite", name: string, } | { "type": "accept", inviter: number, } | { "type": "decline", inviter: number, };
+export type GroupAction = { "type": "leave" } | { "type": "kick", member: number, } | { "type": "lead", member: number, } | { "type": "invite", name: string, } | { "type": "inviteId", player: number, } | { "type": "accept", inviter: number, } | { "type": "decline", inviter: number, };

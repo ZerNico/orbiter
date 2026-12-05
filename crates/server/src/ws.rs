@@ -145,6 +145,10 @@ async fn handle(
         } => (fleet.import_accounts(file, password, &names, replace, proxies)).await,
         // Waits for the game's answers (12 s at most), not under the fleet's lock.
         Call::ApplyToClan { profile } => fleet.apply_to_clan(&profile).await,
+        // Asks the website (45 s at most), not under the fleet's lock.
+        Call::RefreshPlayerName { profile, player } => {
+            fleet.refresh_player_name(&profile, player).await
+        }
         call => fleet.call(call),
     };
     let reply = match result {

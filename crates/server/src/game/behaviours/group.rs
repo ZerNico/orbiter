@@ -6,6 +6,10 @@
 //! which and its stage; the board's leader for a gate invites the others by id, no tag needed, they
 //! take its invite, and the gate's run waits for them on its stage ([`BoardHold`]). One Orbiter's
 //! accounts on one game server, so no relay.
+//!
+//! The fleet's groups ([`PactRole`], formed from the Fleet page): the leader invites the members
+//! by id, the fleet's accounts among them take its invite, and while it's kept together that goes
+//! on whenever one drops out. Its members count as tagged, and the Group Manager kicks none.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -93,6 +97,20 @@ impl Board {
             .filter(|e| e.group_leader == mine.group_leader)
             .count();
         Some((ready, stage().count()))
+    }
+}
+
+/// The fleet's group the account is in (see [`crate::api::Pact`]): its leader and the others,
+/// by user id.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PactRole {
+    pub leader: i32,
+    pub members: Vec<i32>,
+}
+
+impl PactRole {
+    pub fn has(&self, id: i32) -> bool {
+        self.leader == id || self.members.contains(&id)
     }
 }
 
@@ -233,19 +251,22 @@ impl GroupKeeper {
             self.sightings.clear();
         }
         self.last_map = Some(map);
-        let members = || group.members.iter().filter(|&(&id, _)| id != me);
+        let pact = |id: i32| world.pact.as_ref().is_some_and(|p| p.has(id));
+        // The fleet's group's members stay, whatever the Group Manager would say.
+        let members = || (group.members.iter()).filter(move |&(&id, _)| id != me && !pact(id));
         for (&id, _) in members() {
             if world.ships.contains_key(&id) {
                 self.sightings.insert(id, now);
             }
         }
         self.sightings
-            .retain(|id, _| group.members.contains_key(id));
+            .retain(|id, _| group.members.contains_key(id) && !pact(*id));
         if !due(self.checked_at, CHECK_GAP, now) {
             return;
         }
         self.checked_at = Some(now);
-        self.flagged.retain(|id, _| group.members.contains_key(id));
+        self.flagged
+            .retain(|id, _| group.members.contains_key(id) && !pact(*id));
         // The board's members are kept as invited, but only a tag makes a leader: two accounts on
         // the board would hand the lead back and forth.
         if settings.kick_no_invited
@@ -380,6 +401,55 @@ impl GroupKeeper {
         true
     }
 
+    /// The fleet's group: its leader, leading or in none, invites the next member not in it by
+    /// id while there's room; a member in none takes an invite from any of it. True: it acted.
+    fn pact(
+        &mut self,
+        world: &World,
+        me: i32,
+        group: Option<&Group>,
+        now: Ms,
+        orders: &mut Orders,
+    ) -> bool {
+        let Some(pact) = &world.pact else {
+            return false;
+        };
+        if pact.leader != me {
+            let invite = (world.invites.received.iter())
+                .filter(|(_, _, at)| now < at + INVITE_TIMEOUT)
+                .find(|(from, ..)| pact.has(*from));
+            if group.is_none()
+                && let Some((from, name, _)) = invite
+            {
+                tracing::info!("fleet group: accepting {name}'s invite");
+                orders.group.push(GroupOrder::Accept(*from));
+                return true;
+            }
+            return false;
+        }
+        if group.is_some_and(|g| g.leader != me) {
+            return false;
+        }
+        let members = group.map_or(1, |g| g.members.len());
+        let pending: BTreeSet<_> = world.invites.sent.keys().chain(self.asked.keys()).collect();
+        if (members + pending.len()) as i32 >= cap(group) {
+            return false;
+        }
+        let candidate = pact.members.iter().copied().find(|&id| {
+            id != me
+                && !group.is_some_and(|g| g.members.contains_key(&id))
+                && !pending.contains(&id)
+                && self.invitable(world, id, now)
+        });
+        let Some(id) = candidate else {
+            return false;
+        };
+        tracing::info!("fleet group: inviting {id}");
+        orders.group.push(GroupOrder::InviteId(id));
+        self.asked.insert(id, now);
+        true
+    }
+
     fn kick(&mut self, id: i32, now: Ms, orders: &mut Orders) {
         orders.group.push(GroupOrder::Kick(id));
         self.flagged.remove(&id);
@@ -420,11 +490,14 @@ impl GroupKeeper {
         if now < self.next_action || now < self.paused_until {
             return;
         }
-        // The board's members count as tagged.
+        // The board's members and the fleet's group's count as tagged.
         let tagged = |id: i32, tag: &str| {
-            world.board.mates(me).any(|e| e.user_id == id) || has_tag(profile, id, tag)
+            world.board.mates(me).any(|e| e.user_id == id)
+                || world.pact.as_ref().is_some_and(|p| p.has(id))
+                || has_tag(profile, id, tag)
         };
-        if self.board(world, me, group, now, orders) {
+        self.asked.retain(|_, at| now < *at + INVITE_TIMEOUT);
+        if self.pact(world, me, group, now, orders) || self.board(world, me, group, now, orders) {
             self.next_action = now + ACTION_GAP;
             return;
         }
@@ -446,7 +519,6 @@ impl GroupKeeper {
             }
         }
         // Invite a tagged player, while there's room and it may.
-        self.asked.retain(|_, at| now < *at + INVITE_TIMEOUT);
         let may_invite = group.is_none_or(|g| leading || g.open);
         if settings.auto_invite
             && may_invite
@@ -931,6 +1003,102 @@ mod tests {
             tick(&mut keeper, &world, &Profile::default(), 0),
             [GroupOrder::InviteId(40)]
         );
+    }
+
+    #[test]
+    fn the_fleets_group_leader_invites_its_members_and_they_take_it() {
+        let mut world = world();
+        let profile = Profile::default();
+        let mut keeper = GroupKeeper::default();
+        world.pact = Some(PactRole {
+            leader: 7,
+            members: vec![40, 41],
+        });
+        // Leading: each member invited by id, one at a time, once.
+        assert_eq!(
+            tick(&mut keeper, &world, &profile, 0),
+            [GroupOrder::InviteId(40)]
+        );
+        assert_eq!(
+            tick(&mut keeper, &world, &profile, 1000),
+            [GroupOrder::InviteId(41)]
+        );
+        assert!(tick(&mut keeper, &world, &profile, 2000).is_empty());
+        // Both in: nothing to do. One kicked by the server (a reconnect): invited again once its
+        // invite lapsed.
+        let member = || crate::game::world::Member::default();
+        world.group = Some(Group {
+            leader: 7,
+            max_size: 8,
+            open: false,
+            members: [(7, member()), (40, member())].into_iter().collect(),
+        });
+        assert!(tick(&mut keeper, &world, &profile, 30_000).is_empty());
+        assert_eq!(
+            tick(&mut keeper, &world, &profile, 61_000),
+            [GroupOrder::InviteId(41)]
+        );
+        // As a member: the leader's invite taken, an untagged stranger's not.
+        let mut world = self::world();
+        world.pact = Some(PactRole {
+            leader: 5,
+            members: vec![7],
+        });
+        for (from, name) in [(30, "Other"), (5, "Lead")] {
+            world.apply(
+                &Message::InvitationInitializationCommand(InvitationInitializationCommand {
+                    inviterId: from,
+                    inviterName: name.into(),
+                    candidateId: 7,
+                    ..Default::default()
+                }),
+                0,
+            );
+        }
+        assert_eq!(
+            tick(&mut GroupKeeper::default(), &world, &profile, 1000),
+            [GroupOrder::Accept(5)]
+        );
+    }
+
+    #[test]
+    fn the_group_manager_kicks_none_of_the_fleets_group() {
+        use crate::game::world::{Member, Portal};
+        let mut world = world();
+        world.map_id = Some(2);
+        world.portals.insert(
+            1,
+            Portal {
+                x: 0,
+                y: 0,
+                design: 1,
+            },
+        );
+        let member = |map| Member {
+            map,
+            active: true,
+            ..Member::default()
+        };
+        world.group = Some(Group {
+            leader: 7,
+            max_size: 8,
+            open: false,
+            members: [(7, member(2)), (30, member(4))].into_iter().collect(),
+        });
+        world.pact = Some(PactRole {
+            leader: 7,
+            members: vec![30],
+        });
+        let mut profile = profile();
+        profile.behaviours.group_manager.enabled = true;
+        profile.behaviours.group_manager.kick_no_invited = true;
+        profile.group.invite_tag = Some("mates".into());
+        let mut keeper = GroupKeeper::default();
+        for at in [0, 31_000, 62_000] {
+            let mut orders = Orders::default();
+            keeper.manage(&world, &profile, at, &mut orders);
+            assert!(orders.group.is_empty(), "{at}");
+        }
     }
 
     #[test]

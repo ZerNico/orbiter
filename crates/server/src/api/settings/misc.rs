@@ -76,13 +76,14 @@ pub struct PlayerInfo {
     pub tags: Vec<String>,
 }
 
-/// A name to look up: the tries that failed, and why it was given
-/// up, once it is.
+/// A name to look up, and the tags the player gets once found: the tries that failed, and why
+/// it was given up, once it is.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct PlayerLookup {
     pub name: String,
+    pub tags: Vec<String>,
     pub attempts: u32,
     pub error: Option<String>,
 }

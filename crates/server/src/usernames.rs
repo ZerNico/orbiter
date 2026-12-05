@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use reqwest::header::{ACCEPT, CONTENT_TYPE, REFERER};
 use serde_json::Value;
 
-use crate::api::{PlayerInfo, PlayerLookup, Profile};
+use crate::api::{PlayerLookup, Profile};
 use crate::login::{self, Dosid, snippet};
 
 /// The next call this soon while a scan pass has ids left or a lookup waits…
@@ -181,25 +181,27 @@ pub fn identified(profile: &mut Profile, name: &str, id: Result<u32, String>) ->
     }
 }
 
-/// The queued `name` found as `id`, named `username`: the lookup done, the player kept with it.
+/// The queued `name` found as `id`, named `username`: the lookup done, the player kept with it
+/// and the lookup's tags.
 fn found_id(profile: &mut Profile, name: &str, id: u32, username: &str) -> String {
+    let tags = (profile.player_lookups.iter())
+        .find(|l| l.name == name)
+        .map(|l| l.tags.clone())
+        .unwrap_or_default();
     profile.player_lookups.retain(|l| l.name != name);
     let name = username;
-    match profile.players.get_mut(&id) {
-        Some(player) => {
-            player.username = name.into();
-            format!("queued: updated id={id} '{name}'")
+    let known = profile.players.contains_key(&id);
+    let player = profile.players.entry(id).or_default();
+    player.username = name.into();
+    for tag in tags {
+        if !player.tags.contains(&tag) {
+            player.tags.push(tag);
         }
-        None => {
-            profile.players.insert(
-                id,
-                PlayerInfo {
-                    username: name.into(),
-                    ..PlayerInfo::default()
-                },
-            );
-            format!("queued: added id={id} '{name}'")
-        }
+    }
+    if known {
+        format!("queued: updated id={id} '{name}'")
+    } else {
+        format!("queued: added id={id} '{name}'")
     }
 }
 
@@ -393,6 +395,7 @@ fn url_decode(s: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::PlayerInfo;
 
     #[test]
     fn base62_goes_both_ways() {
@@ -534,6 +537,7 @@ mod tests {
 
         p.player_lookups = vec![PlayerLookup {
             name: "Bull".into(),
+            tags: vec!["mates".into()],
             ..PlayerLookup::default()
         }];
         assert_eq!(
@@ -541,6 +545,8 @@ mod tests {
             "queued: added id=7 'Bull'"
         );
         assert_eq!(p.players[&7].username, "Bull");
+        // Kept with the tags it was added with.
+        assert_eq!(p.players[&7].tags, ["mates"]);
         assert!(p.player_lookups.is_empty());
         // Seen in view, no call.
         p.player_lookups.push(PlayerLookup {

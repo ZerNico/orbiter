@@ -148,6 +148,7 @@ pub(super) fn apply_set(
             proxy_off: !take_proxy && old.is_some_and(|o| o.proxy_off),
             group: old.and_then(|o| o.group.clone()),
             session: old.filter(|_| same_login).and_then(|o| o.session.clone()),
+            pact: old.and_then(|o| o.pact.clone()),
         };
         restored.push(account.id.clone());
         match existing {
