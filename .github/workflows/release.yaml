@@ -57,5 +57,5 @@ jobs:
           name: ${{ github.ref_name }}
           draft: true
           body_path: notes.md
-          files: artifacts/*
+          files: artifacts/**/*
           fail_on_unmatched_files: true
