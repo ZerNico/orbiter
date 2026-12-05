@@ -106,7 +106,9 @@ function AuctionSlotFields({
         />
       </div>
       {listed.length + saved.length === 0 ? (
-        <p className="text-xs text-muted">Lots show once the account's bot got the list.</p>
+        <p className="text-xs text-muted">
+          No lots yet: an account running this profile with Auto Auction on lists them.
+        </p>
       ) : (
         <table className="w-full text-left">
           <thead className="text-xs text-muted">

@@ -29,6 +29,7 @@ import { ChevronDownIcon, EllipsisIcon } from "lucide-react";
 import { Fragment, useRef, useState, type FormEvent } from "react";
 import { confirmDelete } from "../accounts/actions";
 import { call, useAccounts, useClient, useDetails, useGame } from "../client";
+import { dataSource } from "./data-source";
 import type { AccountView } from "../generated/AccountView";
 import type { Profile } from "../generated/Profile";
 import { Button, buttonClass } from "../ui/button";
@@ -532,13 +533,17 @@ function Settings({
   account: AccountView | undefined;
   save: Save;
 }) {
-  // The account's live game and details, sent while a page that shows them is open.
+  // The account's live game and details, sent while a page that shows them is open; the
+  // details (auction lots, recipes, owned items) from a live account that runs this profile.
   const id = account?.id;
+  const accounts = useAccounts();
   const game = useGame(
     page === "players" || page === "tasks" || page === "mapZones" ? id : undefined,
   );
   const details = useDetails(
-    page === "modules" || page === "behaviours" || page === "tasks" ? id : undefined,
+    page === "modules" || page === "behaviours" || page === "tasks"
+      ? dataSource(accounts, account, name)?.id
+      : undefined,
   );
   switch (page) {
     case "general":
