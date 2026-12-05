@@ -1347,8 +1347,9 @@ fn extras(
             LoadoutCount::Exactly { n } => n as usize,
         };
         let mut added = 0;
-        let named = |loot: &str| {
-            items.iter().any(|i| {
+        // Where the row names `loot` (its family's member, a slot CPU for `sle-*`); None: not named.
+        let named_at = |loot: &str| {
+            items.iter().position(|i| {
                 i.loot == loot
                     || (i.loot == SLOT_CPU_ANY && slot_cpu(loot).is_some())
                     || TIERS
@@ -1423,13 +1424,17 @@ fn extras(
                         *w += bonus(id);
                     }
                 }
-                // Full: a fitted item the row doesn't name makes way for the repair bot.
+                // Full: the repair bot takes the place of the fitted item the row wants least
+                // (one it doesn't name first, else the one it names last); never a slot CPU.
                 (Some((id, _)), None)
                     if added < cap && loot_of(&id).is_some_and(|l| TIERS[0].contains(&l)) =>
                 {
-                    if let Some(at) = (ids.iter()).position(|i| {
-                        loot_of(i).is_some_and(|l| !named(l) && slot_cpu(l).is_none())
-                    }) {
+                    let least = (ids.iter().enumerate())
+                        .filter_map(|(at, i)| Some((at, loot_of(i)?)))
+                        .filter(|(_, l)| slot_cpu(l).is_none() && !TIERS[0].contains(l))
+                        .max_by_key(|(_, l)| named_at(l).map_or(usize::MAX, |n| n))
+                        .map(|(at, _)| at);
+                    if let Some(at) = least {
                         ids[at] = id;
                         added += 1;
                     }
@@ -4476,6 +4481,15 @@ mod tests {
         ]);
         let (want, _) = resolve(&t, false, OPEN, &world, &eq);
         // The repair bot in for one of them; the jump CPU waits for room.
-        assert_eq!(want[&(0, On::Ship, "extras")], vec![3, 2]);
+        assert_eq!(want[&(0, On::Ship, "extras")], vec![1, 3]);
+        // Both named: the one named last makes way.
+        eq.configs[0].ship.insert("extras", vec![4, 1]);
+        let t = extras_row(vec![
+            plain(&cpu("alb-x")),
+            plain(&cpu("ajp-01")),
+            plain("equipment_extra_repbot_rep-4"),
+        ]);
+        let (want, _) = resolve(&t, false, OPEN, &world, &eq);
+        assert_eq!(want[&(0, On::Ship, "extras")], vec![3, 1]);
     }
 }
