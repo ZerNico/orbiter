@@ -26,7 +26,8 @@ import {
   SelectValue,
 } from "@ui-sdk/react/select";
 import { ArrowUpRightIcon, ChevronDownIcon, SearchIcon, StarIcon } from "lucide-react";
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { toast } from "@ui-sdk/react/toast";
 import { call, useAccount, useAccountIds } from "../client";
 import type { Act } from "../generated/Act";
 import type { AccountView } from "../generated/AccountView";
@@ -463,6 +464,17 @@ function Page({
   const shown = stale ?? read;
   const view = shown?.view ?? null;
   const live = connection(account, read?.view ?? null);
+  // A new notice (a refused buy, a failed step) also pops up, so it's seen however far down the
+  // page is scrolled.
+  const notice = stale ? null : (view?.page?.notice ?? null);
+  const said = useRef<string | null>(null);
+  useEffect(() => {
+    if (notice && notice !== said.current) {
+      const title = WINDOWS.find((w) => w.id === window)?.label ?? "In-game";
+      toast({ title, description: notice, type: "error" });
+    }
+    said.current = notice;
+  }, [notice, window]);
   // The form fields' edits, until saved or reverted.
   const [edits, setEdits] = useState<Record<string, FieldValue>>({});
   const runner: Runner = {
