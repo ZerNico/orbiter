@@ -42,6 +42,7 @@ import {
 } from "../ui/styles";
 import { AccountBackupDialog } from "./account-backup";
 import { deleteAccount, toggleConnection } from "./actions";
+import { formKey, savedFields } from "./form-key";
 import { CaptchaSolverDialog } from "./captcha-solver";
 import { grouped, serverOf, Swatch } from "./groups";
 import { NanaClientDialog } from "./nana-client";
@@ -76,16 +77,24 @@ function Body({ initial }: { initial: string | undefined }) {
   const [filter, setFilter] = useState("");
   // Bumped by Revert, to rebuild the form from the saved account.
   const [revision, setRevision] = useState(0);
+  // The saved fields the form was built from, while it has unsaved edits.
+  const [held, setHeld] = useState<string | null>(null);
 
   const account = accounts.find((a) => a.id === selected);
+  const saved = savedFields(account);
   const typed = words(filter);
   const shown = accounts.filter((a) => matches(`${a.name} ${serverOf(a)}`, typed));
   const sections = grouped(shown, groups);
   const anyGroup = sections.some((s) => s.group);
 
+  function select(id: string) {
+    setSelected(id);
+    setHeld(null);
+  }
+
   async function remove(target: AccountView) {
     if (!(await deleteAccount(target))) return;
-    setSelected(accounts.find((a) => a.id !== target.id)?.id ?? NEW);
+    select(accounts.find((a) => a.id !== target.id)?.id ?? NEW);
     if (viewing === target.id) void navigate({ to: "/" });
   }
 
@@ -102,7 +111,7 @@ function Body({ initial }: { initial: string | undefined }) {
               onValueChange={setFilter}
               className="min-w-0 flex-1"
             />
-            <Button aria-label="Add account" size="icon-lg" onClick={() => setSelected(NEW)}>
+            <Button aria-label="Add account" size="icon-lg" onClick={() => select(NEW)}>
               <PlusIcon aria-hidden="true" />
             </Button>
           </div>
@@ -121,7 +130,7 @@ function Body({ initial }: { initial: string | undefined }) {
                       <button
                         type="button"
                         aria-current={a.id === selected}
-                        onClick={() => setSelected(a.id)}
+                        onClick={() => select(a.id)}
                         className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-muted hover:bg-hover hover:text-fg aria-[current=true]:bg-active aria-[current=true]:text-fg"
                       >
                         <StatusDot status={a.problem ? "offline" : a.status} />
@@ -146,13 +155,17 @@ function Body({ initial }: { initial: string | undefined }) {
         </div>
 
         <AccountForm
-          key={`${selected}/${revision}`}
+          key={formKey(selected, revision, saved, held)}
           account={account}
-          onRevert={() => setRevision((r) => r + 1)}
-          onCancel={() => setSelected(accounts[0]?.id ?? NEW)}
+          onEdit={() => setHeld(saved)}
+          onRevert={() => {
+            setRevision((r) => r + 1);
+            setHeld(null);
+          }}
+          onCancel={() => select(accounts[0]?.id ?? NEW)}
           onDelete={(a) => void remove(a)}
           onCreated={(id) => {
-            setSelected(id);
+            select(id);
             void navigate({ to: "/accounts/$id", params: { id } });
           }}
         />
@@ -166,12 +179,14 @@ type ProxyNote = { ok: boolean | null; text: string } | null;
 
 function AccountForm({
   account,
+  onEdit,
   onRevert,
   onCancel,
   onDelete,
   onCreated,
 }: {
   account: AccountView | undefined;
+  onEdit: () => void;
   onRevert: () => void;
   onCancel: () => void;
   onDelete: (account: AccountView) => void;
@@ -204,6 +219,7 @@ function AccountForm({
   function edit<T>(set: (value: T) => void) {
     return (value: T) => {
       set(value);
+      if (!dirty) onEdit();
       setDirty(true);
     };
   }
