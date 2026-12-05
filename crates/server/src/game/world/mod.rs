@@ -936,6 +936,17 @@ impl World {
     /// there is now.
     fn legacy(&mut self, message: &str, now: Ms) {
         let parts: Vec<&str> = message.split('|').collect();
+        // A credits or uridium change with the total after it (`0|LM|ST|CRE|<change>|<total>`,
+        // or `0|A|URI|…`): the wallet as the server has it now.
+        if let [_, "LM", "ST", kind, _, total, ..] | [_, "A", kind, _, total, ..] = parts.as_slice()
+            && let (Some(hero), Ok(total)) = (self.hero.as_mut(), total.parse::<i64>())
+        {
+            match *kind {
+                "CRE" => hero.credits = total,
+                "URI" => hero.uridium = total,
+                _ => {}
+            }
+        }
         if parts.iter().any(|p| key(p) == "no_lasers_on_board") {
             self.no_lasers_at = Some(now);
         }
@@ -2780,6 +2791,20 @@ mod tests {
         // A large map's station far beyond.
         world.apply(&asset(3, 38000, 24000), 0);
         assert_eq!(world.size(), (NORMAL_MAP.0 * 2, NORMAL_MAP.1 * 2));
+    }
+
+    #[test]
+    fn the_wallet_follows_the_change_lines() {
+        let mut world = crate::game::testing::with_hero(ShipInitializationCommand {
+            userId: 7,
+            credits: 1000,
+            uridium: 50,
+            ..Default::default()
+        });
+        let legacy = |m: &str| Message::LegacyModule(LegacyModule { message: m.into() });
+        world.apply(&legacy("0|LM|ST|CRE|-500|500"), 0);
+        world.apply(&legacy("0|A|URI|20|70"), 0);
+        assert_eq!((world.credits(), world.uridium()), (500, 70));
     }
 
     #[test]
