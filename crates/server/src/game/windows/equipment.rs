@@ -1,7 +1,9 @@
-//! The Equipment page: the flown ship's fit per config, every slot of each row (the empty ones
-//! too), its drones' and P.E.T.'s; the items that fit a free slot put in, a fitted one taken
-//! off, as Auto Loadout moves them. The fit is read anywhere; changing it needs the dock, which
-//! the page's Fly to dock reaches and stays at (see [`ByHand::Dock`]).
+//! The Equipment page: a ship's fit per config (the flown one, or another of the roster picked
+//! in the header), every slot of each row (the empty ones too), its drones' and P.E.T.'s; the
+//! items that fit a free slot put in, a fitted one taken off, as Auto Loadout moves them. The
+//! fit is read anywhere; changing it needs the dock, which the page's Fly to dock reaches and
+//! stays at (see [`ByHand::Dock`]). A move names the ship by its hangar, so another ship's fit
+//! is changed the same way.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -196,16 +198,67 @@ fn strip(
     Some(it)
 }
 
+/// The ship the page shows: the one picked, else the flown one.
+pub(super) fn shown_ship(world: &World) -> Option<i64> {
+    world.picked_ship().or_else(|| world.flown_ship())
+}
+
+/// The shown ship's fit, once read (the flown ship's: the last read, unless the roster says
+/// it's another's).
+pub(super) fn shown(world: &World) -> Option<&Equipment> {
+    match world.picked_ship() {
+        Some(ship) => world.other_fit.as_ref().filter(|e| e.ship == ship),
+        None => {
+            (world.equipment.as_ref()).filter(|e| world.flown_ship().is_none_or(|f| f == e.ship))
+        }
+    }
+}
+
+/// The roster's ships to pick from, the shown one on; none with one ship.
+fn ship_pick(world: &World) -> Vec<Tab> {
+    if world.hangar_ships.len() < 2 {
+        return Vec::new();
+    }
+    let shown = shown_ship(world);
+    (world.hangar_ships.iter())
+        .map(|(id, loot, flown)| {
+            let mut label = item_name(loot);
+            if *flown {
+                label = format!("{label} · flown");
+            }
+            let act = plain(&label, EquipmentAction::EquipmentShip { ship: *id });
+            Tab {
+                id: id.to_string(),
+                label,
+                on: shown == Some(*id),
+                act: Some(act),
+                switch: true,
+            }
+        })
+        .collect()
+}
+
 pub(super) fn equipment(page: &mut WindowPage, world: &World, context: &Context, now: Ms) {
     page.actions
         .push(plain("Refresh", EquipmentAction::EquipmentRefresh));
-    let loot = (world.equipment.as_ref())
-        .map(|e| e.loot.clone())
-        .or_else(|| world.hero.as_ref().map(|h| h.ship_type.clone()));
-    page.kpis.push(Kpi {
+    page.pick = ship_pick(world);
+    let picked = world.picked_ship();
+    let loot = match picked {
+        Some(ship) => (world.hangar_ships.iter())
+            .find(|(id, _, _)| *id == ship)
+            .map(|(_, loot, _)| loot.clone()),
+        None => (world.equipment.as_ref())
+            .map(|e| e.loot.clone())
+            .or_else(|| world.hero.as_ref().map(|h| h.ship_type.clone())),
+    };
+    let mut kpi = Kpi {
         icon: loot.as_deref().map(icon),
         ..Kpi::new("Ship", dash(loot.as_deref().map(item_name)))
-    });
+    };
+    if picked.is_some() {
+        kpi = kpi.sub("not flown");
+    }
+    page.kpis.push(kpi);
     if context.auto_loadout {
         page.kpis.push(
             Kpi::new("Auto Loadout", "On")
@@ -213,7 +266,7 @@ pub(super) fn equipment(page: &mut WindowPage, world: &World, context: &Context,
                 .tone(Tone::Warn),
         );
     }
-    let Some(e) = &world.equipment else {
+    let Some(e) = shown(world) else {
         page.waiting = wait(
             "Reading the fit…",
             Some(primary("Refresh", EquipmentAction::EquipmentRefresh)),
@@ -360,6 +413,16 @@ pub(super) fn act(
         A::EquipmentRefresh => {
             ask_fit(world, now, orders);
         }
+        A::EquipmentShip { ship } => {
+            if !world.hangar_ships.iter().any(|(id, _, _)| *id == ship) {
+                return Err("Not a ship of this account".into());
+            }
+            world.seen.fit_ship = (world.flown_ship() != Some(ship)).then_some(ship);
+            if world.other_fit.as_ref().is_some_and(|e| e.ship != ship) {
+                world.other_fit = None;
+            }
+            ask_fit(world, now, orders);
+        }
         A::EquipmentDock => {
             if world.hero.is_none() {
                 return Err("Not on a map".into());
@@ -394,11 +457,11 @@ pub(super) fn act(
     Ok(())
 }
 
-/// The roster and the flown ship's fit asked for: where the ship is, the game answers.
+/// The roster and the shown ship's fit asked for: where the ship is, the game answers.
 pub(super) fn ask_fit(world: &mut World, now: Ms, orders: &mut Orders) {
     world.seen.fit_asked = Some(now);
     orders.equip.push(EquipOrder::List);
-    if let Some(ship) = world.flown_ship() {
+    if let Some(ship) = shown_ship(world) {
         orders.equip.push(EquipOrder::Fetch(ship));
     }
 }
@@ -416,7 +479,7 @@ fn check_move(
     if !world.equip_ready {
         return Err("Dock first: Fly to dock".into());
     }
-    let eq = world.equipment.as_ref().ok_or("Fit not read yet")?;
+    let eq = shown(world).ok_or("Fit not read yet")?;
     let config = match config {
         1 | 2 => config as usize - 1,
         _ => return Err("No such config".into()),
@@ -701,6 +764,82 @@ mod tests {
             v.page.notice.as_deref(),
             Some("Refused: error_can_not_equip_to_slot")
         );
+    }
+
+    #[test]
+    fn another_ship_is_picked_read_apart_and_changed_by_its_hangar() {
+        use orbiter_protocol::{HangarShipEquipmentCommand, HangarShipEquipmentMsg, Message};
+        let mut world = fitted();
+        world.equip_ready = true;
+        world
+            .hangar_ships
+            .push((12, "ship_vengeance".into(), false));
+        let v = page(&world, false);
+        let picks: Vec<_> = (v.page.pick.iter())
+            .map(|t| (t.label.as_str(), t.on))
+            .collect();
+        assert_eq!(picks, [("GOLIATH · flown", true), ("VENGEANCE", false)]);
+
+        let pick = EquipmentAction::EquipmentShip { ship: 12 };
+        assert_eq!(
+            sent(&mut world, pick, 3000).unwrap(),
+            [EquipOrder::List, EquipOrder::Fetch(12)]
+        );
+        let v = page(&world, false);
+        assert!(v.page.waiting.is_some());
+        assert_eq!(v.page.kpis[0].sub.as_deref(), Some("not flown"));
+        // Its fit comes apart from the flown ship's, which Auto Loadout plans on.
+        let answer = HangarShipEquipmentCommand {
+            shipId: 12,
+            hangarId: 77,
+            lootId: "ship_vengeance".into(),
+            currentConfigId: 1,
+            shipConfigs: vec![Some(Box::new(HangarShipEquipmentMsg {
+                setId: 1,
+                laser: vec![6],
+                ..Default::default()
+            }))],
+            ..Default::default()
+        };
+        world.apply(&Message::HangarShipEquipmentCommand(answer), 3500);
+        assert_eq!(world.equipment.as_ref().map(|e| e.ship), Some(9));
+        assert_eq!(world.fit_of(12).map(|e| e.hangar), Some(77));
+        let v = page(&world, false);
+        assert!(v.page.waiting.is_none());
+        let lasers = item(&v, "1|ship|lasers");
+        assert_eq!(lasers.tiles[0].title, "LF-4");
+        // The account's free items fit it; the flown ship's own don't.
+        let labels: Vec<_> = lasers.actions.iter().map(|a| a.label.as_str()).collect();
+        assert_eq!(labels, ["LF-4 ×2"]);
+        let put = move_action(0, On::Ship, "lasers", 2, true);
+        let mut moved = mv(1, EquipPlace::Ship, 0, "lasers", 2, true);
+        moved.hangar = 77;
+        assert_eq!(
+            sent(&mut world, put, 5000).unwrap(),
+            [EquipOrder::Move(moved)]
+        );
+        let taken = move_action(0, On::Ship, "lasers", 1, true);
+        assert_eq!(
+            sent(&mut world, taken, 6000).unwrap_err(),
+            "Not in the inventory any more"
+        );
+        // After the change, its fit is read again.
+        assert_eq!(
+            fetch_fit(&mut world, 6000).map(|o| o.equip),
+            Some(vec![EquipOrder::List, EquipOrder::Fetch(12)])
+        );
+
+        // The flown ship picked again: its own fit.
+        let back = EquipmentAction::EquipmentShip { ship: 9 };
+        assert_eq!(
+            sent(&mut world, back, 7000).unwrap(),
+            [EquipOrder::List, EquipOrder::Fetch(9)]
+        );
+        assert_eq!(world.picked_ship(), None);
+        let v = page(&world, false);
+        assert_eq!(item(&v, "1|ship|lasers").tiles[0].title, "LF-4");
+        let none = EquipmentAction::EquipmentShip { ship: 99 };
+        assert!(sent(&mut world, none, 8000).is_err());
     }
 
     #[test]

@@ -2136,7 +2136,7 @@ impl AutoLoadout {
                 (run.stage, run.stage_at, run.sent_at) = (Stage::Load, now, Some(now));
                 return None;
             }
-            let (backup, counts) = back_up(world, &template.name, run.loaded == Some(true));
+            let (backup, counts) = back_up(world, eq, &template.name, run.loaded == Some(true));
             run.backup = Some(counts);
             run.to_back_up = backup;
         }
@@ -2200,7 +2200,7 @@ impl AutoLoadout {
             return None;
         }
         if let Some((ship, at)) = h.asked {
-            let eq = (world.equipment.as_ref()).filter(|e| e.ship == ship && e.at >= at);
+            let eq = world.fit_of(ship).filter(|e| e.at >= at);
             let Some(eq) = eq else {
                 if now >= at + FETCH_WAIT {
                     tracing::warn!("auto loadout: ship {ship}'s fit never arrived");
@@ -2224,7 +2224,8 @@ impl AutoLoadout {
                     .collect::<Vec<_>>()
                     .join(" and ")
             );
-            let (backup, _) = back_up(world, &format!("taken for {}", plan.template.name), false);
+            let taken = format!("taken for {}", plan.template.name);
+            let (backup, _) = back_up(world, eq, &taken, false);
             run.to_back_up = backup;
             h.clears = (configs.into_iter().rev())
                 .map(|config| (ship, config))
@@ -2518,10 +2519,13 @@ fn loot_counts(world: &World, ids: &BTreeSet<i64>) -> String {
 
 /// The fit as it is now, kept as a template of its items: named for
 /// when and for what, the server profile or as it was fitted; its items per config.
-fn back_up(world: &World, applying: &str, server: bool) -> (Option<LoadoutTemplate>, [usize; 2]) {
-    let Some(mut backup) = capture(world) else {
-        return (None, [0, 0]);
-    };
+fn back_up(
+    world: &World,
+    eq: &Equipment,
+    applying: &str,
+    server: bool,
+) -> (Option<LoadoutTemplate>, [usize; 2]) {
+    let mut backup = capture_fit(world, eq);
     let stamp = chrono::Local::now().format("%Y-%m-%d %H.%M.%S");
     let what = if server {
         "server profile"
@@ -2649,7 +2653,11 @@ fn named_rows(
 
 /// The flown ship's fit as a template: rows of its items by loot id, so many each.
 pub fn capture(world: &World) -> Option<LoadoutTemplate> {
-    let eq = world.equipment.as_ref()?;
+    Some(capture_fit(world, world.equipment.as_ref()?))
+}
+
+/// A ship's fit as a template.
+fn capture_fit(world: &World, eq: &Equipment) -> LoadoutTemplate {
     let loot = |ids: &[i64]| -> Vec<String> {
         ids.iter()
             .filter_map(|id| world.inventory.get(id).map(|i| i.loot.clone()))
@@ -2671,12 +2679,12 @@ pub fn capture(world: &World) -> Option<LoadoutTemplate> {
             .collect();
         named_rows(&map(&fit.ship), &drones, &map(&fit.pet))
     };
-    Some(LoadoutTemplate {
+    LoadoutTemplate {
         name: format!("{} fit", capital(eq.loot.trim_start_matches("ship_"))),
         hull: Some(eq.loot.clone()),
         context: None,
         configs: [config(&eq.configs[0]), config(&eq.configs[1])],
-    })
+    }
 }
 
 #[cfg(test)]

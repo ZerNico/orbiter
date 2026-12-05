@@ -403,8 +403,12 @@ pub struct World {
     pub drone_kinds: BTreeMap<i32, String>,
     /// The P.E.T.'s slots per row (`lasers`…), as many as it has (`HangarShipPetView`).
     pub pet_slots: BTreeMap<&'static str, usize>,
-    /// The flown ship's fit (`HangarShipEquipmentCommand`).
+    /// The last fit read (`HangarShipEquipmentCommand`): the flown ship's, or another's Auto
+    /// Loadout reads to take its items.
     pub equipment: Option<Equipment>,
+    /// The fit of the ship picked on the Equipment page while it isn't the flown one (see
+    /// [`World::picked_ship`]): kept apart, so a run of Auto Loadout plans on the flown ship's.
+    pub other_fit: Option<Equipment>,
     /// The clan battle station modules in the hangar, by item id (`HangarShipsCommand`'s items
     /// of the station module type), and when that list came.
     pub station_modules: BTreeMap<i64, HangarModule>,

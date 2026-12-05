@@ -46,6 +46,19 @@ impl World {
         }
     }
 
+    /// The ship picked on the Equipment page, while it isn't the flown one.
+    pub fn picked_ship(&self) -> Option<i64> {
+        (self.seen.fit_ship).filter(|s| Some(*s) != self.flown_ship())
+    }
+
+    /// The last fit read of this ship.
+    pub fn fit_of(&self, ship: i64) -> Option<&Equipment> {
+        [&self.equipment, &self.other_fit]
+            .into_iter()
+            .flatten()
+            .find(|e| e.ship == ship)
+    }
+
     /// The hangar the ship of this loot id is in, if only one has it.
     pub fn hangar_of(&self, loot: &str) -> Option<i64> {
         let mut with = (self.hangars.iter()).filter(|(_, ship)| ship.eq_ignore_ascii_case(loot));
@@ -267,7 +280,7 @@ impl World {
                 drones.sort();
                 drones.dedup();
                 self.drones = drones.into_iter().map(|(_, id)| id).collect();
-                self.equipment = Some(Equipment {
+                let fit = Equipment {
                     ship: e.shipId,
                     hangar: e.hangarId,
                     loot: e.lootId.clone(),
@@ -276,7 +289,12 @@ impl World {
                     extras: [e.extrasSlotsSize1, e.extrasSlotsSize2]
                         .map(|n| usize::try_from(n).unwrap_or(0)),
                     at: now,
-                });
+                };
+                if self.picked_ship() == Some(e.shipId) {
+                    self.other_fit = Some(fit);
+                } else {
+                    self.equipment = Some(fit);
+                }
             }
             Message::HangarShipRepairModuleCommand(answer) => {
                 tracing::info!(
