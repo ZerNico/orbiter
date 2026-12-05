@@ -1179,8 +1179,8 @@ impl NpcKiller {
         } else {
             default_laser.clone()
         };
-        // Short of it: the best of the common ones there's enough of.
-        let laser = if count(&laser) >= ENOUGH || ready(&laser, 1) {
+        // Short of it: the best of the common ones there's enough of, else what's left of it.
+        let laser = if count(&laser) >= ENOUGH {
             laser
         } else {
             FALLBACK_LASERS
@@ -2339,6 +2339,30 @@ mod tests {
             lasers(&mut killer, &world, &profile, 0),
             ["ammunition_laser_ucb-100"]
         );
+    }
+
+    #[test]
+    fn nearly_out_of_the_laser_ammo_it_takes_one_there_is_enough_of() {
+        let (mut world, profile) = world();
+        for (id, count) in [
+            ("ammunition_laser_lcb-10", 7),
+            ("ammunition_laser_mcb-25", 460),
+        ] {
+            world.menu.insert(
+                id.into(),
+                crate::game::world::MenuItem {
+                    available: true,
+                    count,
+                    ..Default::default()
+                },
+            );
+        }
+        let mut orders = Orders::default();
+        NpcKiller::new(1).tick(&world, &profile, 0, &mut orders);
+        let lasers: Vec<_> = (orders.use_items.iter())
+            .filter(|i| i.contains("laser"))
+            .collect();
+        assert_eq!(lasers, ["ammunition_laser_mcb-25"]);
     }
 
     #[test]
