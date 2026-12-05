@@ -556,7 +556,7 @@ mod tests {
         let mut world = on_5_2(&[(OreType::PALLADIUM, 30)]);
         at(&mut world, 5000);
         world.hangar = Some(2);
-        world.hangars = vec![1, 2];
+        world.hangars = vec![(1, String::new()), (2, String::new())];
         let mut profile = Profile {
             module: crate::api::ModuleKind::Palladium,
             ..Profile::default()

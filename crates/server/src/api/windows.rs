@@ -701,8 +701,13 @@ pub enum GatesAction {
 #[ts(export)]
 pub enum HangarAction {
     HangarList,
-    /// Flies another ship of the active hangar, docked.
+    /// Flies another ship, docked.
     HangarActivate {
+        ship: i32,
+    },
+    /// Flies to the dock and switches to the ship there (the bot running); asked again for the
+    /// same ship, called off.
+    HangarDockSwitch {
         ship: i32,
     },
     WarpRefresh,

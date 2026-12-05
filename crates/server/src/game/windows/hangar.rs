@@ -13,7 +13,7 @@ use crate::api::{
 use crate::game::behaviours::auto_loadout::EquipOrder;
 use crate::game::bot::Orders;
 use crate::game::fmt::{ago, capital, dash, icon, item_name, thousands};
-use crate::game::world::{Ms, World, map_name};
+use crate::game::world::{DockSwitch, Ms, World, map_name};
 
 /// The ship's rows as the Equipment page names them.
 const SHIP_ROWS: [(&str, &str); 10] = [
@@ -183,7 +183,7 @@ fn by_config_count(items: &[Item], config: &str) -> usize {
         .count()
 }
 
-pub(super) fn hangar(page: &mut WindowPage, world: &World, now: Ms) {
+pub(super) fn hangar(page: &mut WindowPage, world: &World, context: &super::Context, now: Ms) {
     page.actions
         .push(plain("Refresh roster", HangarAction::HangarList));
     let flown = world.hangar_ships.iter().find(|(_, _, f)| *f);
@@ -208,6 +208,14 @@ pub(super) fn hangar(page: &mut WindowPage, world: &World, now: Ms) {
                 .tone(if *ok { Tone::None } else { Tone::Bad }),
         );
     }
+    if let Some(d) = &world.dock_switch {
+        page.chip = Some(chip(
+            format!("Docking to switch to {}", item_name(&d.loot)),
+            Tone::Run,
+        ));
+    } else if let Some((end, at)) = &world.dock_switch_end {
+        page.foot = Some(format!("Dock & switch {}: {end}", ago(*at, now)));
+    }
     let Some(at) = world.hangar_ships_at else {
         page.waiting = wait(
             "No roster yet",
@@ -216,30 +224,15 @@ pub(super) fn hangar(page: &mut WindowPage, world: &World, now: Ms) {
         return;
     };
     page.age = age("roster", at, now);
-    let group = world.hangar.map(|h| h.to_string()).unwrap_or_default();
     let mut ships: Vec<&(i64, String, bool)> = world.hangar_ships.iter().collect();
     ships.sort_by_key(|(_, _, f)| !*f);
     let cards_ = (ships.into_iter())
-        .map(|(id, loot, flown)| {
-            let it = Item::new(id, item_name(loot)).of(loot).group(&group);
-            let it = match world.hangar {
-                Some(h) => it.sub(format!("Hangar {h}")),
-                None => it,
-            };
-            if *flown {
-                it.tone(Tone::Ok).chip("Flying", Tone::Ok)
-            } else {
-                it.act(
-                    plain("Switch", HangarAction::HangarActivate { ship: *id as i32 })
-                        .off((!world.equip_ready).then_some("Dock to switch")),
-                )
-            }
-        })
+        .map(|(id, loot, flown)| ship_card(world, context, *id, loot, *flown))
         .collect();
     let mut s = Section::new("Ships", cards(3), cards_, "No ships");
     if world.hangars.len() > 1 {
         s.tabs = (world.hangars.iter())
-            .map(|h| Tab {
+            .map(|(h, _)| Tab {
                 id: h.to_string(),
                 label: format!("Hangar {h}"),
                 on: world.hangar == Some(*h),
@@ -255,6 +248,43 @@ pub(super) fn hangar(page: &mut WindowPage, world: &World, now: Ms) {
             .collect();
     }
     page.sections.push(s);
+}
+
+/// A ship of the roster, under its own hangar (as the login says: the ship in each), with the
+/// ways to fly it: docked, switched there; else flown to the dock (the bot running), or
+/// logged out and switched over the web (a hangar of its own known).
+fn ship_card(world: &World, context: &super::Context, id: i64, loot: &str, flown: bool) -> Item {
+    let hangar = world.hangar_of(loot);
+    let group = (hangar.or(world.hangar)).map(|h| h.to_string());
+    let mut it = Item::new(id, item_name(loot)).of(loot);
+    it.group = group;
+    if let Some(h) = hangar {
+        it = it.sub(format!("Hangar {h}"));
+    }
+    if flown {
+        return it.tone(Tone::Ok).chip("Flying", Tone::Ok);
+    }
+    let ship = id as i32;
+    if world.dock_switch.as_ref().is_some_and(|d| d.ship == id) {
+        return it
+            .chip("Docking", Tone::Run)
+            .act(plain("Cancel", HangarAction::HangarDockSwitch { ship }));
+    }
+    if world.equip_ready {
+        return it.act(plain("Switch", HangarAction::HangarActivate { ship }));
+    }
+    it = it.act(
+        plain("Dock & switch", HangarAction::HangarDockSwitch { ship })
+            .off((!context.running).then_some("Start the bot to dock")),
+    );
+    if let Some(h) = hangar.filter(|h| world.hangar != Some(*h)) {
+        it = it.act(Act::new(
+            "Log out & switch",
+            Run::SwitchHangar { hangar: h as i32 },
+            ActStyle::Plain,
+        ));
+    }
+    it
 }
 
 pub(super) fn warp(page: &mut WindowPage, world: &World, now: Ms) {
@@ -310,6 +340,7 @@ pub(super) fn warp(page: &mut WindowPage, world: &World, now: Ms) {
 pub(super) fn act(
     action: HangarAction,
     world: &mut World,
+    now: Ms,
     orders: &mut Orders,
 ) -> Result<(), String> {
     use HangarAction as A;
@@ -320,6 +351,33 @@ pub(super) fn act(
                 return Err("Dock first: the ship can be switched at a hangar".into());
             }
             orders.equip.push(EquipOrder::Activate(i64::from(ship)));
+        }
+        A::HangarDockSwitch { ship } => {
+            let ship = i64::from(ship);
+            if world.dock_switch.take().is_some_and(|d| d.ship == ship) {
+                world.dock_switch_end = Some(("called off".into(), now));
+                return Ok(());
+            }
+            let Some((_, loot, flown)) = world.hangar_ships.iter().find(|(id, _, _)| *id == ship)
+            else {
+                return Err("Not in the roster: Refresh roster".into());
+            };
+            if *flown {
+                return Err("Already flying it".into());
+            }
+            if world.equip_ready {
+                orders.equip.push(EquipOrder::Activate(ship));
+            } else {
+                tracing::info!(
+                    "hangar: flying to the dock to switch to {}",
+                    item_name(loot)
+                );
+                world.dock_switch = Some(DockSwitch {
+                    ship,
+                    loot: loot.clone(),
+                    since: now,
+                });
+            }
         }
         A::WarpRefresh => orders.windows.push("ship_warp"),
         A::Warp { ship } => {
@@ -406,6 +464,90 @@ mod tests {
     use crate::api::GameWindow;
     use crate::game::windows::testing::*;
     use crate::game::windows::{act, view};
+
+    /// Two hangars, 10 flying the Liberator (3) and 20 with the Vengeance (7), undocked.
+    fn two_hangars() -> World {
+        World {
+            hangar: Some(10),
+            hangars: vec![(10, "ship_liberator".into()), (20, "ship_vengeance".into())],
+            hangar_ships: vec![
+                (3, "ship_liberator".into(), true),
+                (7, "ship_vengeance".into(), false),
+            ],
+            hangar_ships_at: Some(1000),
+            ..World::default()
+        }
+    }
+
+    #[test]
+    fn each_ship_shows_its_own_hangar_and_how_it_can_be_flown() {
+        let mut world = two_hangars();
+        let v = view(GameWindow::Hangar, &world, None, &context(), 2000);
+        let (liberator, vengeance) = (item(&v, "3"), item(&v, "7"));
+        assert_eq!(liberator.subtitle.as_deref(), Some("Hangar 10"));
+        assert_eq!(liberator.group.as_deref(), Some("10"));
+        assert_eq!(vengeance.subtitle.as_deref(), Some("Hangar 20"));
+        assert_eq!(vengeance.group.as_deref(), Some("20"));
+        assert_eq!(
+            labels(vengeance),
+            [
+                ("Dock & switch".into(), None),
+                ("Log out & switch".into(), None)
+            ]
+        );
+        assert_eq!(
+            act_of(vengeance, "Log out & switch").run,
+            Run::SwitchHangar { hangar: 20 }
+        );
+        let stopped = super::super::Context {
+            running: false,
+            ..context()
+        };
+        let v = view(GameWindow::Hangar, &world, None, &stopped, 2000);
+        let off = act_of(item(&v, "7"), "Dock & switch").disabled.clone();
+        assert_eq!(off.as_deref(), Some("Start the bot to dock"));
+        // Docked: switched there.
+        world.equip_ready = true;
+        let v = view(GameWindow::Hangar, &world, None, &context(), 2000);
+        assert_eq!(labels(item(&v, "7")), [("Switch".into(), None)]);
+        // Switched: its hangar is the active one.
+        world.apply(
+            &Message::HangarShipActivateShipCommand(
+                orbiter_protocol::HangarShipActivateShipCommand {
+                    result: 1,
+                    currentShipLootId: "ship_vengeance".into(),
+                    ..Default::default()
+                },
+            ),
+            3000,
+        );
+        assert_eq!(world.hangar, Some(20));
+    }
+
+    #[test]
+    fn dock_and_switch_is_asked_and_called_off_on_the_card() {
+        let mut world = two_hangars();
+        assert!(act(HangarAction::HangarDockSwitch { ship: 3 }, &mut world).is_err());
+        assert!(act(HangarAction::HangarDockSwitch { ship: 9 }, &mut world).is_err());
+        let orders = act(HangarAction::HangarDockSwitch { ship: 7 }, &mut world).unwrap();
+        assert!(orders.equip.is_empty());
+        assert_eq!(world.dock_switch.as_ref().map(|d| d.ship), Some(7));
+        let v = view(GameWindow::Hangar, &world, None, &context(), 2000);
+        let card = item(&v, "7");
+        assert_eq!(card.chip.as_ref().map(|c| c.text.as_str()), Some("Docking"));
+        assert_eq!(labels(card), [("Cancel".into(), None)]);
+        assert_eq!(
+            v.page.chip.as_ref().map(|c| c.text.as_str()),
+            Some("Docking to switch to VENGEANCE")
+        );
+        act(HangarAction::HangarDockSwitch { ship: 7 }, &mut world).unwrap();
+        assert_eq!(world.dock_switch, None);
+        // Docked already: switched at once.
+        world.equip_ready = true;
+        let orders = act(HangarAction::HangarDockSwitch { ship: 7 }, &mut world).unwrap();
+        assert_eq!(orders.equip, vec![EquipOrder::Activate(7)]);
+        assert_eq!(world.dock_switch, None);
+    }
 
     #[test]
     fn the_warp_offer_is_read_and_a_warp_needs_a_ship_on_it() {

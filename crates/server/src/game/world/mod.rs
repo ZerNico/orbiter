@@ -29,7 +29,7 @@ pub use events::{
     VoyagersWindow, WorldBoss,
 };
 pub use hangar::{
-    Captain, Equipment, Fit, HangarModule, Item, Nova, Perk, Recipe, UNITY_ONLY, rolls,
+    Captain, DockSwitch, Equipment, Fit, HangarModule, Item, Nova, Perk, Recipe, UNITY_ONLY, rolls,
 };
 pub use hero::{Captcha, Death, MenuItem, ReviveOption};
 pub use map::{ORE_NAMES, OUT_OF_RANGE, OWNERSHIP, Portal, Station, Zone, ore_name};
@@ -267,6 +267,10 @@ pub struct World {
     /// asked for by hand.
     pub quest_givers: BTreeSet<i32>,
     pub giver_asks: u32,
+    /// The ship to fly to the dock and switch to there, asked for by hand (Hangar's Dock &
+    /// switch), and how the last such switch ended, when.
+    pub dock_switch: Option<DockSwitch>,
+    pub dock_switch_end: Option<(String, Ms)>,
     /// What was asked for on the map by hand and isn't done yet (see [`super::manual`]).
     pub by_hand: Option<super::manual::ByHand>,
     /// How many more quests can be taken (`maxQuests`: live, it went from 2 to 1 on taking
@@ -404,10 +408,11 @@ pub struct World {
     pub station_modules_at: Option<Ms>,
     /// The last answer to a move, a clear or a load: when, done, and why not.
     pub equip_answer: Option<(Ms, bool, String)>,
-    /// The active hangar and all of the account's, as the login said (the fleet's); no switch
-    /// asked for before then (one failed).
+    /// The active hangar and all of the account's with their ship's loot id, as the login said
+    /// (the fleet's), the active one moved by a ship activated docked; no switch asked for
+    /// before then (one failed).
     pub hangar: Option<i64>,
-    pub hangars: Vec<i64>,
+    pub hangars: Vec<(i64, String)>,
     pub hangar_blocked_until: Option<Ms>,
     /// Ships destroyed (not the hero) since the connection began.
     pub destroyed: u32,

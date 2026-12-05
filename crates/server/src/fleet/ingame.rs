@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use super::{Fleet, NOT_IN_GAME, REPAIR_BOT, State, Status, saved_dosid, unix_ms};
 use crate::api::{
-    ApiError, ClientAction, GameWindow, GroupAction, MapAction, Reply, VoucherAction, WindowAction,
+    ApiError, ClientAction, GameWindow, GroupAction, HangarAction, MapAction, Reply, VoucherAction,
+    WindowAction,
 };
 use crate::game;
 
@@ -113,6 +114,7 @@ impl Fleet {
                 Status::LoggingOut => "LOGGING OUT",
             },
             logging_out: status == Status::LoggingOut,
+            running: live.is_some_and(|l| l.running),
         };
         let game = live.and_then(|l| l.game.as_ref());
         let view = match live.and_then(|l| l.connection.as_ref()) {
@@ -172,6 +174,13 @@ impl Fleet {
         let now = events.now();
         let mut world = events.world();
         on_map(&world)?;
+        if let WindowAction::Hangar(HangarAction::HangarDockSwitch { .. }) = action
+            && world.dock_switch.is_none()
+            && !world.equip_ready
+            && !state.live.get(&id).is_some_and(|l| l.running)
+        {
+            return Err(ApiError::new("Start the bot to fly to the dock"));
+        }
         tracing::info!(account = %id, "in-game window: {action:?}");
         let orders = game::windows::act_at(action, &mut world, now).map_err(ApiError::new)?;
         let sent = game::bot::send(orders, &mut world, &profile, now);

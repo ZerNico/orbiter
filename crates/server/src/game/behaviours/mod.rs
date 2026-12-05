@@ -14,6 +14,7 @@ pub mod captcha;
 pub mod crowd;
 pub mod custom_events;
 pub mod dispatch;
+pub mod dock_switch;
 pub mod equipment_rank;
 pub mod event_config;
 pub mod gate_dispatch;

@@ -3865,7 +3865,7 @@ mod tests {
             mapId: 51,
             ..Default::default()
         });
-        (world.hangars, world.hangar) = (vec![1, 2], Some(2));
+        (world.hangars, world.hangar) = (vec![(1, String::new()), (2, String::new())], Some(2));
         let mut profile = Profile::default();
         let s = &mut profile.behaviours.auto_loadout;
         let fit = template(&["lf-4"]);
