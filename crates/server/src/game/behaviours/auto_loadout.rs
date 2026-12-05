@@ -478,6 +478,30 @@ pub fn dock_spot(
     })
 }
 
+/// Off to the home station's equippable zone (travel takes the ship to its home map first, the
+/// company waited for): on the home map, what it flies to there.
+pub fn head_to_dock(
+    travel: &mut Travel,
+    world: &World,
+    profile: &Profile,
+    atlas: &Atlas,
+    faction: i32,
+    now: Ms,
+    orders: &mut Orders,
+) -> Option<&'static str> {
+    let home = home_map(faction)?;
+    if !travel.tick_to(Some(home), world, profile, atlas, now, orders) {
+        return None;
+    }
+    let hero = world.hero.as_ref()?;
+    let here = hero.motion.at(now);
+    let (at, what) = dock_spot(world, faction, here)?;
+    if distance(hero.motion.to, at) > 50.0 && distance(here, at) > 50.0 {
+        orders.move_to = Some(at);
+    }
+    Some(what)
+}
+
 /// One move: items between the inventory and a row of a config (`HangarShipMoveItemsRequest`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Move {
@@ -494,7 +518,7 @@ pub struct Move {
 
 /// Where a row is: the ship, the P.E.T., or a drone (by id).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-enum On {
+pub enum On {
     Ship,
     Drone(i32),
     Pet,
@@ -509,6 +533,78 @@ fn row_of<'a>(fit: &'a Fit, on: On, row: &str) -> &'a [i64] {
             .map(|(_, list)| list),
     };
     list.map_or(&[], Vec::as_slice)
+}
+
+/// A row's slots in config `config` (0 or 1): the ship's by the hull (its extras as the config
+/// says), a drone's by its type, the P.E.T.'s as it says; none when not known.
+pub fn slots(world: &World, eq: &Equipment, config: usize, on: On, row: &str) -> Option<usize> {
+    let fit = &eq.configs[config.min(1)];
+    match on {
+        On::Ship if row == "extras" => Some(eq.extras[config.min(1)]).filter(|n| *n > 0),
+        On::Ship => hull_slots(eq, row),
+        On::Drone(id) => Some(drone_slots(world, fit, id, row)),
+        On::Pet => world.pet_slots.get(row).copied(),
+    }
+}
+
+/// Whether a row takes an item of `loot`, by its kind: the ship's lasers a laser, the P.E.T.'s
+/// gears a gear, a drone's design a design. The P.E.T.'s heat row takes nothing known.
+pub fn takes(on: On, row: &str, loot: &str) -> bool {
+    let prefixes: &[&str] = match (on, row) {
+        (On::Ship | On::Pet, "lasers") => &["equipment_weapon_laser_"],
+        (On::Ship | On::Pet, "generators") => &["equipment_generator_"],
+        (On::Ship, "heavy_guns") => &[LAUNCHER],
+        (On::Ship, "cannons") => &["equipment_weapon_cannon_"],
+        (On::Ship, "cannon_shields") => &["equipment_cannon_shield_"],
+        (On::Ship, "extras") => &["equipment_extra_"],
+        (On::Ship, "ship_upgrades") => &["equipment_shipupgrade_"],
+        (On::Ship, "drives") => &["equipment_weapon_drive_"],
+        (On::Ship, "lenses") => &["equipment_lens_"],
+        (On::Ship, QFC) => &["equipment_core_"],
+        (On::Pet, "gears") => &["equipment_petgear_"],
+        (On::Pet, "protocols") => &["equipment_aiprotocol_"],
+        (On::Drone(_), "default") => &["equipment_weapon_laser_", "equipment_generator_"],
+        (On::Drone(_), "design") => &["drone_designs_"],
+        _ => &[],
+    };
+    prefixes.iter().any(|p| loot.starts_with(p))
+        && STATS
+            .get(loot)
+            .is_none_or(|s| s.on.is_empty() || s.on.iter().any(|o| *o == on.word()))
+}
+
+impl On {
+    /// The move's endpoint: `ship`, `pet` or `drone`.
+    pub fn word(self) -> &'static str {
+        match self {
+            On::Ship => "ship",
+            On::Pet => "pet",
+            On::Drone(_) => "drone",
+        }
+    }
+}
+
+/// The move of `items` onto (`equip`) or off a row of config `config` (0 or 1), as a run sends it.
+pub fn move_order(
+    eq: &Equipment,
+    config: usize,
+    on: On,
+    row: &'static str,
+    equip: bool,
+    items: Vec<i64>,
+) -> EquipOrder {
+    EquipOrder::Move(Move {
+        config: config as i32 + 1,
+        hangar: eq.hangar,
+        on: on.word(),
+        drone: match on {
+            On::Drone(id) => id,
+            _ => 0,
+        },
+        row,
+        equip,
+        items,
+    })
 }
 
 /// An item's base stat, for ranking (`equipment_stats.json`).
@@ -1838,20 +1934,8 @@ impl AutoLoadout {
             self.retry = Some((key, now + DOCK_LOST_RETRY));
             return true;
         }
-        // The company not known yet: waited for.
-        let Some(home) = home_map(faction) else {
-            return false;
-        };
-        if !travel.tick_to(Some(home), world, profile, atlas, now, orders) {
-            return false;
-        }
-        let Some(hero) = &world.hero else { return true };
-        let here = hero.motion.at(now);
-        if let Some((at, what)) = dock_spot(world, faction, here) {
+        if let Some(what) = head_to_dock(travel, world, profile, atlas, faction, now, orders) {
             self.say(format!("flying to the {what} to apply the loadout"));
-            if distance(hero.motion.to, at) > 50.0 && distance(here, at) > 50.0 {
-                orders.move_to = Some(at);
-            }
         }
         false
     }
@@ -2126,22 +2210,14 @@ impl AutoLoadout {
             if done(&step, eq) {
                 run.next += 1;
             } else if now >= run.stage_at + gap {
-                orders.equip.push(EquipOrder::Move(Move {
-                    config: step.config as i32 + 1,
-                    hangar: eq.hangar,
-                    on: match step.on {
-                        On::Ship => "ship",
-                        On::Pet => "pet",
-                        On::Drone(_) => "drone",
-                    },
-                    drone: match step.on {
-                        On::Drone(id) => id,
-                        _ => 0,
-                    },
-                    row: step.row,
-                    equip: step.equip,
-                    items: step.items.clone(),
-                }));
+                orders.equip.push(move_order(
+                    eq,
+                    step.config,
+                    step.on,
+                    step.row,
+                    step.equip,
+                    step.items.clone(),
+                ));
                 run.sent_at = Some(now);
                 run.asked = 0;
                 run.moves += 1;

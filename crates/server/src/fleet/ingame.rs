@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use super::{Fleet, NOT_IN_GAME, REPAIR_BOT, State, Status, saved_dosid, unix_ms};
 use crate::api::{
-    ApiError, ClientAction, GameWindow, GroupAction, MapAction, Reply, VoucherAction, WindowAction,
+    ApiError, ClientAction, EquipmentAction, GameWindow, GroupAction, MapAction, Reply,
+    VoucherAction, WindowAction,
 };
 use crate::game;
 
@@ -113,13 +114,16 @@ impl Fleet {
                 Status::LoggingOut => "LOGGING OUT",
             },
             logging_out: status == Status::LoggingOut,
+            auto_loadout: (state.find(&id).ok())
+                .is_some_and(|a| state.flown(a).1.behaviours.auto_loadout.enabled),
         };
         let game = live.and_then(|l| l.game.as_ref());
         let view = match live.and_then(|l| l.connection.as_ref()) {
             Some(c) => {
                 let now = c.events.now();
                 let mut world = c.events.world();
-                // The Equipment page reads the fit itself, docked, as Auto Loadout does.
+                // The Equipment page reads the fit itself, wherever the ship is, as Auto Loadout
+                // does.
                 if window == GameWindow::Equipment
                     && world.hero.is_some()
                     && !context.logging_out
@@ -169,11 +173,16 @@ impl Fleet {
         let mut world = events.world();
         on_map(&world)?;
         tracing::info!(account = %id, "in-game window: {action:?}");
+        let docking = action == EquipmentAction::EquipmentDock.into();
         let orders = game::windows::act_at(action, &mut world, now).map_err(ApiError::new)?;
         let sent = game::bot::send(orders, &mut world, &profile, now);
         drop(world);
         events.send_all(sent);
         events.touch();
+        // Stopped, the bot ticks for the stay at the dock alone.
+        if docking && state.status_of(&id) == Status::Online {
+            self.spawn_bot(state.live_mut(&id), &id);
+        }
         Ok(Reply::WindowAction {})
     }
 

@@ -476,6 +476,7 @@ mod tests {
         let away = Context {
             connection: "CONNECTING",
             logging_out: false,
+            auto_loadout: false,
         };
         let v = view(GameWindow::Logout, &world, None, &away, 0);
         let off = act_of(item(&v, "logout"), "Log out").disabled.clone();

@@ -1475,8 +1475,11 @@ impl World {
         self.zones.clear();
         self.locator = None;
         self.route = None;
-        // A flight there, or a jump through one of its gates, ends with the map.
-        self.by_hand = None;
+        // A flight there, or a jump through one of its gates, ends with the map; a stay at the
+        // dock goes on to the home map.
+        if !matches!(self.by_hand, Some(super::manual::ByHand::Dock { .. })) {
+            self.by_hand = None;
+        }
         self.combat_state = None;
     }
 

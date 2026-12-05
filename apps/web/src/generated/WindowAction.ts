@@ -2,6 +2,7 @@
 import type { AssemblyAction } from "./AssemblyAction";
 import type { ClanAction } from "./ClanAction";
 import type { ClientAction } from "./ClientAction";
+import type { EquipmentAction } from "./EquipmentAction";
 import type { GameSettingsAction } from "./GameSettingsAction";
 import type { GatesAction } from "./GatesAction";
 import type { HangarAction } from "./HangarAction";
@@ -15,4 +16,4 @@ import type { VoucherAction } from "./VoucherAction";
  * Something done in a window by hand, once, as the game client would: one enum per page, each
  * tagged by `type` (`{ "type": "clanKick", "user": 1 }`), so the pages' types stay distinct.
  */
-export type WindowAction = ClientAction | AssemblyAction | ShopAction | GatesAction | HangarAction | NovaAction | PetAction | SkylabAction | ClanAction | VoucherAction | GameSettingsAction;
+export type WindowAction = ClientAction | AssemblyAction | ShopAction | GatesAction | HangarAction | EquipmentAction | NovaAction | PetAction | SkylabAction | ClanAction | VoucherAction | GameSettingsAction;
