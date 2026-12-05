@@ -206,6 +206,17 @@ impl Stats {
                 if let Some(map) = world.map_id {
                     self.gates.map_loaded(map, at);
                 }
+                // The account's totals from the login on, not only after a first change. (Not
+                // from balance updates: one arriving before its change line would make that line
+                // look like a repeat.)
+                if let (Message::ShipInitializationCommand(init), Some(hero)) =
+                    (message, &world.hero)
+                {
+                    self.credits.total = Some(hero.credits);
+                    self.uridium.total = Some(hero.uridium);
+                    self.experience.total = Some(init.ep);
+                    self.honor.total = Some(hero.honor);
+                }
             }
             Message::UserInventoryModule(_)
             | Message::InventoryItemUpdatedCommand(_)
@@ -511,6 +522,29 @@ mod tests {
                 ("ammunition_laser_lcb-10", 10)
             ]
         );
+    }
+
+    #[test]
+    fn the_account_totals_show_from_the_login() {
+        let (mut stats, mut world) = (Stats::default(), World::default());
+        let init = Message::ShipInitializationCommand(ShipInitializationCommand {
+            userId: 7,
+            mapId: 3,
+            credits: 430_000,
+            uridium: 9_000,
+            ep: 1_000,
+            honourPoints: 100,
+            ..Default::default()
+        });
+        feed(&mut stats, &mut world, &init, 0);
+        let view = stats.view();
+        assert_eq!(view.credits.total, Some(430_000));
+        assert_eq!(view.uridium.total, Some(9_000));
+        assert_eq!(view.experience.total, Some(1_000));
+        assert_eq!(view.honor.total, Some(100));
+        // A first change still counts as earned.
+        feed(&mut stats, &mut world, &legacy("0|LM|ST|CRE|200|430200"), 0);
+        assert_eq!(stats.view().credits.earned, 200);
     }
 
     #[test]
