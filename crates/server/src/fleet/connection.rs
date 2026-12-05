@@ -426,7 +426,7 @@ impl Fleet {
                     () = game::chat::run(events.as_ref(), proxy.as_ref()) => {}
                 }
             },
-            tracing::info_span!("game", account = %account.id),
+            tracing::info_span!(parent: None, "game", account = %account.id),
         ));
         live.connection = Some(Connection {
             number,
@@ -602,7 +602,7 @@ impl Fleet {
                     }
                 }
             },
-            tracing::info_span!("bot", account = %account_id),
+            tracing::info_span!(parent: None, "bot", account = %account_id),
         ));
         live.bot = Some(AbortOnDrop::new(task.abort_handle()));
     }

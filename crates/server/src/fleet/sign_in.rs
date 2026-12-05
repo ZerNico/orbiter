@@ -226,7 +226,7 @@ impl Fleet {
         let fleet = Arc::downgrade(self);
         let (sign_in, captcha) = (self.sign_in, Arc::clone(&self.captcha));
         let task_id = id.to_owned();
-        let span = tracing::info_span!("sign_in", account = %id);
+        let span = tracing::info_span!(parent: None, "sign_in", account = %id);
         let task = tokio::spawn(tracing::Instrument::instrument(
             async move {
                 tokio::time::sleep(delay).await;
@@ -374,7 +374,7 @@ impl Fleet {
         let captcha = Arc::clone(&self.captcha);
         let fleet = Arc::downgrade(self);
         let task_id = id.to_owned();
-        let span = tracing::info_span!("hangar_switch", account = %id);
+        let span = tracing::info_span!(parent: None, "hangar_switch", account = %id);
         let task = tokio::spawn(tracing::Instrument::instrument(
             async move {
                 let switched = tokio::time::timeout(
