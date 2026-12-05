@@ -49,6 +49,10 @@ pub struct SkylabBuilder {
     /// Modules whose upgrade the Skylab refused since the last check (the receipt is only the
     /// last one: two refused would otherwise take turns).
     refused: BTreeSet<SkylabModule>,
+    /// The level each module's upgrade was asked at since the last check: still there and not
+    /// upgrading at the next turn, the Skylab took no notice (no receipt either), so it counts as
+    /// refused.
+    asked: BTreeMap<SkylabModule, i32>,
     /// The robots a collector should have once the last one bought registered.
     expected: BTreeMap<SkylabModule, i32>,
 }
@@ -65,6 +69,7 @@ impl SkylabBuilder {
             self.blocked.clear();
             self.expected.clear();
             self.refused.clear();
+            self.asked.clear();
             orders.skylab.push(SkylabOrder::Refresh);
             orders
                 .skylab
@@ -130,6 +135,11 @@ impl SkylabBuilder {
         if self.refused.contains(&module) {
             return false;
         }
+        if self.asked.get(&module) == Some(&state.level) {
+            self.refused.insert(module);
+            return false;
+        }
+        self.asked.insert(module, state.level);
         let construction = module.construction();
         tracing::info!(
             "skylab: Triggering upgrade for {} (lv {} -> {})",
@@ -398,6 +408,35 @@ mod tests {
             tick(&mut builder, &world, &profile, next + 3000),
             upgrade("SOLAR_MODULE")
         );
+    }
+
+    #[test]
+    fn an_upgrade_the_skylab_ignores_isnt_asked_again_until_the_next_check() {
+        use SkylabModule::*;
+        let profile = profile(&[BaseModule, StorageModule], false);
+        let mut world = World::default();
+        let modules = &mut world.skylab.modules;
+        modules.insert("BASE_MODULE".into(), module(1, "ACTIVE"));
+        modules.insert("STORAGE_MODULE".into(), module(0, "ACTIVE"));
+        let mut builder = SkylabBuilder::default();
+        tick(&mut builder, &world, &profile, 0);
+        let asked = |orders: Vec<SkylabOrder>| {
+            orders.into_iter().find_map(|o| match o {
+                SkylabOrder::Upgrade(c) => Some(c),
+                _ => None,
+            })
+        };
+        assert_eq!(
+            asked(tick(&mut builder, &world, &profile, 700)),
+            Some("BASE_MODULE")
+        );
+        // Still available at level 1 two seconds on, no receipt: the storage instead, not the
+        // base again.
+        assert_eq!(
+            asked(tick(&mut builder, &world, &profile, 2700)),
+            Some("STORAGE_MODULE")
+        );
+        assert_eq!(asked(tick(&mut builder, &world, &profile, 4700)), None);
     }
 
     #[test]
