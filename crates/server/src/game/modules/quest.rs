@@ -325,7 +325,9 @@ fn in_field(q: &Quest) -> bool {
         .collect();
     // The slot bar and "visit a map type" phases come first.
     let before = |k: &C| matches!(k, C::PUT_ITEM_IN_SLOT_BAR | C::VISIT_MAP_TYPE);
-    !open.iter().any(before) && open.iter().any(|&k| field_kind(k))
+    // Inside the starter gate its waves are the field.
+    let field = |&k: &C| field_kind(k) || k == C::FINISH_STARTER_GATE;
+    !open.iter().any(before) && open.iter().any(field)
 }
 
 /// The ore a collect condition wants, by name.
@@ -1167,6 +1169,16 @@ mod tests {
             kind: 2,
             conditions: conditions.into_iter().map(|c| (c.id, c)).collect(),
         }
+    }
+
+    #[test]
+    fn finishing_the_starter_gate_is_worked_by_killing_anything() {
+        let q = quest(vec![
+            condition(1, C::FINISH_STARTER_GATE, &[], vec![]),
+            condition(2, C::VISIT_QUEST_GIVER, &["HOME"], vec![]),
+        ]);
+        assert!(targets(&q).kill_any);
+        assert!(workable(&q));
     }
 
     #[test]
