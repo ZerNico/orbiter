@@ -161,7 +161,8 @@ equipReady: boolean,
  */
 pet?: PetView, 
 /**
- * The ammo in use and how much of it: the laser's, the rockets', the launcher's.
+ * The laser ammo on hand (the one in use selected), then the rockets and the launcher's
+ * ammo in use, with how many of each.
  */
 ammo: Array<AmmoView>, 
 /**

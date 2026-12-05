@@ -287,7 +287,8 @@ pub struct GameView {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub pet: Option<PetView>,
-    /// The ammo in use and how much of it: the laser's, the rockets', the launcher's.
+    /// The laser ammo on hand (the one in use selected), then the rockets and the launcher's
+    /// ammo in use, with how many of each.
     pub ammo: Vec<AmmoView>,
     /// The server's wall clock as of this update (Central European time, in milliseconds since
     /// 1970 read as UTC); none before the starmap said it.
@@ -362,7 +363,7 @@ pub struct PetView {
     pub fuel_max: i64,
 }
 
-/// Ammo in use: its item (`ammunition_laser_ucb-100`) and how many.
+/// Ammo: its item (`ammunition_laser_ucb-100`), how many, and whether it's in use.
 #[derive(Serialize, TS, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -370,6 +371,7 @@ pub struct AmmoView {
     pub item: String,
     #[ts(type = "number")]
     pub count: i64,
+    pub selected: bool,
 }
 
 /// An item bar timer: the item, on (else cooling down), what's left of how long.

@@ -1,6 +1,6 @@
-// The HUD panels, each behind its Map display toggle (and the HUD's): under the map the ship's
-// (name, config, formation, the fight's state, effects, nano hull, hull, shield, cargo, ammo) and
-// the target beside it; over the map the status line (server time and date), the P.E.T., the group
+// The HUD panels, each behind its Map display toggle (and the HUD's): under the map a card of the
+// ship (name, config, formation, the fight's state, effects, hull, shield, cargo, nano hull, ammo)
+// and the target beside it; over the map the status line (server time and date), the P.E.T., the group
 // and the boosters top right; the session's stats top left.
 
 import type { ReactNode, Ref } from "react";
@@ -9,9 +9,10 @@ import type { AccountView } from "../generated/AccountView";
 import type { GameView } from "../generated/GameView";
 import type { MapDisplay } from "./map-display";
 import { useNow } from "../ui/now";
-import { compact, hm, utcClock } from "../ui/format";
+import { compact, hm, num, utcClock } from "../ui/format";
+import { hullPercent, lowAmmo, ofMax } from "./ship-bar";
 import { itemName, npcName, sentence, shipName } from "../ui/names";
-import { Meter, MeterIndicator, MeterTrack } from "@ui-sdk/react/meter";
+import { Meter, MeterIndicator, MeterLabel, MeterTrack, MeterValue } from "@ui-sdk/react/meter";
 
 const panel =
   "flex flex-col gap-0.5 rounded border border-line bg-bg/75 px-2 py-1 text-[10px] backdrop-blur";
@@ -77,7 +78,7 @@ function Effects({ game }: { game: GameView }) {
     .filter((t) => t.left > 0);
   if (timers.length === 0 && game.effects.length === 0) return null;
   return (
-    <div className="flex h-4 min-w-0 shrink flex-wrap gap-1 overflow-hidden">
+    <div className="flex min-w-0 flex-wrap gap-1">
       {timers.map((t) => (
         <span
           key={t.item}
@@ -87,7 +88,9 @@ function Effects({ game }: { game: GameView }) {
           <span
             aria-hidden="true"
             className={`absolute inset-y-0 left-0 ${t.active ? "bg-ok/20" : "bg-line/60"}`}
-            style={{ width: `${t.maxMs > 0 ? Math.min(100, (t.left / t.maxMs) * 100) : 0}%` }}
+            style={{
+              width: `${t.maxMs > 0 ? Math.min(100, (t.left / t.maxMs) * 100) : 0}%`,
+            }}
           />
           <span className="relative">
             {abilityName(t.item)} <span className="tabular-nums">{Math.ceil(t.left / 1000)}s</span>
@@ -103,84 +106,112 @@ function Effects({ game }: { game: GameView }) {
   );
 }
 
-/** A bar of the strip: `value` of `max`, the text on it. */
-function StripBar({
-  value,
+/** A labeled meter of the ship bar: `value` of `max` in full on its track; dimmed and empty
+ * with no reading (`max` none). */
+function BarMeter({
+  label,
+  value = 0,
   max,
   color,
-  label,
 }: {
-  value: number;
-  max: number;
+  label: string;
+  value?: number;
+  max?: number;
   color: string;
-  label?: string;
 }) {
+  const known = max != null;
   return (
-    <div className="relative h-4 w-24 min-w-16 shrink overflow-hidden rounded-sm bg-line">
-      <div
-        className={`h-full ${color}`}
-        style={{ width: `${max > 0 ? Math.min(100, (value / max) * 100) : 0}%` }}
-      />
-      <span className="absolute inset-0 truncate px-1 text-[10px] leading-4 tabular-nums">
-        {label && `${label} `}
-        {compact(value)} / {compact(max)}
-      </span>
-    </div>
+    <Meter
+      value={known && max > 0 ? value : 0}
+      max={known && max > 0 ? max : 1}
+      format={() => (known ? ofMax(value, max) : "")}
+      className={`grid min-w-0 grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-1.5 ${known ? "" : "opacity-40"}`}
+    >
+      <MeterLabel className="text-muted">{label}</MeterLabel>
+      <MeterTrack className="relative block h-4 overflow-hidden rounded bg-line">
+        <MeterIndicator className={`absolute inset-y-0 left-0 ${color}`} />
+        <MeterValue className="relative block truncate px-1.5 leading-4 tabular-nums" />
+      </MeterTrack>
+    </Meter>
   );
 }
 
-/** A part of the strip; the line on its left is clipped away at the start of a row. */
-const part = "flex min-w-0 items-center gap-x-2 gap-y-1 border-l border-line px-3";
+/** A side of the ship bar; the line on its left is clipped away when it starts a row. */
+const side = "flex min-w-0 flex-col gap-1.5 border-l border-line px-3";
 
-/** The ship: its name, the hero's (as the Map display has it), config, formation, the fight's
- * state and the effects, then the nano hull, hull, shield and cargo, then the ammo (the Ammo
- * panel's). */
-function ShipPart({ game, display }: { game: GameView; display: MapDisplay }) {
+/** The ship: its name, the hero's (as the Map display has it), config and formation, the fight's
+ * state and the effects; then its hull, shield, cargo and nano hull; then the ammo (the Ammo
+ * panel's), the one in use outlined, low laser ammo in the warning tone. */
+function ShipSide({ game, display }: { game: GameView; display: MapDisplay }) {
   const hero = display.heroPanel;
   const name = !display.heroName
     ? null
     : display.heroClanTag && game.clanTag
       ? `[${game.clanTag}] ${game.heroName}`
       : game.heroName;
+  const setup = [
+    display.heroConfig && game.config != null && `Config ${game.config}`,
+    display.heroFormation && game.formation && itemName(game.formation),
+  ].filter(Boolean);
   const state = display.heroCombatState ? game.combatState : null;
   const ammo = display.ammoPanel ? game.ammo : [];
   if (!hero && ammo.length === 0) return null;
   return (
     <section
       aria-label="Ship"
-      className={`${part} flex-wrap ${hero ? "flex-[3_1_44rem]" : "flex-[0_1_auto]"}`}
+      className={`${side} ${hero ? "flex-[5_1_24rem]" : "flex-[0_1_auto] justify-center"}`}
     >
       {hero && (
         <>
-          <div className="flex min-w-40 flex-[1_1_0] items-center gap-1.5 overflow-hidden whitespace-nowrap">
-            <span className="shrink-0 font-semibold">{shipName(game.ship)}</span>
-            {name && <span className="min-w-6 truncate text-accent">{name}</span>}
-            {display.heroConfig && game.config != null && (
-              <span className="shrink-0 text-muted">C{game.config}</span>
-            )}
-            {display.heroFormation && game.formation && (
-              <span className="min-w-6 truncate text-muted">{itemName(game.formation)}</span>
-            )}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="font-semibold">{shipName(game.ship)}</span>
+            {name && <span className="text-accent">{name}</span>}
+            {setup.length > 0 && <span className="text-muted">{setup.join(" · ")}</span>}
             {state && (
-              <span className={`shrink-0 ${combatColor[state] ?? "text-muted"}`}>{state}</span>
+              <span
+                className={`rounded-full border border-current/40 px-1.5 text-[10px] ${combatColor[state] ?? "text-muted"}`}
+              >
+                {state}
+              </span>
             )}
             <Effects game={game} />
           </div>
-          <div className="flex min-w-0 flex-[0_1_auto] items-center gap-1">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+            <BarMeter
+              label="Hull"
+              value={game.hitpoints}
+              max={game.hitpointsMax}
+              color="bg-ok/55"
+            />
+            <BarMeter
+              label="Shield"
+              value={game.shield}
+              max={game.shieldMax}
+              color="bg-accent/55"
+            />
+            <BarMeter label="Cargo" value={game.cargo} max={game.cargoMax} color="bg-warn/55" />
             {display.heroNanoBar && game.nanoHullMax > 0 && (
-              <StripBar value={game.nanoHull} max={game.nanoHullMax} color="bg-violet-500/60" />
+              <BarMeter
+                label="Nano"
+                value={game.nanoHull}
+                max={game.nanoHullMax}
+                color="bg-ok/30"
+              />
             )}
-            <StripBar value={game.hitpoints} max={game.hitpointsMax} color="bg-ok/60" />
-            <StripBar value={game.shield} max={game.shieldMax} color="bg-accent/60" />
-            <StripBar value={game.cargo} max={game.cargoMax} color="bg-warn/60" label="Cargo" />
           </div>
         </>
       )}
       {ammo.length > 0 && (
-        <div className="flex min-w-24 flex-[0_1_auto] gap-x-3 overflow-hidden text-muted">
+        <div aria-label="Ammo" className="flex flex-wrap gap-1.5">
           {ammo.map((a) => (
-            <span key={a.item} className="whitespace-nowrap">
-              {itemName(a.item)} <span className="text-fg tabular-nums">{compact(a.count)}</span>
+            <span
+              key={a.item}
+              title={a.selected ? "In use" : undefined}
+              className={`rounded border px-1.5 tabular-nums ${
+                a.selected ? "border-accent" : lowAmmo(a) ? "border-warn/45" : "border-line"
+              } ${lowAmmo(a) ? "text-warn" : ""}`}
+            >
+              {itemName(a.item)} {num(a.count)}
             </span>
           ))}
         </div>
@@ -189,44 +220,40 @@ function ShipPart({ game, display }: { game: GameView; display: MapDisplay }) {
   );
 }
 
-/** What the hero fights or has selected, red while attacking; with none a dimmed placeholder of
- * the same size. */
-function TargetPart({ game }: { game: GameView }) {
+/** What the hero fights or has selected: its name, attacking or locked, its hull left, then its
+ * hull (red while attacking) and shield; with none, dimmed empty meters of the same size. */
+function TargetSide({ game }: { game: GameView }) {
   const f = game.focus;
-  const percent = f && f.hull != null && f.hullMax ? Math.round((f.hull / f.hullMax) * 100) : null;
+  const percent = f ? hullPercent(f.hull, f.hullMax) : null;
   return (
-    <section aria-label="Target" className={`${part} flex-[1_1_18rem]`}>
-      <div className="flex min-w-0 flex-[2_1_auto] items-center gap-1.5 whitespace-nowrap">
+    <section aria-label="Target" className={`${side} flex-[4_1_16rem]`}>
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
         {!f ? (
-          <span className="text-muted/60">No target</span>
+          <span className="text-muted">No target</span>
         ) : (
           <>
-            {f.attacking && (
-              <span className="shrink-0 text-[9px] font-semibold tracking-wider text-danger uppercase">
-                Attacking
+            <span className="font-semibold">{npcName(f.name)}</span>
+            <span className="text-muted tabular-nums">
+              <span className={f.attacking ? "text-danger" : ""}>
+                {f.attacking ? "attacking" : "locked"}
               </span>
-            )}
-            <span className="min-w-0 truncate font-semibold">{npcName(f.name)}</span>
-            {percent !== null && (
-              <span className="shrink-0 text-muted tabular-nums">{percent}%</span>
-            )}
+              {percent !== null && ` · ${percent}%`}
+            </span>
           </>
         )}
       </div>
-      {f && f.hullMax != null ? (
-        <StripBar
-          value={f.hull ?? 0}
-          max={f.hullMax}
-          color={f.attacking ? "bg-danger/70" : "bg-ok/60"}
-        />
-      ) : (
-        <div className="h-4 w-24 min-w-16 shrink rounded-sm bg-line/40" />
-      )}
-      {f && f.shieldMax != null && f.shieldMax > 0 ? (
-        <StripBar value={f.shield ?? 0} max={f.shieldMax} color="bg-accent/60" />
-      ) : (
-        <div className="h-4 w-24 min-w-16 shrink rounded-sm bg-line/40" />
-      )}
+      <BarMeter
+        label="Hull"
+        value={f?.hull}
+        max={f?.hullMax}
+        color={f?.attacking ? "bg-danger/55" : "bg-ok/55"}
+      />
+      <BarMeter
+        label="Shield"
+        value={f?.shield}
+        max={f?.shieldMax ? f.shieldMax : undefined}
+        color="bg-accent/55"
+      />
     </section>
   );
 }
@@ -354,8 +381,8 @@ export function LeftPanels({ account, display }: { account: AccountView; display
   );
 }
 
-/** Under the map, as wide: the ship and the target (each behind its Map display toggle), on one
- * line, or two when narrow. Nothing when all of it is off. */
+/** Under the map, as wide: a card of the ship and the target (each behind its Map display
+ * toggle), side by side, the target under the ship when narrow. Nothing when all of it is off. */
 export function ShipStrip({
   game,
   display,
@@ -375,11 +402,11 @@ export function ShipStrip({
     <div
       ref={ref}
       style={{ width }}
-      className={`shrink-0 overflow-hidden rounded-md border border-line bg-panel py-1.5 text-[11px] ${className}`}
+      className={`shrink-0 overflow-hidden rounded-md border border-line bg-panel py-2 text-[11px] ${className}`}
     >
-      <div className="-ml-px flex flex-wrap gap-y-1.5">
-        <ShipPart game={game} display={display} />
-        {display.targetPanel && <TargetPart game={game} />}
+      <div className="-ml-px flex flex-wrap gap-y-2">
+        <ShipSide game={game} display={display} />
+        {display.targetPanel && <TargetSide game={game} />}
       </div>
     </div>
   );

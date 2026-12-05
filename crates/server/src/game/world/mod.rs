@@ -464,25 +464,27 @@ pub struct World {
     pub chat: super::chat::Chat,
 }
 
-/// The ammo selected on the item bar, laser first, then rockets and the launcher's, and how
-/// many of each.
+/// The laser ammo on the item bar that's left (and the one selected, even out of it), then the
+/// rockets and the launcher's ammo selected, and how many of each.
 fn ammo_in_use(menu: &BTreeMap<String, MenuItem>) -> Vec<crate::api::AmmoView> {
-    [
-        "ammunition_laser_",
-        "ammunition_rocket_",
-        "ammunition_rocketlauncher_",
-    ]
-    .into_iter()
-    .filter_map(|kind| {
-        let (id, item) = menu
-            .iter()
-            .find(|(id, item)| item.selected && id.starts_with(kind))?;
-        Some(crate::api::AmmoView {
-            item: id.clone(),
-            count: item.count,
+    let view = |(id, item): (&String, &MenuItem)| crate::api::AmmoView {
+        item: id.clone(),
+        count: item.count,
+        selected: item.selected,
+    };
+    let lasers = (menu.iter())
+        .filter(|(id, item)| {
+            id.starts_with("ammunition_laser_") && (item.count > 0 || item.selected)
         })
-    })
-    .collect()
+        .map(view);
+    let others = ["ammunition_rocket_", "ammunition_rocketlauncher_"]
+        .into_iter()
+        .filter_map(|kind| {
+            menu.iter()
+                .find(|(id, item)| item.selected && id.starts_with(kind))
+                .map(view)
+        });
+    lasers.chain(others).collect()
 }
 
 /// How long the map shows the P.E.T. locator's ping and the event log's lines.
@@ -1951,6 +1953,13 @@ mod tests {
         world
             .menu
             .insert("ammunition_laser_lcb-10".into(), MenuItem::default());
+        world.menu.insert(
+            "ammunition_laser_mcb-25".into(),
+            MenuItem {
+                count: 460,
+                ..MenuItem::default()
+            },
+        );
         world
             .menu
             .insert("ammunition_rocketlauncher_hstrm-01".into(), selected(80));
@@ -1969,14 +1978,15 @@ mod tests {
         assert_eq!(view.combat_state.as_deref(), Some("Escaped"));
         assert_eq!(view.ship_state, ["PEACE", "REPAIR"]);
         let ammo: Vec<_> = (view.ammo.iter())
-            .map(|a| (a.item.as_str(), a.count))
+            .map(|a| (a.item.as_str(), a.count, a.selected))
             .collect();
         assert_eq!(
             ammo,
             [
-                ("ammunition_laser_ucb-100", 5000),
-                ("ammunition_rocket_plt-2026", 300),
-                ("ammunition_rocketlauncher_hstrm-01", 80),
+                ("ammunition_laser_mcb-25", 460, false),
+                ("ammunition_laser_ucb-100", 5000, true),
+                ("ammunition_rocket_plt-2026", 300, true),
+                ("ammunition_rocketlauncher_hstrm-01", 80, true),
             ]
         );
         assert_eq!(view.pet, None);
