@@ -266,6 +266,9 @@ pub struct NpcKiller {
     stuck_since: Option<Ms>,
     /// Since when it's fired at the target in range without the attack ever starting.
     unanswered_since: Option<Ms>,
+    /// The attack on the target ran at some point (a fleeing NPC drops it, and it isn't a
+    /// refused one then).
+    ran: bool,
     /// The attack stuck: fire again though the server says it's under way.
     refire: bool,
     backwards: bool,
@@ -332,6 +335,7 @@ impl NpcKiller {
             provoked: HashMap::new(),
             stuck_since: None,
             unanswered_since: None,
+            ran: false,
             refire: false,
             backwards: false,
             flipped_at: None,
@@ -440,6 +444,7 @@ impl NpcKiller {
         self.target = id;
         self.stuck_since = None;
         self.unanswered_since = None;
+        self.ran = false;
         self.refire = false;
         self.locked_at = None;
         self.fired_at = None;
@@ -1035,17 +1040,22 @@ impl NpcKiller {
         let limit = f64::from(profile.npc_killer.ignore_npc_distance);
         let locked = world.attacking == Some(id);
         if !self.gate && limit > 0.0 && world.selected == Some(id) && away > limit {
-            return self.drop_target(Some(SHORT_BLACKLIST), now);
+            return self.leave(
+                ship,
+                "beyond the ignore distance",
+                Some(SHORT_BLACKLIST),
+                now,
+            );
         }
         if !self.gate && !row.flags.contains(&NpcFlag::IgnoreOwnership) && !free(world, ship, now) {
-            return self.drop_target(Some(SHORT_BLACKLIST), now);
+            return self.leave(ship, "another player's", Some(SHORT_BLACKLIST), now);
         }
         if !self.gate
             && !row.flags.contains(&NpcFlag::IgnoreAttacked)
             && !row.flags.contains(&NpcFlag::AttackSecond)
             && attacked_by_other(world, ship, now)
         {
-            return self.drop_target(Some(LONG_BLACKLIST), now);
+            return self.leave(ship, "another player shoots it", Some(LONG_BLACKLIST), now);
         }
         if !self.gate {
             let passive = row.flags.contains(&NpcFlag::Passive);
@@ -1071,7 +1081,7 @@ impl NpcKiller {
         if bugged {
             let since = *self.stuck_since.get_or_insert(now);
             if now >= since + STUCK_GIVE_UP {
-                return self.drop_target(Some(LONG_BLACKLIST), now);
+                return self.leave(ship, "hurting it stopped", Some(LONG_BLACKLIST), now);
             }
             // RE-LOCK: fire again.
             if !self.refire {
@@ -1083,7 +1093,8 @@ impl NpcKiller {
         }
         // Fired at in range, the attack never starting (the hero in a peace area, no laser
         // fitted): given up after a while, as a stuck one. Not in a gate, its NPCs all to kill.
-        if locked || self.gate {
+        self.ran |= locked;
+        if locked || self.gate || self.ran {
             self.unanswered_since = None;
         } else if self.fired_at.is_some() && away <= FIRE_RANGE {
             let since = *self.unanswered_since.get_or_insert(now);
@@ -1112,9 +1123,18 @@ impl NpcKiller {
             if (inside > UNREACHABLE && ship.hull_share() > 0.9)
                 || (inside > REACHABLE && !ship.motion.moving(now) && regenerating)
             {
-                self.drop_target(Some(SHORT_BLACKLIST), now);
+                self.leave(ship, "out of reach", Some(SHORT_BLACKLIST), now);
             }
         }
+    }
+
+    /// The target let go for `why`, said when it was wounded (the one a fleeing NPC's chase ends
+    /// on).
+    fn leave(&mut self, ship: &Ship, why: &str, blacklist: Option<Ms>, now: Ms) {
+        if ship.hull_share() < 1.0 {
+            tracing::info!("npc killer: left the wounded {} ({why})", ship.name.trim());
+        }
+        self.drop_target(blacklist, now);
     }
 
     /// The target let go: the next one looked for at once, the drag begun again.
@@ -2017,6 +2037,23 @@ mod tests {
         }
         assert_ne!(killer.target, Some(1));
         assert!(killer.blacklist.contains_key(&1));
+    }
+
+    #[test]
+    fn a_fleeing_npc_whose_attack_ran_is_chased_on() {
+        let (mut world, profile) = world();
+        let mut killer = NpcKiller::new(1);
+        world.selected = Some(1);
+        world.attacking = Some(1);
+        killer.tick(&world, &profile, 0, &mut Orders::default());
+        killer.tick(&world, &profile, 100, &mut Orders::default());
+        assert_eq!(killer.target, Some(1));
+        // It flees, the attack stops; fired at again and again, never running: chased on.
+        world.attacking = None;
+        for now in (250..15_000).step_by(250) {
+            killer.tick(&world, &profile, now, &mut Orders::default());
+        }
+        assert_eq!(killer.target, Some(1));
     }
 
     #[test]
