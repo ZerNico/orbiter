@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k -n server,web -c blue,magenta \"cargo run -p orbiter\" \"pnpm -C apps/web dev\"",
+    "dev": "concurrently -k -n server,web -c blue,magenta \"cargo run -p orbiter-headless\" \"pnpm -C apps/web dev\"",
     "dev:desktop": "pnpm -C apps/desktop dev",
-    "build": "pnpm -C apps/web build && cargo build --release -p orbiter",
+    "build": "pnpm -C apps/web build && cargo build --release -p orbiter-headless",
     "build:desktop": "pnpm -C apps/desktop build",
     "fmt": "cargo fmt --all && oxfmt .",
     "proto:update": "node scripts/proto-update.mjs",

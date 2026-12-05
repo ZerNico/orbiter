@@ -25,7 +25,7 @@ COPY apps/desktop/src-tauri apps/desktop/src-tauri
 COPY --from=web /src/apps/web/dist apps/web/dist
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked -p orbiter && cp target/release/orbiter /orbiter
+    cargo build --release --locked -p orbiter-headless && cp target/release/orbiter-headless /orbiter
 
 FROM debian:trixie-slim
 # HTTPS to DarkOrbit checks certificates against the system's store.

@@ -1,4 +1,4 @@
-//! `orbiter`: runs the server without a window, for Docker and development.
+//! `orbiter-headless`: runs the server without a window, for Docker and development.
 //!
 //! Configured by environment variables:
 //! - `ORBITER_BIND`: address to listen on (default `127.0.0.1:7419`)

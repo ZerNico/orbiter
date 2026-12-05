@@ -34,7 +34,7 @@ curl -s -X POST http://127.0.0.1:8081/local/add -H 'content-type: application/js
 # Orbiter
 cargo build --bin orbiter
 ORBITER_DATA=$T/orbiter ORBITER_BIND=127.0.0.1:7420 ORBITER_PASSWORD=test \
-  ORBITER_TEST_SERVER=127.0.0.1:8081 ./target/debug/orbiter
+  ORBITER_TEST_SERVER=127.0.0.1:8081 ./target/debug/orbiter-headless
 ```
 
 Add the accounts as session id logins (any server): the first with `mainkey`, the second with the

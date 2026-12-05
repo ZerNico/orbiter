@@ -55,7 +55,7 @@ Open `http://<host>:7419` and log in with that password. Accounts live in the `o
 
 ### Configuration
 
-The headless server (Docker, or the `orbiter` binary) reads these:
+The headless server (Docker, or the `orbiter-headless` binary) reads these:
 
 | Variable           | Default          | What                                                        |
 | ------------------ | ---------------- | ----------------------------------------------------------- |
@@ -81,7 +81,7 @@ pnpm dev            # server on 127.0.0.1:7419 + the UI with hot reload (Vite pr
 pnpm dev:desktop    # the desktop app, its UI from Vite with hot reload
 pnpm check          # format, lint, types and tests; run before committing
 pnpm fmt            # format everything
-pnpm build          # the web UI, then the `orbiter` binary with the UI inside it
+pnpm build          # the web UI, then the `orbiter-headless` binary with the UI inside it
 pnpm build:desktop  # the desktop installer for this OS, in target/release/bundle/
 pnpm proto:update   # read the protocol from the current game client and pin it (docs/protocol.md)
 ```
@@ -97,7 +97,7 @@ The API's TypeScript types (`apps/web/src/generated/`) come from `crates/server/
 | `crates/server`          | `orbiter-server`: the HTTP and WebSocket server (library)                                          |
 | `crates/protocol`        | `orbiter-protocol`: the game protocol, generated from a spec                                       |
 | `crates/protocol-tool`   | `orbiter-protocol-tool`: reads that spec from the game client                                      |
-| `apps/headless`          | `orbiter`: runs the server without a window                                                        |
+| `apps/headless`          | `orbiter-headless`: runs the server without a window                                               |
 | `apps/desktop/src-tauri` | `orbiter-desktop`: the Tauri app, with the server inside it                                        |
 | `apps/web`               | The React UI, for both                                                                             |
 | `docs/`                  | [The protocol](docs/protocol.md), [recordings](docs/recordings.md), [OpenOrbit](docs/openorbit.md) |
