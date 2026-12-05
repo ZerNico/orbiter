@@ -100,6 +100,9 @@ pub struct AutoLoadoutSettings {
     /// The backup taken of the server profile loaded onto the ship, not the fit as it is.
     pub backup_from_server_load: bool,
     pub fly_to_dock: bool,
+    /// Items the template wants that another ship of the account wears: that ship's configs
+    /// holding them cleared first, so they're free to fit.
+    pub take_from_other_ships: bool,
     /// A galaxy gate run asked to leave at its next exit portal for a loadout due.
     pub leave_gate_early: bool,
     pub backups_per_hull: u32,
@@ -188,6 +191,7 @@ impl Default for AutoLoadoutSettings {
             save_min_percent: 50,
             backup_from_server_load: true,
             fly_to_dock: true,
+            take_from_other_ships: true,
             leave_gate_early: true,
             backups_per_hull: 3,
             retry_min: 30,

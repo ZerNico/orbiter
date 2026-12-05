@@ -30,10 +30,15 @@
 //! fluid core) the copies carrying most of them. The QFC row is planned and shown, never sent
 //! (its slot token has never been seen on the wire).
 //!
+//! With "Take items from other ships", items another ship of the account wears count as owned
+//! (after this ship's own); a run whose plan takes some first frees them: each other ship of the
+//! roster's fit read until the hangars holding them are found, each such ship backed up and the
+//! configs of it holding them cleared, then the roster and fit read again and planned on.
+//!
 //! Not done: the launcher rules of the objectives (the best launcher is its ladder), learned
-//! slot counts, a fitted CPU taken off to make room for a slot CPU, clearing other ships that
-//! hold an item, a binding's hangar (Auto Rotation switches ships), a run resumed on its earlier
-//! backup, backups listed among the templates.
+//! slot counts, a fitted CPU taken off to make room for a slot CPU, a binding's hangar (Auto
+//! Rotation switches ships), a run resumed on its earlier backup, backups listed among the
+//! templates.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -719,6 +724,8 @@ struct Plan<'a> {
     template: &'a LoadoutTemplate,
     swap: bool,
     ctx: LoadoutContext,
+    /// Items other ships wear count as owned.
+    others: bool,
 }
 
 impl Plan<'_> {
@@ -734,6 +741,7 @@ impl Plan<'_> {
         self.template.configs.hash(&mut h);
         self.swap.hash(&mut h);
         self.ctx.hash(&mut h);
+        self.others.hash(&mut h);
         h.finish()
     }
 }
@@ -743,10 +751,12 @@ impl Plan<'_> {
 type RowPicks = [Vec<(Vec<i64>, usize)>; 2];
 
 /// The copies of `loot` (None: any) that can go in a row now holding `current`, the preferred
-/// first: in the row, then free, then worn elsewhere on this ship.
+/// first: in the row, then free, then worn elsewhere on this ship, then (with `others`) worn by
+/// another ship.
 fn owned(
     world: &World,
     eq: &Equipment,
+    others: bool,
     used: &BTreeSet<i64>,
     current: &[i64],
     loot: Option<&str>,
@@ -754,7 +764,7 @@ fn owned(
     let mut list: Vec<(u8, i64, i32)> = (world.inventory.iter())
         .filter(|(id, i)| {
             !used.contains(*id)
-                && (i.hangar == 0 || i.hangar == eq.hangar)
+                && (others || i.hangar == 0 || i.hangar == eq.hangar)
                 && loot.is_none_or(|l| i.loot == l)
         })
         .map(|(id, i)| {
@@ -762,8 +772,10 @@ fn owned(
                 0
             } else if i.hangar == 0 {
                 1
-            } else {
+            } else if i.hangar == eq.hangar {
                 2
+            } else {
+                3
             };
             (rank, *id, i.level)
         })
@@ -848,6 +860,7 @@ fn ship_slots(eq: &Equipment, fit: &Fit, token: &str) -> Option<usize> {
 fn held_for_ship(
     rows: &[LoadoutRow],
     ctx: LoadoutContext,
+    others: bool,
     world: &World,
     eq: &Equipment,
     fit: &Fit,
@@ -873,6 +886,7 @@ fn held_for_ship(
         world,
         eq,
         ctx,
+        others,
         used: &none,
         current: row_of(fit, On::Ship, "lasers"),
         row,
@@ -928,6 +942,7 @@ struct Fill<'a> {
     world: &'a World,
     eq: &'a Equipment,
     ctx: LoadoutContext,
+    others: bool,
     used: &'a BTreeSet<i64>,
     current: &'a [i64],
     row: &'a LoadoutRow,
@@ -937,7 +952,14 @@ struct Fill<'a> {
 impl Fill<'_> {
     /// [`owned`] for this row.
     fn owned(&self, loot: Option<&str>) -> Vec<(i64, i32)> {
-        owned(self.world, self.eq, self.used, self.current, loot)
+        owned(
+            self.world,
+            self.eq,
+            self.others,
+            self.used,
+            self.current,
+            loot,
+        )
     }
 
     fn loot(&self, id: &i64) -> Option<&str> {
@@ -1107,7 +1129,7 @@ impl Plan<'_> {
             let fit = &eq.configs[config];
             let mut used = BTreeSet::new();
             let mut filled: BTreeMap<(LoadoutPlace, &'static str), Vec<i64>> = BTreeMap::new();
-            let held = held_for_ship(rows, ctx, world, eq, fit);
+            let held = held_for_ship(rows, ctx, self.others, world, eq, fit);
             picks[k] = vec![(Vec::new(), 0); rows.len()];
             for i in fill_order(rows) {
                 let row = &rows[i];
@@ -1134,7 +1156,7 @@ impl Plan<'_> {
                         None => !row_of(fit, On::Ship, r).is_empty(),
                     };
                     let width = (eq.extras[config] > 0).then_some(eq.extras[config]);
-                    extras(row, width, &current, holds, world, eq, &used)
+                    extras(row, width, &current, holds, world, eq, self.others, &used)
                 } else {
                     let slots = row_slots(world, eq, fit, row.place, token);
                     let room = slots.unwrap_or(current.len()).saturating_sub(here.len());
@@ -1148,6 +1170,7 @@ impl Plan<'_> {
                         world,
                         eq,
                         ctx,
+                        others: self.others,
                         used: &used,
                         current: &current,
                         row,
@@ -1199,8 +1222,9 @@ impl Plan<'_> {
 /// their order while there's room, so on a full row the last yield; a slot CPU first, as it opens
 /// slots (`sle-*`: the best owned), and a lower one fitted swapped for a better one owned. An item
 /// skipped when its `needs_row` isn't in the plan, or the row holds all its `skip_with`. `width`:
-/// the fit's slots (None: as many as asked). The ids, how many named with a count aren't owned, the
-/// slots left empty.
+/// the fit's slots (None: as many as asked); `others`: as [`owned`]. The ids, how many named with a
+/// count aren't owned, the slots left empty.
+#[allow(clippy::too_many_arguments)]
 fn extras(
     row: &LoadoutRow,
     mut width: Option<usize>,
@@ -1208,6 +1232,7 @@ fn extras(
     holds: impl Fn(&str) -> bool,
     world: &World,
     eq: &Equipment,
+    others: bool,
     used: &BTreeSet<i64>,
 ) -> (Vec<i64>, usize, usize) {
     let loot_of = |id: &i64| world.inventory.get(id).map(|i| i.loot.as_str());
@@ -1259,8 +1284,11 @@ fn extras(
             } else {
                 vec![item.loot.as_str()]
             };
-            let copy = (loots.iter())
-                .find_map(|l| owned(world, eq, used, current, Some(l)).first().copied());
+            let copy = (loots.iter()).find_map(|l| {
+                owned(world, eq, others, used, current, Some(l))
+                    .first()
+                    .copied()
+            });
             let bonus = |id: i64| loot_of(&id).and_then(slot_cpu).unwrap_or(0);
             match (copy, fitted) {
                 // A lower slot CPU fitted: the better one in its place, room or not.
@@ -1304,6 +1332,7 @@ pub fn preview(
         template,
         swap: false,
         ctx,
+        others: s.take_from_other_ships,
     };
     let (_, _, picks) = plan.rows(world, eq);
     let rows = picks.map(|rows| {
@@ -1486,6 +1515,8 @@ fn done(step: &Step, eq: &Equipment) -> bool {
 #[derive(Debug, Clone, PartialEq)]
 enum Stage {
     Fetch,
+    /// Items the plan takes off other ships freed.
+    Holders,
     /// The server profile loaded onto the ship, for the backup (`LOAD`).
     Load,
     Clear(i32),
@@ -1516,6 +1547,21 @@ struct Run {
     short: Vec<String>,
     /// The fit planned on the fit fetched (a clear empties it after).
     want: Want,
+    /// Other ships holding wanted items: looked for and cleared once a run.
+    holders: Option<Holders>,
+}
+
+/// Freeing the items other ships wear.
+#[derive(Default)]
+struct Holders {
+    /// Per hangar holding some, the wanted items it holds.
+    wanted: BTreeMap<i64, BTreeSet<i64>>,
+    /// The roster's other ships still to read the fit of, and the one asked (since when).
+    queue: Vec<i64>,
+    asked: Option<(i64, Ms)>,
+    /// Configs to clear (ship, config), and the clear sent (since when).
+    clears: Vec<(i64, i32)>,
+    clearing: Option<(i64, i32, Ms)>,
 }
 
 impl Run {
@@ -1538,6 +1584,7 @@ impl Run {
             moves: 0,
             short: Vec::new(),
             want: Want::new(),
+            holders: None,
         }
     }
 }
@@ -1705,6 +1752,7 @@ impl AutoLoadout {
             template,
             swap,
             ctx: context(template, profile.module, s),
+            others: s.take_from_other_ships,
         };
         let key = plan.key();
         let pair = (profile_name.to_owned(), key);
@@ -1870,6 +1918,7 @@ impl AutoLoadout {
         };
         let failed = match stage {
             Stage::Fetch => self.fetch(plan, s, world, now, orders),
+            Stage::Holders => self.holders(plan, world, now, orders),
             Stage::Load => self.load(world, now, orders),
             Stage::Save => self.save(plan, world, now),
             Stage::Clear(config) => self.clear(config, world, now, orders),
@@ -1918,7 +1967,8 @@ impl AutoLoadout {
             orders.equip.push(EquipOrder::Fetch(ship));
             run.sent_at = Some(now);
         }
-        let eq = world.equipment.as_ref().filter(|e| e.at >= run.fit_after);
+        let eq =
+            (world.equipment.as_ref()).filter(|e| e.at >= run.fit_after && Some(e.ship) == ship);
         let Some(eq) = eq.filter(|_| fresh(world.hangar_ships_at)) else {
             return (now >= run.fit_after + FETCH_WAIT)
                 .then(|| "the roster and fit never arrived".to_owned());
@@ -1935,7 +1985,29 @@ impl AutoLoadout {
             self.run = None;
             return None;
         }
+        // Items other ships wear: looked for once a run, then planned without them.
+        let plan = Plan {
+            others: plan.others && run.holders.is_none(),
+            ..plan
+        };
         let (want, short) = plan.resolve(world, eq);
+        if plan.others {
+            let wanted = held_elsewhere(&want, world, eq);
+            let queue: Vec<i64> = (world.hangar_ships.iter().rev())
+                .map(|(id, _, _)| *id)
+                .filter(|id| *id != eq.ship)
+                .collect();
+            let found = !wanted.is_empty();
+            run.holders = Some(Holders {
+                wanted,
+                queue,
+                ..Holders::default()
+            });
+            if found {
+                (run.stage, run.stage_at, run.sent_at) = (Stage::Holders, now, None);
+                return None;
+            }
+        }
         let all = steps(&want, world, eq, false);
         // Before anything's changed, the ship backed up: its server profile loaded onto it first
         // with "Back up the full server profile".
@@ -1974,6 +2046,90 @@ impl AutoLoadout {
             run.steps = all;
             run.stage = Stage::Apply;
         }
+        None
+    }
+
+    /// The other ships' fits read one by one until each hangar holding wanted items is found;
+    /// each such ship backed up and its configs holding them cleared; then the roster and fit
+    /// read again, planned on as usual. A clear refused or a ship not found: those items short.
+    /// Never fails.
+    fn holders(
+        &mut self,
+        plan: Plan,
+        world: &World,
+        now: Ms,
+        orders: &mut Orders,
+    ) -> Option<String> {
+        let run = self.run.as_mut()?;
+        let h = run.holders.as_mut()?;
+        if let Some((ship, config, at)) = h.clearing {
+            match world.equip_answer_since(at) {
+                Some((true, _)) => {}
+                Some((false, why)) => tracing::warn!(
+                    "auto loadout: clearing config {config} of ship {ship} refused: {why}"
+                ),
+                None if now >= at + ACTION_WAIT => tracing::warn!(
+                    "auto loadout: clearing config {config} of ship {ship} not answered"
+                ),
+                None => return None,
+            }
+            h.clearing = None;
+        }
+        if let Some((ship, config)) = h.clears.pop() {
+            orders.equip.push(EquipOrder::Clear { config, ship });
+            h.clearing = Some((ship, config, now));
+            return None;
+        }
+        if let Some((ship, at)) = h.asked {
+            let eq = (world.equipment.as_ref()).filter(|e| e.ship == ship && e.at >= at);
+            let Some(eq) = eq else {
+                if now >= at + FETCH_WAIT {
+                    tracing::warn!("auto loadout: ship {ship}'s fit never arrived");
+                    h.asked = None;
+                }
+                return None;
+            };
+            h.asked = None;
+            // Not a hangar holding any: left alone.
+            let items = h.wanted.remove(&eq.hangar)?;
+            // Its configs holding any, config 1 cleared first.
+            let configs: Vec<i32> = (1..=2)
+                .filter(|c| fitted(&eq.configs[*c as usize - 1]).any(|id| items.contains(&id)))
+                .collect();
+            let hull = capital(eq.loot.trim_start_matches("ship_"));
+            tracing::info!(
+                "auto loadout: took {} from {hull} (ship {ship}) for '{}': clearing config {}",
+                loot_counts(world, &items),
+                plan.template.name,
+                (configs.iter().map(i32::to_string))
+                    .collect::<Vec<_>>()
+                    .join(" and ")
+            );
+            let (backup, _) = back_up(world, &format!("taken for {}", plan.template.name), false);
+            run.to_back_up = backup;
+            h.clears = (configs.into_iter().rev())
+                .map(|config| (ship, config))
+                .collect();
+            return None;
+        }
+        if !h.wanted.is_empty()
+            && let Some(ship) = h.queue.pop()
+        {
+            orders.equip.push(EquipOrder::Fetch(ship));
+            h.asked = Some((ship, now));
+            return None;
+        }
+        if !h.wanted.is_empty() {
+            let left: BTreeSet<i64> = h.wanted.values().flatten().copied().collect();
+            tracing::info!(
+                "auto loadout: no ship of the roster wears {}: left short",
+                loot_counts(world, &left)
+            );
+        }
+        // The roster (its items' hangars) and the fit read again.
+        orders.equip.push(EquipOrder::List);
+        (run.started, run.fit_after, run.sent_at) = (now, now, None);
+        (run.stage, run.stage_at) = (Stage::Fetch, now);
         None
     }
 
@@ -2210,6 +2366,45 @@ impl AutoLoadout {
     }
 }
 
+/// The items `want` takes that another ship wears (not the QFC row's, never sent), by the hangar
+/// wearing them.
+fn held_elsewhere(want: &Want, world: &World, eq: &Equipment) -> BTreeMap<i64, BTreeSet<i64>> {
+    let mut out: BTreeMap<i64, BTreeSet<i64>> = BTreeMap::new();
+    for ((_, on, row), ids) in want {
+        if (*on, *row) == (On::Ship, QFC) {
+            continue;
+        }
+        for id in ids {
+            if let Some(i) = world.inventory.get(id)
+                && i.hangar != 0
+                && i.hangar != eq.hangar
+            {
+                out.entry(i.hangar).or_default().insert(*id);
+            }
+        }
+    }
+    out
+}
+
+/// Every item a config wears: the ship's, the P.E.T.'s, the drones'.
+fn fitted(fit: &Fit) -> impl Iterator<Item = i64> + '_ {
+    let rows = fit.ship.values().chain(fit.pet.values());
+    rows.chain(fit.drones.values()).flatten().copied()
+}
+
+/// Items said by loot, so many each: `4× equipment_weapon_laser_lf-4, 1× …`.
+fn loot_counts(world: &World, ids: &BTreeSet<i64>) -> String {
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for id in ids {
+        let loot = world.inventory.get(id).map_or("?", |i| i.loot.as_str());
+        *counts.entry(loot).or_default() += 1;
+    }
+    (counts.iter())
+        .map(|(loot, n)| format!("{n}× {loot}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// The fit as it is now, kept as a template of its items: named for
 /// when and for what, the server profile or as it was fitted; its items per config.
 fn back_up(world: &World, applying: &str, server: bool) -> (Option<LoadoutTemplate>, [usize; 2]) {
@@ -2394,6 +2589,7 @@ mod tests {
             template,
             swap,
             ctx,
+            others: false,
         };
         plan.resolve(world, eq)
     }
@@ -2534,6 +2730,140 @@ mod tests {
     }
 
     #[test]
+    fn items_another_ship_wears_count_with_take_from_other_ships_and_are_short_without() {
+        let world = world();
+        let eq = equipment();
+        let mut t = template(&[]);
+        t.configs[0] = vec![named(LoadoutPlace::Ship, "generators", &["b02", "b02"])];
+        let plan = |others| Plan {
+            template: &t,
+            swap: false,
+            ctx: OPEN,
+            others,
+        };
+        // Off: the B02 on ship 9's hangar is short.
+        let (want, short) = plan(false).resolve(&world, &eq);
+        assert_eq!(short, vec!["1× b02 (ship generators, config 1)"]);
+        assert!(held_elsewhere(&want, &world, &eq).is_empty());
+        // On: taken, after this ship's own; hangar 9 holds it.
+        let (want, short) = plan(true).resolve(&world, &eq);
+        assert!(short.is_empty());
+        assert_eq!(want[&(0, On::Ship, "generators")], vec![5, 6]);
+        assert_eq!(
+            held_elsewhere(&want, &world, &eq),
+            BTreeMap::from([(9, BTreeSet::from([6]))])
+        );
+    }
+
+    #[test]
+    fn a_run_clears_the_configs_of_the_ship_holding_wanted_items_before_moving() {
+        // Flown: the Leonov (hangar 7) with two LF-3. The Liberator (hangar 9) wears two LF-4 in
+        // config 1; ship 300 (hangar 11) an LF-3, nothing wanted.
+        let (mut world, mut eq) = leonov(&[(1, LF3, 0), (2, LF3, 0), (3, LF4, 0), (4, LF4, 0)]);
+        world.inventory.insert(
+            5,
+            Item {
+                loot: LF3.into(),
+                amount: 1,
+                hangar: 11,
+                ..Item::default()
+            },
+        );
+        for (id, hangar) in [(1, 7), (2, 7), (3, 9), (4, 9)] {
+            world.inventory.get_mut(&id).unwrap().hangar = hangar;
+        }
+        eq.configs[0].ship.insert("lasers", vec![1, 2]);
+        world.equipment = Some(eq.clone());
+        (world.hangar_ships, world.hangar_ships_at) = (
+            vec![
+                (100, "ship_leonov".into(), true),
+                (300, "ship_goliath".into(), false),
+                (200, "ship_liberator".into(), false),
+            ],
+            Some(0),
+        );
+        let other = |ship, hangar, loot: &str, lasers: Vec<i64>, at| {
+            let mut e = Equipment {
+                ship,
+                hangar,
+                loot: loot.into(),
+                active: 1,
+                at,
+                ..Equipment::default()
+            };
+            e.configs[0].ship.insert("lasers", lasers);
+            e
+        };
+        let t = template(&[LF4, LF4]);
+        let s = AutoLoadoutSettings {
+            clear_over: 100,
+            backup_from_server_load: false,
+            ..AutoLoadoutSettings::default()
+        };
+        let mut l = AutoLoadout {
+            run: Some(Run {
+                sent_at: Some(0),
+                ..Run::new(7, 0)
+            }),
+            ..AutoLoadout::default()
+        };
+        let step = |l: &mut AutoLoadout, world: &World, now| {
+            let mut orders = Orders::default();
+            let plan = Plan {
+                template: &t,
+                swap: false,
+                ctx: OPEN,
+                others: true,
+            };
+            l.step(plan, &s, world, now, &mut orders);
+            orders.equip
+        };
+        let stage = |l: &AutoLoadout| l.run.as_ref().unwrap().stage.clone();
+        // The plan takes the Liberator's LF-4: the other ships' fits read, in the roster's order.
+        assert_eq!(step(&mut l, &world, 10), []);
+        assert_eq!(stage(&l), Stage::Holders);
+        assert_eq!(step(&mut l, &world, 20), [EquipOrder::Fetch(300)]);
+        world.equipment = Some(other(300, 11, "ship_goliath", vec![5], 30));
+        // Ship 300 holds nothing wanted: left alone.
+        assert_eq!(step(&mut l, &world, 40), []);
+        assert!(l.run.as_ref().unwrap().to_back_up.is_none());
+        assert_eq!(step(&mut l, &world, 50), [EquipOrder::Fetch(200)]);
+        world.equipment = Some(other(200, 9, "ship_liberator", vec![3, 4], 60));
+        // The Liberator: backed up, then its config 1 (the only one holding them) cleared.
+        assert_eq!(step(&mut l, &world, 70), []);
+        let backup = l.run.as_mut().unwrap().to_back_up.take().unwrap();
+        assert_eq!(backup.hull.as_deref(), Some("ship_liberator"));
+        assert_eq!(
+            step(&mut l, &world, 80),
+            [EquipOrder::Clear {
+                config: 1,
+                ship: 200
+            }]
+        );
+        world.equip_answer = Some((85, true, String::new()));
+        // Then the roster and the flown ship's fit read again.
+        assert_eq!(step(&mut l, &world, 90), [EquipOrder::List]);
+        assert_eq!(stage(&l), Stage::Fetch);
+        for id in [3, 4] {
+            world.inventory.get_mut(&id).unwrap().hangar = 0;
+        }
+        world.hangar_ships_at = Some(95);
+        assert_eq!(step(&mut l, &world, 100), [EquipOrder::Fetch(100)]);
+        // The Liberator's fit still there: waited for the flown ship's.
+        assert_eq!(step(&mut l, &world, 105), []);
+        eq.at = 110;
+        world.equipment = Some(eq);
+        step(&mut l, &world, 120);
+        let run = l.run.as_ref().unwrap();
+        assert_eq!(run.stage, Stage::Apply);
+        assert!(
+            (run.steps.iter()).any(|s| s.config == 0 && s.equip && s.items == vec![3, 4]),
+            "{:?}",
+            run.steps
+        );
+    }
+
+    #[test]
     fn the_binding_picks_per_module_and_the_context_goes_binding_template_module() {
         let mut s = AutoLoadoutSettings {
             template: Some("farm".into()),
@@ -2586,6 +2916,7 @@ mod tests {
                 template: &t,
                 swap: false,
                 ctx: PVP,
+                others: false,
             },
             7,
             &world,
@@ -2605,6 +2936,7 @@ mod tests {
                 template: &t,
                 swap: false,
                 ctx: PVP,
+                others: false,
             },
             7,
             &world,
@@ -2633,6 +2965,7 @@ mod tests {
             template: &t,
             swap: false,
             ctx: PVP,
+            others: false,
         };
         let mut l = AutoLoadout {
             applied: Some((7, 100)),
@@ -2706,6 +3039,7 @@ mod tests {
                 template: &t,
                 swap: false,
                 ctx: PVP,
+                others: false,
             };
             l.step(plan, &s, world, now, &mut orders);
             orders.equip
@@ -3169,24 +3503,29 @@ mod tests {
             HangarShipEquipmentInventoryItem, HangarShipsCommand, InventoryItemPack, Message,
         };
         let mut world = World::default();
-        let item = |id, loot: &str| {
+        let item = |id, loot: &str, hangar| {
             Some(Box::new(HangarShipEquipmentInventoryItem {
                 itemid: id,
                 lootId: loot.into(),
                 itemCount: 1,
+                hangarId: hangar,
                 ..Default::default()
             }))
         };
-        world.apply(
-            &Message::HangarShipsCommand(HangarShipsCommand {
+        let roster = |hangar| {
+            Message::HangarShipsCommand(HangarShipsCommand {
                 items: vec![Some(Box::new(InventoryItemPack {
-                    items: vec![item(7, "equipment_weapon_laser_lf-1")],
+                    items: vec![item(7, "equipment_weapon_laser_lf-1", hangar)],
                 }))],
                 ..Default::default()
-            }),
-            0,
-        );
+            })
+        };
+        world.apply(&roster(9), 0);
         assert_eq!(world.inventory[&7].loot, "equipment_weapon_laser_lf-1");
+        assert_eq!(world.inventory[&7].hangar, 9);
+        // Its ship cleared: free, as the next roster says.
+        world.apply(&roster(0), 10);
+        assert_eq!(world.inventory[&7].hangar, 0);
     }
 
     #[test]

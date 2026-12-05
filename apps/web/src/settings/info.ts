@@ -1049,6 +1049,8 @@ export const INFO = {
   // Auto Loadout
   "behaviours.autoLoadout.saveServerProfile":
     "Overwrite the ship's server profile with the template after each apply, so a switch that loads the server-saved profile gets the template too. Off (the default) fits the template and leaves the server profile as it is; a server-saved switch that undoes the template is noticed and the template put back at the next dock. Never saved without a backup of the profile it overwrites.",
+  "behaviours.autoLoadout.takeFromOtherShips":
+    "Items the template wants that another ship of the account wears are taken off it: the configs of that ship holding them are cleared before the apply (its fit backed up first). Off, those items count as missing.",
 } as const satisfies Record<string, string>;
 
 export type InfoKey = keyof typeof INFO;

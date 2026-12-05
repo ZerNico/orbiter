@@ -119,14 +119,18 @@ impl World {
                     .flat_map(|pack| pack.items.iter().flatten())
                     .collect();
                 // Items the inventory doesn't know yet (gear just given, as a new account's
-                // starter gear): planning a fit right after must see them.
+                // starter gear): planning a fit right after must see them. Known ones take the
+                // hangar wearing them now (0: free), which follows the fits (a ship cleared).
                 for i in &items {
-                    self.inventory.entry(i.itemid).or_insert_with(|| Item {
-                        loot: i.lootId.clone(),
-                        amount: i.itemCount,
-                        level: i.level,
-                        hangar: i.hangarId,
-                    });
+                    self.inventory
+                        .entry(i.itemid)
+                        .and_modify(|item| item.hangar = i.hangarId)
+                        .or_insert_with(|| Item {
+                            loot: i.lootId.clone(),
+                            amount: i.itemCount,
+                            level: i.level,
+                            hangar: i.hangarId,
+                        });
                 }
                 if !items.is_empty() {
                     self.station_modules = (items.iter())

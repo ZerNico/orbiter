@@ -40,6 +40,11 @@ saveServerProfile: boolean, saveMinPercent: number,
  */
 backupFromServerLoad: boolean, flyToDock: boolean, 
 /**
+ * Items the template wants that another ship of the account wears: that ship's configs
+ * holding them cleared first, so they're free to fit.
+ */
+takeFromOtherShips: boolean, 
+/**
  * A galaxy gate run asked to leave at its next exit portal for a loadout due.
  */
 leaveGateEarly: boolean, backupsPerHull: number, retryMin: number, clearOver: number, movePaceMs: number, 

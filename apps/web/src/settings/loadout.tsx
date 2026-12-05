@@ -141,6 +141,13 @@ export function AutoLoadout({
       <Checkbox checked={l.flyToDock} onChange={(flyToDock) => set({ flyToDock })}>
         Fly to a hangar to apply
       </Checkbox>
+      <Checkbox
+        checked={l.takeFromOtherShips}
+        onChange={(takeFromOtherShips) => set({ takeFromOtherShips })}
+        info="behaviours.autoLoadout.takeFromOtherShips"
+      >
+        Take items from other ships
+      </Checkbox>
       <Checkbox checked={l.leaveGateEarly} onChange={(leaveGateEarly) => set({ leaveGateEarly })}>
         Leave a galaxy gate early to re-gear
       </Checkbox>
