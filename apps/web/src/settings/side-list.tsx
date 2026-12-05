@@ -4,9 +4,39 @@
 
 import { Button as BaseButton } from "@ui-sdk/react/button";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Choice } from "./fields";
 import { sectionLabel } from "../ui/styles";
+
+/** What a page last showed (its picked row, a scroll position), kept while the page is rebuilt
+ * for another profile. */
+const kept = new Map<string, unknown>();
+
+/** `useState` that outlives the page: the value last set under `key`, else `initial`. */
+export function useKept<T>(key: string, initial: () => T): [T, (next: T) => void] {
+  const [value, setValue] = useState<T>(() => (kept.has(key) ? (kept.get(key) as T) : initial()));
+  return [
+    value,
+    (next) => {
+      kept.set(key, next);
+      setValue(next);
+    },
+  ];
+}
+
+/** The element's scroll position kept under `key`: restored when it mounts, saved as it scrolls. */
+export function useKeptScroll<E extends HTMLElement>(key: string) {
+  const ref = useRef<E>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.scrollTop = (kept.get(key) as number | undefined) ?? 0;
+    const save = () => kept.set(key, el.scrollTop);
+    el.addEventListener("scroll", save, { passive: true });
+    return () => el.removeEventListener("scroll", save);
+  }, [key]);
+  return ref;
+}
 
 /** A row: its id and name, its group (a heading where it changes), and what's at its end. */
 export type SideItem = {
@@ -32,6 +62,7 @@ export function SideList({
   /** The picked one's detail. */
   children: ReactNode;
 }) {
+  const detail = useKeptScroll<HTMLDivElement>(`scroll:${label}:${picked}`);
   return (
     <div className="@container h-full">
       <div className="flex h-full flex-col gap-4 @2xl:grid @2xl:grid-cols-[14rem_1fr] @2xl:grid-rows-[minmax(0,1fr)] @2xl:gap-6">
@@ -73,7 +104,9 @@ export function SideList({
             </Fragment>
           ))}
         </nav>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto">{children}</div>
+        <div ref={detail} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto">
+          {children}
+        </div>
       </div>
     </div>
   );

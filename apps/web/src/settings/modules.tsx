@@ -8,9 +8,9 @@ import type { SpaceballSettings } from "../generated/SpaceballSettings";
 import type { OnArrival } from "../generated/OnArrival";
 import type { UnknownMapSettings } from "../generated/UnknownMapSettings";
 import type { ModuleKind } from "../generated/ModuleKind";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useClient, useAccounts } from "../client";
-import { Dot, SideList } from "./side-list";
+import { Dot, SideList, useKept } from "./side-list";
 import type { GameDetails } from "../generated/GameDetails";
 import type { GateRow } from "../generated/GateRow";
 import type { HangarView } from "../generated/HangarView";
@@ -399,7 +399,7 @@ export function ModulesPage(ctx: Ctx) {
   const name = ctx.name;
   const running = ctx.profile.module;
   const planned = usePlannedModules(name, ctx.profile);
-  const [picked, setPicked] = useState<ModuleKind>(
+  const [picked, setPicked] = useKept<ModuleKind>("picked:Modules", () =>
     ENTRIES.some((e) => e.kind === running) ? running : (ENTRIES[0]?.kind ?? running),
   );
   const entry = ENTRIES.find((e) => e.kind === picked) ?? ENTRIES[0];

@@ -30,6 +30,7 @@ import { Fragment, useRef, useState, type FormEvent } from "react";
 import { confirmDelete } from "../accounts/actions";
 import { call, useAccounts, useClient, useDetails, useGame } from "../client";
 import { dataSource } from "./data-source";
+import { useKeptScroll } from "./side-list";
 import type { AccountView } from "../generated/AccountView";
 import type { Profile } from "../generated/Profile";
 import { Button, buttonClass } from "../ui/button";
@@ -185,6 +186,8 @@ function Body({ accountId }: { accountId: string | undefined }) {
 
   const users = accounts.filter((a) => a.profile === name);
   const list = LIST_PAGES.includes(page);
+  // A page's scroll position kept while it's rebuilt for another profile.
+  const pane = useKeptScroll<HTMLDivElement>(`scroll:page:${page}`);
 
   return (
     <>
@@ -256,7 +259,7 @@ function Body({ accountId }: { accountId: string | undefined }) {
         </nav>
         {/* The pane scrolls at the window's edge; a page's sections keep to 680px, a list page
             takes the width. */}
-        <div data-settings-pane className="@container min-h-0 flex-1 overflow-y-auto">
+        <div ref={pane} data-settings-pane className="@container min-h-0 flex-1 overflow-y-auto">
           <div
             className={`flex flex-col gap-5 p-3 sm:p-5 ${FULL_HEIGHT.includes(page) ? "h-full" : ""} ${
               list ? "" : "[&>section:not(.wide)]:max-w-[680px]"

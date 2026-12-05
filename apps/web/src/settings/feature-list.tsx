@@ -1,11 +1,11 @@
 // A page of features, behaviours or tasks: each with a switch in a list, the one picked showing
 // what it does and, while on, its settings beside the list.
 
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { Info, Rows } from "./fields";
 import type { InfoKey } from "./info";
-import { Dot, RowSwitch, SideList } from "./side-list";
+import { Dot, RowSwitch, SideList, useKept } from "./side-list";
 
 /** A feature: its name, what it does, whether it's on, and its settings. */
 export type Feature = {
@@ -19,7 +19,7 @@ export type Feature = {
 };
 
 export function FeatureList({ label, list }: { label: string; list: Feature[] }) {
-  const [picked, setPicked] = useState(list[0]?.name ?? "");
+  const [picked, setPicked] = useKept(`picked:${label}`, () => list[0]?.name ?? "");
   const shown = list.find((it) => it.name === picked) ?? list[0];
   const items = list.map((it) => ({
     id: it.name,
