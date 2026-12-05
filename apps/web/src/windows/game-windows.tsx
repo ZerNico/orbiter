@@ -2,8 +2,9 @@
 // badge where something waits: green ready, blue a timer), the chosen one on the right under a
 // header of one fixed height (its title, how the account stands, the game's panel, how old its data
 // is, its page-wide buttons). Each page reads the window from the account's game once a second
-// while it shows, and its buttons do what the game client's would, once. Offline, the last page
-// read stays, dimmed, with its age. Open it with `gameWindows.open({ payload })`: the account, and
+// while it shows; the server asks the game for the page's data on opening and as it goes stale.
+// Its buttons do what the game client's would, once. Offline, the last page read stays, dimmed,
+// with its age. Open it with `gameWindows.open({ payload })`: the account, and
 // the window to show, if any.
 
 import { AlertDialog, createConfirm } from "@ui-sdk/react/alert-dialog";

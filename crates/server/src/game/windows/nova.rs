@@ -10,11 +10,15 @@ use crate::game::world::World;
 
 pub(super) fn nova(page: &mut WindowPage, world: &World) {
     page.actions.push(plain("Refresh", NovaAction::Refresh));
-    if world.nova.captains.is_empty() {
+    if world.nova.roster_at.is_none() {
         page.waiting = wait(
-            "No captains on this account",
+            "Reading the captains…",
             Some(primary("Refresh", NovaAction::Refresh)),
         );
+        return;
+    }
+    if world.nova.captains.is_empty() {
+        page.waiting = wait("No captains on this account", None);
         return;
     }
     let count = world.nova.captains.len() as i64;
@@ -233,6 +237,7 @@ mod tests {
                 }],
             },
         );
+        world.nova.roster_at = Some(0);
         world.nova.equipped = 7;
         assert_eq!(
             act(NovaAction::Dismiss { captain: 7 }, &mut world).unwrap_err(),

@@ -102,7 +102,7 @@ pub(super) fn starmap(page: &mut WindowPage, world: &World, now: Ms) {
     });
     let Some(at) = world.cbs.starmap_at else {
         page.waiting = wait(
-            "No station list yet",
+            "Reading the station list…",
             Some(primary("Refresh clan list", ClanAction::Stations)),
         );
         return;

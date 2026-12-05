@@ -45,7 +45,7 @@ pub(super) fn assembly(page: &mut WindowPage, world: &World) {
     );
     if world.recipes.is_empty() {
         page.waiting = wait(
-            "No recipes yet",
+            "Reading the recipes…",
             Some(primary("Refresh", AssemblyAction::AssemblyRefresh)),
         );
         return;

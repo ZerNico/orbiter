@@ -10,6 +10,7 @@ mod game_settings;
 mod gates;
 mod hangar;
 mod items;
+mod load;
 mod nova;
 mod parts;
 mod pet;
@@ -21,14 +22,13 @@ mod vouchers;
 
 pub use client::{Bar, Frame};
 pub use hangar::{WarpOffer, WarpShip};
+pub use load::load;
 pub use vouchers::{Redeem, RedeemStatus, Voucher, redeem_page, redeem_unity, reload_token};
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use orbiter_protocol::Message;
 
-use super::behaviours::auction::AuctionOrder;
-use super::behaviours::auto_loadout::EquipOrder;
 use super::bot::Orders;
 use super::fmt::left;
 use super::world::{Ms, Recipe, World, due, map_name, secs_left};
@@ -63,10 +63,10 @@ pub struct Seen {
     pub warp: Option<WarpOffer>,
     /// The last warp's outcome, and when.
     pub warped: Option<(String, Ms)>,
-    /// When the Equipment page last asked for the ship's fit.
-    pub fit_asked: Option<Ms>,
-    /// When the Auction page last asked for the list.
-    pub auction_asked: Option<Ms>,
+    /// When each page was last read, and when each page's data was last asked for (by
+    /// [`load`]'s name for it).
+    pub viewed: BTreeMap<GameWindow, Ms>,
+    pub loads: BTreeMap<String, Ms>,
     /// The game's own settings and keymap for the account.
     pub settings: game_settings::GameSettings,
 }
@@ -270,34 +270,6 @@ pub fn badges(world: &World, game: Option<&GameView>, now: Ms) -> Vec<(GameWindo
         out.push((W::Pet, badge("destroyed", false)));
     }
     out
-}
-
-/// The orders that read the ship's fit for the Equipment page, as Auto Loadout's look sends
-/// them: the hangar's list, then the flown ship's fit. Docked only, at most every 10 s.
-pub fn fetch_fit(world: &mut World, now: Ms) -> Option<Orders> {
-    if world.equipment.is_some() || !world.equip_ready || !due(world.seen.fit_asked, 10_000, now) {
-        return None;
-    }
-    world.seen.fit_asked = Some(now);
-    let mut orders = Orders::default();
-    match world.hangar_ships.iter().find(|(_, _, active)| *active) {
-        Some((ship, _, _)) => orders.equip.push(EquipOrder::Fetch(*ship)),
-        None => orders.equip.push(EquipOrder::List),
-    }
-    Some(orders)
-}
-
-/// The order that lists the auction for its page: before any list, and once a round is over
-/// (its results come with the list). At most every 15 s.
-pub fn fetch_auction(world: &mut World, now: Ms) -> Option<Orders> {
-    let stale = world.auction.at.is_none() || world.auction.round_ended(now);
-    if !stale || !due(world.seen.auction_asked, 15_000, now) {
-        return None;
-    }
-    world.seen.auction_asked = Some(now);
-    let mut orders = Orders::default();
-    orders.auction.push(AuctionOrder::List);
-    Some(orders)
 }
 
 /// [`act_at`] at time 0.
@@ -631,26 +603,5 @@ mod tests {
             40_000,
         );
         assert_eq!(v.badges, b);
-    }
-
-    #[test]
-    fn the_equipment_page_reads_the_fit_docked_once_every_10_s() {
-        let mut world = World::default();
-        assert_eq!(fetch_fit(&mut world, 0), None);
-        let v = view(GameWindow::Equipment, &world, None, &context(), 0);
-        assert_eq!(
-            waiting(&v).as_deref(),
-            Some("Fit not read yet · dock to read it")
-        );
-        world.equip_ready = true;
-        // The hangar's list first, then the flown ship's fit.
-        let orders = fetch_fit(&mut world, 0).unwrap();
-        assert_eq!(orders.equip, vec![EquipOrder::List]);
-        assert_eq!(fetch_fit(&mut world, 5_000), None);
-        world.hangar_ships = vec![(7, "ship_x".into(), false), (8, "ship_y".into(), true)];
-        let orders = fetch_fit(&mut world, 10_000).unwrap();
-        assert_eq!(orders.equip, vec![EquipOrder::Fetch(8)]);
-        let v = view(GameWindow::Equipment, &world, None, &context(), 10_000);
-        assert_eq!(waiting(&v).as_deref(), Some("Reading the fit…"));
     }
 }

@@ -21,7 +21,7 @@ pub(super) fn auction(page: &mut WindowPage, world: &World, now: Ms) {
         .push(plain("Query list", ShopAction::AuctionList));
     if world.auction.at.is_none() && world.auction.lots.is_empty() {
         page.waiting = wait(
-            "No list yet",
+            "Reading the list…",
             Some(primary("Query list", ShopAction::AuctionList)),
         );
         return;
@@ -329,8 +329,13 @@ pub(super) fn dark_shop(page: &mut WindowPage, world: &World) {
         }
     }
     if page.sections.is_empty() {
+        let listed = (crate::game::shop::TABS.iter()).all(|t| world.shop.tabs.contains_key(*t));
         page.waiting = wait(
-            "None in the shop lists loaded · the Shop page loads them",
+            if listed {
+                "No real-money items"
+            } else {
+                "Reading the shop lists…"
+            },
             None,
         );
     }
@@ -477,14 +482,14 @@ mod tests {
     fn the_last_results_show_per_slot_with_ours_marked() {
         use crate::api::{AuctionResultView, GameWindow};
         use crate::game::testing::with_hero;
-        use crate::game::windows::{fetch_auction, testing::*, view};
+        use crate::game::windows::{load, testing::*, view};
         use orbiter_protocol::{AuctionHistoryCommand, AuctionListCommand};
         let mut world = with_hero(orbiter_protocol::ShipInitializationCommand {
             userId: 7,
             ..Default::default()
         });
-        // No list yet: the page asks for one, then not again within 15 s.
-        let list = |w: &mut World, now| fetch_auction(w, now).map(|o| o.auction);
+        // No list yet: the page asks for one, then not again right away.
+        let list = |w: &mut World, now| load(GameWindow::Auction, w, now).map(|o| o.auction);
         assert_eq!(list(&mut world, 0), Some(vec![AuctionOrder::List]));
         assert_eq!(list(&mut world, 1000), None);
         let result = |loot: &str, kind: &str, price, by, name: &str| {
