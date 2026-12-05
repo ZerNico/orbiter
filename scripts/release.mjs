@@ -30,8 +30,12 @@ if (!current) fail("Cargo.toml has no workspace version.");
 if (current === version) fail(`The workspace is at ${version} already.`);
 // Only the version line changes, so the file keeps its formatting.
 writeFileSync(MANIFEST, text.replace(`version = "${current}"`, `version = "${version}"`));
-// Cargo.lock records the workspace crates' versions too.
-run("cargo", "metadata", "--format-version", "1", "--quiet");
+// Cargo.lock records the workspace crates' versions too. The metadata itself isn't needed (and is
+// too large for a captured output).
+execFileSync("cargo", ["metadata", "--format-version", "1", "--quiet"], {
+  cwd: ROOT,
+  stdio: "ignore",
+});
 
 run("git", "add", "Cargo.toml", "Cargo.lock");
 run("git", "commit", "--message", `chore(release): ${tag}`);
