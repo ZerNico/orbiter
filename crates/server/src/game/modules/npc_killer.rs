@@ -79,7 +79,7 @@ const INVOKE_BLACKLIST: Ms = 600_000;
 const ITEM_GAP: Ms = 2000;
 /// Enough ammo to choose it.
 const ENOUGH: i64 = 100;
-/// The fallback lasers, best first.
+/// The common laser ammo, dearest first: out of one, the cheaper ones are the fallbacks.
 const FALLBACK_LASERS: [&str; 3] = [
     "ammunition_laser_mcb-50",
     "ammunition_laser_mcb-25",
@@ -1088,8 +1088,13 @@ impl NpcKiller {
         } else if self.fired_at.is_some() && away <= FIRE_RANGE {
             let since = *self.unanswered_since.get_or_insert(now);
             if now >= since + STUCK_GIVE_UP {
+                let selected_out = (world.menu.iter())
+                    .find(|(id, i)| id.starts_with("ammunition_laser_") && i.selected)
+                    .is_some_and(|(_, i)| i.count == 0);
                 let why = if world.no_lasers_at.is_some_and(|at| at >= since) {
                     "the server says no laser is on board: check the lasers in the active config"
+                } else if selected_out {
+                    "out of the laser ammo selected, and no cheaper one to fall back on"
                 } else {
                     "in a peace area, or no laser fitted?"
                 };
@@ -1179,14 +1184,19 @@ impl NpcKiller {
         } else {
             default_laser.clone()
         };
-        // Short of it: the best of the common ones there's enough of, else what's left of it.
-        let laser = if count(&laser) >= ENOUGH {
+        // Out of it: a cheaper common one there's enough of, never a dearer one (those cost
+        // uridium). None: it stays, and the attack waits for more.
+        let laser = if count(&laser) >= ENOUGH || ready(&laser, 1) {
             laser
         } else {
-            FALLBACK_LASERS
-                .into_iter()
+            // The list goes dearest first; one not in it (UCB-100, say) is dearer than all.
+            let cheaper = (FALLBACK_LASERS.iter())
+                .position(|l| *l == laser)
+                .map_or(0, |at| at + 1);
+            FALLBACK_LASERS[cheaper..]
+                .iter()
                 .find(|l| count(l) >= ENOUGH)
-                .map_or(laser, str::to_owned)
+                .map_or(laser, |l| (*l).to_owned())
         };
         let rocket = row
             .rocket
@@ -2342,27 +2352,30 @@ mod tests {
     }
 
     #[test]
-    fn nearly_out_of_the_laser_ammo_it_takes_one_there_is_enough_of() {
+    fn out_of_the_laser_ammo_it_never_moves_to_a_dearer_one() {
         let (mut world, profile) = world();
-        for (id, count) in [
-            ("ammunition_laser_lcb-10", 7),
-            ("ammunition_laser_mcb-25", 460),
-        ] {
+        let set = |world: &mut World, id: &str, count| {
             world.menu.insert(
                 id.into(),
                 crate::game::world::MenuItem {
-                    available: true,
+                    available: count > 0,
                     count,
                     ..Default::default()
                 },
             );
-        }
-        let mut orders = Orders::default();
-        NpcKiller::new(1).tick(&world, &profile, 0, &mut orders);
-        let lasers: Vec<_> = (orders.use_items.iter())
-            .filter(|i| i.contains("laser"))
-            .collect();
-        assert_eq!(lasers, ["ammunition_laser_mcb-25"]);
+        };
+        let laser = |world: &World| {
+            let mut orders = Orders::default();
+            NpcKiller::new(1).tick(world, &profile, 0, &mut orders);
+            (orders.use_items.into_iter()).find(|i| i.contains("laser"))
+        };
+        // Low on LCB-10, plenty of MCB-25: still LCB-10 while any is left.
+        set(&mut world, "ammunition_laser_lcb-10", 7);
+        set(&mut world, "ammunition_laser_mcb-25", 460);
+        assert_eq!(laser(&world).as_deref(), Some("ammunition_laser_lcb-10"));
+        // Out of it: not the dearer MCB-25.
+        set(&mut world, "ammunition_laser_lcb-10", 0);
+        assert_ne!(laser(&world).as_deref(), Some("ammunition_laser_mcb-25"));
     }
 
     #[test]
