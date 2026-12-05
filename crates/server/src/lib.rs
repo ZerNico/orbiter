@@ -60,6 +60,8 @@ pub struct Config {
     pub data_dir: PathBuf,
     /// The operator password (`ORBITER_PASSWORD`). Without one, only login codes work.
     pub password: Option<String>,
+    /// No login: a reverse proxy in front does it (`ORBITER_AUTH=none`).
+    pub without_login: bool,
     /// A captcha window for someone at this PC to solve a login's captcha in (the desktop
     /// app's); without one, only a captcha service can.
     pub manual_captcha: Option<Arc<dyn captcha::ManualSolver>>,
@@ -123,6 +125,11 @@ impl Server {
     pub fn open(config: Config) -> io::Result<Self> {
         let data = DataDir::open(&config.data_dir)?;
         let auth = Auth::new(data.secret_key()?, config.password);
+        let auth = if config.without_login {
+            auth.without_login()
+        } else {
+            auth
+        };
         let icons = icons::Icons::new(data.path());
         let fleet = Arc::new(Fleet::open(data, config.manual_captcha, config.desktop)?);
         Ok(Self {

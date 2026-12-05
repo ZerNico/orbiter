@@ -40,6 +40,7 @@ fn open(app: &mut App) -> Result<(), Box<dyn Error>> {
     let server = Server::open(Config {
         data_dir: data_dir(app)?,
         password: None,
+        without_login: false,
         manual_captcha: Some(Arc::new(captcha::CaptchaWindow(app.handle().clone()))),
         desktop: true,
     })?;

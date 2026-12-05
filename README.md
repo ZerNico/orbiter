@@ -57,14 +57,16 @@ Open `http://<host>:7419` and log in with that password. Accounts live in the `o
 
 The headless server (Docker, or the `orbiter-headless` binary) reads these:
 
-| Variable           | Default          | What                                                        |
-| ------------------ | ---------------- | ----------------------------------------------------------- |
-| `ORBITER_BIND`     | `127.0.0.1:7419` | The server's address (`0.0.0.0:7419` in Docker)             |
-| `ORBITER_DATA`     | `./data`         | Accounts and the session key (`/data` in Docker)            |
-| `ORBITER_PASSWORD` | none             | Operator password; required when reachable from the network |
+| Variable           | Default          | What                                                                        |
+| ------------------ | ---------------- | --------------------------------------------------------------------------- |
+| `ORBITER_BIND`     | `127.0.0.1:7419` | The server's address (`0.0.0.0:7419` in Docker)                             |
+| `ORBITER_DATA`     | `./data`         | Accounts and the session key (`/data` in Docker)                            |
+| `ORBITER_PASSWORD` | none             | Operator password; required when reachable from the network                 |
+| `ORBITER_AUTH`     | unset            | `none`: no login at all, for behind a reverse proxy that does it (Authelia) |
 
 A session lasts 30 days, across restarts. Without a password (bound to loopback), the server logs a one-time
-`login code` to paste into the UI instead.
+`login code` to paste into the UI instead. With `ORBITER_AUTH=none` the proxy's login is the only one, so don't publish
+the port: reach Orbiter only through the proxy.
 
 The game's item and gate icons come from DarkOrbit's CDN on first use and are kept in `icons/` in the data
 directory.

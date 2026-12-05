@@ -24,6 +24,8 @@ const FAILED_LOGIN_DELAY: Duration = Duration::from_secs(1);
 pub struct Auth {
     key: [u8; 32],
     password: Option<String>,
+    /// Every request counts as logged in: a reverse proxy in front does the login.
+    open: bool,
     /// The current one-time login code; using it consumes it.
     code: Mutex<Option<String>>,
     login: tokio::sync::Mutex<()>,
@@ -34,9 +36,15 @@ impl Auth {
         Self {
             key,
             password,
+            open: false,
             code: Mutex::new(None),
             login: tokio::sync::Mutex::new(()),
         }
+    }
+
+    /// Without a login of its own, for behind a proxy that does it (`ORBITER_AUTH=none`).
+    pub fn without_login(self) -> Self {
+        Self { open: true, ..self }
     }
 
     /// A new one-time login code. It replaces the previous one.
@@ -89,7 +97,7 @@ impl Auth {
     }
 
     pub fn is_authed(&self, headers: &HeaderMap) -> bool {
-        session_from(headers).is_some_and(|value| self.verify(value, now()))
+        self.open || session_from(headers).is_some_and(|value| self.verify(value, now()))
     }
 
     fn session_cookie(&self, headers: &HeaderMap) -> HeaderValue {
@@ -215,5 +223,11 @@ mod tests {
         )]);
         let cookie = auth().login("hunter2", &headers).await.unwrap();
         assert!(cookie.to_str().unwrap().ends_with("; Secure"));
+    }
+
+    #[test]
+    fn without_login_every_request_is_authed() {
+        assert!(!auth().is_authed(&HeaderMap::new()));
+        assert!(auth().without_login().is_authed(&HeaderMap::new()));
     }
 }
