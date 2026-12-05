@@ -1,0 +1,2470 @@
+{
+  "_generated": "2026-10-13",
+  "recipes": {
+    "upgrade_upgrade-class0": {
+      "maxLevel": 16,
+      "targets": [
+        "equipment_generator_shield_fs-01",
+        "equipment_generator_shield_fs-02",
+        "equipment_generator_shield_sg3n-a01",
+        "equipment_generator_shield_sg3n-a02",
+        "equipment_weapon_laser_lf-1",
+        "equipment_weapon_laser_mp-1",
+        "equipment_weapon_laser_sll-01",
+        "equipment_weapon_laser_sll-02",
+        "equipment_weapon_rocketlauncher_hst-1"
+      ],
+      "levels": {
+        "1": {
+          "buildTimeSec": 20,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 1],
+            ["currency_credits", 24341]
+          ]
+        },
+        "2": {
+          "buildTimeSec": 110,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 1],
+            ["currency_credits", 29594]
+          ]
+        },
+        "3": {
+          "buildTimeSec": 273,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 2],
+            ["currency_credits", 35981]
+          ]
+        },
+        "4": {
+          "buildTimeSec": 485,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 2],
+            ["currency_credits", 43746]
+          ]
+        },
+        "5": {
+          "buildTimeSec": 736,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 3],
+            ["currency_credits", 53187]
+          ]
+        },
+        "6": {
+          "buildTimeSec": 1020,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 3],
+            ["currency_credits", 64666]
+          ]
+        },
+        "7": {
+          "buildTimeSec": 1335,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 4],
+            ["currency_credits", 78623]
+          ]
+        },
+        "8": {
+          "buildTimeSec": 1677,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 5],
+            ["currency_credits", 95591]
+          ]
+        },
+        "9": {
+          "buildTimeSec": 2044,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 6],
+            ["currency_credits", 116221]
+          ]
+        },
+        "10": {
+          "buildTimeSec": 2435,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 7],
+            ["currency_credits", 141304]
+          ]
+        },
+        "11": {
+          "buildTimeSec": 2849,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 8],
+            ["currency_credits", 171800]
+          ]
+        },
+        "12": {
+          "buildTimeSec": 3284,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 10],
+            ["currency_credits", 208878]
+          ]
+        },
+        "13": {
+          "buildTimeSec": 3739,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 13],
+            ["currency_credits", 253958]
+          ]
+        },
+        "14": {
+          "buildTimeSec": 4213,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 15],
+            ["currency_credits", 308767]
+          ]
+        },
+        "15": {
+          "buildTimeSec": 4706,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 19],
+            ["currency_credits", 375405]
+          ]
+        }
+      }
+    },
+    "upgrade_upgrade-class0-drone": {
+      "maxLevel": 16,
+      "targets": ["drone_flax"],
+      "levels": {
+        "1": {
+          "buildTimeSec": 20,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 1],
+            ["currency_credits", 24341]
+          ]
+        },
+        "2": {
+          "buildTimeSec": 110,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 1],
+            ["currency_credits", 29594]
+          ]
+        },
+        "3": {
+          "buildTimeSec": 273,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 2],
+            ["currency_credits", 35981]
+          ]
+        },
+        "4": {
+          "buildTimeSec": 485,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 2],
+            ["currency_credits", 43746]
+          ]
+        },
+        "5": {
+          "buildTimeSec": 736,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 3],
+            ["currency_credits", 53187]
+          ]
+        },
+        "6": {
+          "buildTimeSec": 1020,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 3],
+            ["currency_credits", 64666]
+          ]
+        },
+        "7": {
+          "buildTimeSec": 1335,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 4],
+            ["currency_credits", 78623]
+          ]
+        },
+        "8": {
+          "buildTimeSec": 1677,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 5],
+            ["currency_credits", 95591]
+          ]
+        },
+        "9": {
+          "buildTimeSec": 2044,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 6],
+            ["currency_credits", 116221]
+          ]
+        },
+        "10": {
+          "buildTimeSec": 2435,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 7],
+            ["currency_credits", 141304]
+          ]
+        },
+        "11": {
+          "buildTimeSec": 2849,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 8],
+            ["currency_credits", 171800]
+          ]
+        },
+        "12": {
+          "buildTimeSec": 3284,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 10],
+            ["currency_credits", 208878]
+          ]
+        },
+        "13": {
+          "buildTimeSec": 3739,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 13],
+            ["currency_credits", 253958]
+          ]
+        },
+        "14": {
+          "buildTimeSec": 4213,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 15],
+            ["currency_credits", 308767]
+          ]
+        },
+        "15": {
+          "buildTimeSec": 4706,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 19],
+            ["currency_credits", 375405]
+          ]
+        }
+      }
+    },
+    "upgrade_upgrade-class1": {
+      "maxLevel": 16,
+      "targets": [
+        "equipment_generator_shield_sg3n-b00",
+        "equipment_generator_shield_sg3n-b01",
+        "equipment_weapon_laser_lf-2",
+        "equipment_weapon_laser_lf-3",
+        "equipment_weapon_laser_sl-01",
+        "equipment_weapon_laser_sl-02",
+        "equipment_weapon_laser_sll-03"
+      ],
+      "levels": {
+        "1": {
+          "buildTimeSec": 40,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 4],
+            ["currency_uridium", 316]
+          ]
+        },
+        "2": {
+          "buildTimeSec": 293,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 4],
+            ["currency_uridium", 384]
+          ]
+        },
+        "3": {
+          "buildTimeSec": 756,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 5],
+            ["currency_uridium", 467]
+          ]
+        },
+        "4": {
+          "buildTimeSec": 1355,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 7],
+            ["currency_uridium", 568]
+          ]
+        },
+        "5": {
+          "buildTimeSec": 2064,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 8],
+            ["currency_uridium", 691]
+          ]
+        },
+        "6": {
+          "buildTimeSec": 2869,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 10],
+            ["currency_uridium", 840]
+          ]
+        },
+        "7": {
+          "buildTimeSec": 3759,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 12],
+            ["currency_uridium", 1021]
+          ]
+        },
+        "8": {
+          "buildTimeSec": 4726,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 14],
+            ["currency_uridium", 1241]
+          ]
+        },
+        "9": {
+          "buildTimeSec": 5765,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 17],
+            ["currency_uridium", 1509]
+          ]
+        },
+        "10": {
+          "buildTimeSec": 6871,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 21],
+            ["currency_uridium", 1835]
+          ]
+        },
+        "11": {
+          "buildTimeSec": 8040,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 26],
+            ["currency_uridium", 2231]
+          ]
+        },
+        "12": {
+          "buildTimeSec": 9270,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 31],
+            ["currency_uridium", 2713]
+          ]
+        },
+        "13": {
+          "buildTimeSec": 10557,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 38],
+            ["currency_uridium", 3298]
+          ]
+        },
+        "14": {
+          "buildTimeSec": 11898,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 46],
+            ["currency_uridium", 4010]
+          ]
+        },
+        "15": {
+          "buildTimeSec": 13293,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 56],
+            ["currency_uridium", 4875]
+          ]
+        }
+      }
+    },
+    "upgrade_upgrade-class10": {
+      "maxLevel": 20,
+      "targets": [
+        "equipment_lens_gl-chron",
+        "equipment_lens_gl-omega",
+        "equipment_weapon_drive_igd-l01",
+        "equipment_weapon_drive_igd-l02",
+        "equipment_weapon_drive_igd-p"
+      ],
+      "levels": {
+        "1": {
+          "buildTimeSec": 80,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 4],
+            ["currency_uridium", 632]
+          ]
+        },
+        "2": {
+          "buildTimeSec": 796,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 4],
+            ["currency_uridium", 892]
+          ]
+        },
+        "3": {
+          "buildTimeSec": 2104,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 5],
+            ["currency_uridium", 1258]
+          ]
+        },
+        "4": {
+          "buildTimeSec": 3799,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 7],
+            ["currency_uridium", 1774],
+            ["resource_collectable_diametrion", 27],
+            ["resource_collectable_indoctrineoil", 45]
+          ]
+        },
+        "5": {
+          "buildTimeSec": 5805,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 8],
+            ["currency_uridium", 2505]
+          ]
+        },
+        "6": {
+          "buildTimeSec": 8080,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 10],
+            ["currency_uridium", 3528]
+          ]
+        },
+        "7": {
+          "buildTimeSec": 10597,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 12],
+            ["currency_uridium", 4975]
+          ]
+        },
+        "8": {
+          "buildTimeSec": 13333,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 14],
+            ["currency_uridium", 7015]
+          ]
+        },
+        "9": {
+          "buildTimeSec": 16271,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 17],
+            ["currency_uridium", 9892],
+            ["resource_collectable_diametrion", 108],
+            ["resource_collectable_indoctrineoil", 90]
+          ]
+        },
+        "10": {
+          "buildTimeSec": 19400,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 21],
+            ["currency_uridium", 13948]
+          ]
+        },
+        "11": {
+          "buildTimeSec": 22708,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 26],
+            ["currency_uridium", 19667]
+          ]
+        },
+        "12": {
+          "buildTimeSec": 26186,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 31],
+            ["currency_uridium", 27731]
+          ]
+        },
+        "13": {
+          "buildTimeSec": 29825,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 38],
+            ["currency_uridium", 39101]
+          ]
+        },
+        "14": {
+          "buildTimeSec": 33619,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 46],
+            ["currency_uridium", 55133],
+            ["resource_collectable_diametrion", 264],
+            ["resource_collectable_indoctrineoil", 130]
+          ]
+        },
+        "15": {
+          "buildTimeSec": 37563,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 56],
+            ["currency_uridium", 77738]
+          ]
+        },
+        "16": {
+          "buildTimeSec": 41613,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 70],
+            ["currency_uridium", 109611]
+          ]
+        },
+        "17": {
+          "buildTimeSec": 45713,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 100],
+            ["currency_uridium", 154552]
+          ]
+        },
+        "18": {
+          "buildTimeSec": 49863,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 150],
+            ["currency_uridium", 217919]
+          ]
+        },
+        "19": {
+          "buildTimeSec": 307266,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 300],
+            ["currency_uridium", 21601],
+            ["resource_collectable_diametrion", 504],
+            ["resource_collectable_indoctrineoil", 180]
+          ]
+        }
+      }
+    },
+    "upgrade_upgrade-class2": {
+      "maxLevel": 20,
+      "targets": [
+        "equipment_generator_shield_fs-03",
+        "equipment_generator_shield_fs-04",
+        "equipment_generator_shield_sg3n-b02",
+        "equipment_generator_shield_sg3n-b03",
+        "equipment_generator_shield_sg3n-p01",
+        "equipment_generator_shield_sg3n-px01",
+        "equipment_weapon_laser_caucasus",
+        "equipment_weapon_laser_lf-4",
+        "equipment_weapon_laser_lf-4-hp",
+        "equipment_weapon_laser_lf-4-md",
+        "equipment_weapon_laser_lf-4-pd",
+        "equipment_weapon_laser_lf-4-unstable",
+        "equipment_weapon_laser_lf-p01",
+        "equipment_weapon_laser_lf-px01",
+        "equipment_weapon_laser_pr-l",
+        "equipment_weapon_laser_sl-03",
+        "equipment_weapon_rocketlauncher_hst-2"
+      ],
+      "levels": {
+        "1": {
+          "buildTimeSec": 80,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 4],
+            ["currency_uridium", 632]
+          ]
+        },
+        "2": {
+          "buildTimeSec": 796,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 4],
+            ["currency_uridium", 769]
+          ]
+        },
+        "3": {
+          "buildTimeSec": 2104,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 5],
+            ["currency_uridium", 935]
+          ]
+        },
+        "4": {
+          "buildTimeSec": 3799,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 7],
+            ["currency_uridium", 1136]
+          ]
+        },
+        "5": {
+          "buildTimeSec": 5805,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 8],
+            ["currency_uridium", 1381]
+          ]
+        },
+        "6": {
+          "buildTimeSec": 8080,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 10],
+            ["currency_uridium", 1680]
+          ]
+        },
+        "7": {
+          "buildTimeSec": 10597,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 12],
+            ["currency_uridium", 2042]
+          ]
+        },
+        "8": {
+          "buildTimeSec": 13333,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 14],
+            ["currency_uridium", 2483]
+          ]
+        },
+        "9": {
+          "buildTimeSec": 16271,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 17],
+            ["currency_uridium", 3019]
+          ]
+        },
+        "10": {
+          "buildTimeSec": 19400,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 21],
+            ["currency_uridium", 3670]
+          ]
+        },
+        "11": {
+          "buildTimeSec": 22708,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 26],
+            ["currency_uridium", 4462]
+          ]
+        },
+        "12": {
+          "buildTimeSec": 26186,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 31],
+            ["currency_uridium", 5425]
+          ]
+        },
+        "13": {
+          "buildTimeSec": 29825,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 38],
+            ["currency_uridium", 6596],
+            ["resource_collectable_indoctrineoil", 6]
+          ]
+        },
+        "14": {
+          "buildTimeSec": 33619,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 46],
+            ["currency_uridium", 8020],
+            ["resource_collectable_indoctrineoil", 12]
+          ]
+        },
+        "15": {
+          "buildTimeSec": 37563,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 56],
+            ["currency_uridium", 9751],
+            ["resource_collectable_indoctrineoil", 24]
+          ]
+        },
+        "16": {
+          "buildTimeSec": 41613,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 70],
+            ["currency_uridium", 11896],
+            ["resource_collectable_indoctrineoil", 36],
+            ["resource_collectable_indoctrine-accelerator", 90]
+          ]
+        },
+        "17": {
+          "buildTimeSec": 45713,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 100],
+            ["currency_uridium", 14513],
+            ["resource_collectable_indoctrineoil", 52],
+            ["resource_collectable_indoctrine-accelerator", 130]
+          ]
+        },
+        "18": {
+          "buildTimeSec": 49863,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 150],
+            ["currency_uridium", 17706],
+            ["resource_collectable_indoctrineoil", 72],
+            ["resource_collectable_indoctrine-accelerator", 180]
+          ]
+        },
+        "19": {
+          "buildTimeSec": 54113,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 300],
+            ["currency_uridium", 21601],
+            ["resource_collectable_indoctrineoil", 96],
+            ["resource_collectable_indoctrine-accelerator", 240]
+          ]
+        }
+      }
+    },
+    "upgrade_upgrade-class2-drone": {
+      "maxLevel": 16,
+      "targets": ["drone_apis", "drone_iris", "drone_zeus"],
+      "levels": {
+        "1": {
+          "buildTimeSec": 80,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 4],
+            ["currency_uridium", 632]
+          ]
+        },
+        "2": {
+          "buildTimeSec": 796,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 4],
+            ["currency_uridium", 769]
+          ]
+        },
+        "3": {
+          "buildTimeSec": 2104,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 5],
+            ["currency_uridium", 935]
+          ]
+        },
+        "4": {
+          "buildTimeSec": 3799,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 7],
+            ["currency_uridium", 1136]
+          ]
+        },
+        "5": {
+          "buildTimeSec": 5805,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 8],
+            ["currency_uridium", 1381]
+          ]
+        },
+        "6": {
+          "buildTimeSec": 8080,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 10],
+            ["currency_uridium", 1680]
+          ]
+        },
+        "7": {
+          "buildTimeSec": 10597,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 12],
+            ["currency_uridium", 2042]
+          ]
+        },
+        "8": {
+          "buildTimeSec": 13333,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 14],
+            ["currency_uridium", 2483]
+          ]
+        },
+        "9": {
+          "buildTimeSec": 16271,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 17],
+            ["currency_uridium", 3019]
+          ]
+        },
+        "10": {
+          "buildTimeSec": 19400,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 21],
+            ["currency_uridium", 3670]
+          ]
+        },
+        "11": {
+          "buildTimeSec": 22708,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 26],
+            ["currency_uridium", 4462]
+          ]
+        },
+        "12": {
+          "buildTimeSec": 26186,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 31],
+            ["currency_uridium", 5425]
+          ]
+        },
+        "13": {
+          "buildTimeSec": 29825,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 38],
+            ["currency_uridium", 6596],
+            ["resource_collectable_indoctrineoil", 6]
+          ]
+        },
+        "14": {
+          "buildTimeSec": 33619,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 46],
+            ["currency_uridium", 8020],
+            ["resource_collectable_indoctrineoil", 12]
+          ]
+        },
+        "15": {
+          "buildTimeSec": 37563,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 56],
+            ["currency_uridium", 9751],
+            ["resource_collectable_indoctrineoil", 24]
+          ]
+        }
+      }
+    },
+    "upgrade_upgrade-class2-hydra": {
+      "maxLevel": 20,
+      "targets": ["equipment_weapon_rocketlauncher_hydra"],
+      "levels": {
+        "1": {
+          "buildTimeSec": 80,
+          "parts": [
+            ["resource_collectable_hydra-alloy", 10],
+            ["currency_uridium", 632]
+          ]
+        },
+        "2": {
+          "buildTimeSec": 796,
+          "parts": [
+            ["resource_collectable_hydra-alloy", 10],
+            ["currency_uridium", 769]
+          ]
+        },
+        "3": {
+          "buildTimeSec": 2104,
+          "parts": [
+            ["resource_collectable_hydra-alloy", 10],
+            ["currency_uridium", 935]
+          ]
+        },
+        "4": {
+          "buildTimeSec": 3799,
+          "parts": [
+            ["resource_collectable_hydra-alloy", 10],
+            ["currency_uridium", 1136]
+          ]
+        },
+        "5": {
+          "buildTimeSec": 5805,
+          "parts": [
+            ["resource_collectable_hydra-alloy", 10],
+            ["currency_uridium", 1381]
+          ]
+        },
+        "6": {
+          "buildTimeSec": 8080,
+          "parts": [
+            ["resource_collectable_hydra-alloy", 25],
+            ["currency_uridium", 1680]
+          ]
+        },
+        "7": {
+          "buildTimeSec": 10597,
+          "parts": [
+            ["resource_collectable_hydra-alloy", 25],
+            ["currency_uridium", 2042]
+          ]
+        },
+        "8": {
+          "buildTimeSec": 13333,
+          "parts": [
+            ["resource_collectable_hydra-alloy", 25],
+            ["currency_uridium", 2483]
+          ]
+        },
+        "9": {
+          "buildTimeSec": 16271,
+          "parts": [
+            ["resource_collectable_hydra-alloy", 25],
+            ["currency_uridium", 3019]
+          ]
+        },
+        "10": {
+          "buildTimeSec": 19400,
+          "parts": [
+            ["resource_collectable_hydra-alloy", 30],
+            ["currency_uridium", 3670]
+          ]
+        },
+        "11": {
+          "buildTimeSec": 22708,
+          "parts": [
+            ["resource_collectable_hydra-alloy", 50],
+            ["currency_uridium", 4462]
+          ]
+        },
+        "12": {
+          "buildTimeSec": 26186,
+          "parts": [
+            ["resource_collectable_hydra-alloy", 50],
+            ["currency_uridium", 5425]
+          ]
+        },
+        "13": {
+          "buildTimeSec": 29825,
+          "parts": [
+            ["resource_collectable_hydra-alloy", 50],
+            ["currency_uridium", 6596],
+            ["resource_collectable_indoctrineoil", 6]
+          ]
+        },
+        "14": {
+          "buildTimeSec": 33619,
+          "parts": [
+            ["resource_collectable_hydra-alloy", 50],
+            ["currency_uridium", 8020],
+            ["resource_collectable_indoctrineoil", 12]
+          ]
+        },
+        "15": {
+          "buildTimeSec": 37563,
+          "parts": [
+            ["resource_collectable_hydra-alloy", 75],
+            ["currency_uridium", 9751],
+            ["resource_collectable_indoctrineoil", 24]
+          ]
+        },
+        "16": {
+          "buildTimeSec": 41613,
+          "parts": [
+            ["resource_collectable_hydra-alloy", 75],
+            ["currency_uridium", 11896],
+            ["resource_collectable_indoctrineoil", 36],
+            ["resource_collectable_indoctrine-accelerator", 90]
+          ]
+        },
+        "17": {
+          "buildTimeSec": 45713,
+          "parts": [
+            ["resource_collectable_hydra-alloy", 75],
+            ["currency_uridium", 14513],
+            ["resource_collectable_indoctrineoil", 52],
+            ["resource_collectable_indoctrine-accelerator", 130]
+          ]
+        },
+        "18": {
+          "buildTimeSec": 49863,
+          "parts": [
+            ["resource_collectable_hydra-alloy", 75],
+            ["currency_uridium", 17706],
+            ["resource_collectable_indoctrineoil", 72],
+            ["resource_collectable_indoctrine-accelerator", 180]
+          ]
+        },
+        "19": {
+          "buildTimeSec": 54113,
+          "parts": [
+            ["resource_collectable_hydra-alloy", 100],
+            ["currency_uridium", 21601],
+            ["resource_collectable_indoctrineoil", 96],
+            ["resource_collectable_indoctrine-accelerator", 240]
+          ]
+        }
+      }
+    },
+    "upgrade_upgrade-class2-neptune": {
+      "maxLevel": 20,
+      "targets": ["equipment_weapon_rocketlauncher_neptune"],
+      "levels": {
+        "1": {
+          "buildTimeSec": 80,
+          "parts": [
+            ["resource_collectable_neptune-alloy", 10],
+            ["currency_uridium", 632]
+          ]
+        },
+        "2": {
+          "buildTimeSec": 796,
+          "parts": [
+            ["resource_collectable_neptune-alloy", 10],
+            ["currency_uridium", 769]
+          ]
+        },
+        "3": {
+          "buildTimeSec": 2104,
+          "parts": [
+            ["resource_collectable_neptune-alloy", 10],
+            ["currency_uridium", 935]
+          ]
+        },
+        "4": {
+          "buildTimeSec": 3799,
+          "parts": [
+            ["resource_collectable_neptune-alloy", 10],
+            ["currency_uridium", 1136]
+          ]
+        },
+        "5": {
+          "buildTimeSec": 5805,
+          "parts": [
+            ["resource_collectable_neptune-alloy", 10],
+            ["currency_uridium", 1381]
+          ]
+        },
+        "6": {
+          "buildTimeSec": 8080,
+          "parts": [
+            ["resource_collectable_neptune-alloy", 25],
+            ["currency_uridium", 1680]
+          ]
+        },
+        "7": {
+          "buildTimeSec": 10597,
+          "parts": [
+            ["resource_collectable_neptune-alloy", 25],
+            ["currency_uridium", 2042]
+          ]
+        },
+        "8": {
+          "buildTimeSec": 13333,
+          "parts": [
+            ["resource_collectable_neptune-alloy", 25],
+            ["currency_uridium", 2483]
+          ]
+        },
+        "9": {
+          "buildTimeSec": 16271,
+          "parts": [
+            ["resource_collectable_neptune-alloy", 25],
+            ["currency_uridium", 3019]
+          ]
+        },
+        "10": {
+          "buildTimeSec": 19400,
+          "parts": [
+            ["resource_collectable_neptune-alloy", 30],
+            ["currency_uridium", 3670]
+          ]
+        },
+        "11": {
+          "buildTimeSec": 22708,
+          "parts": [
+            ["resource_collectable_neptune-alloy", 50],
+            ["currency_uridium", 4462]
+          ]
+        },
+        "12": {
+          "buildTimeSec": 26186,
+          "parts": [
+            ["resource_collectable_neptune-alloy", 50],
+            ["currency_uridium", 5425]
+          ]
+        },
+        "13": {
+          "buildTimeSec": 29825,
+          "parts": [
+            ["resource_collectable_neptune-alloy", 50],
+            ["currency_uridium", 6596],
+            ["resource_collectable_indoctrineoil", 6]
+          ]
+        },
+        "14": {
+          "buildTimeSec": 33619,
+          "parts": [
+            ["resource_collectable_neptune-alloy", 50],
+            ["currency_uridium", 8020],
+            ["resource_collectable_indoctrineoil", 12]
+          ]
+        },
+        "15": {
+          "buildTimeSec": 37563,
+          "parts": [
+            ["resource_collectable_neptune-alloy", 75],
+            ["currency_uridium", 9751],
+            ["resource_collectable_indoctrineoil", 24]
+          ]
+        },
+        "16": {
+          "buildTimeSec": 41613,
+          "parts": [
+            ["resource_collectable_neptune-alloy", 75],
+            ["currency_uridium", 11896],
+            ["resource_collectable_indoctrineoil", 36],
+            ["resource_collectable_indoctrine-accelerator", 90]
+          ]
+        },
+        "17": {
+          "buildTimeSec": 45713,
+          "parts": [
+            ["resource_collectable_neptune-alloy", 75],
+            ["currency_uridium", 14513],
+            ["resource_collectable_indoctrineoil", 52],
+            ["resource_collectable_indoctrine-accelerator", 130]
+          ]
+        },
+        "18": {
+          "buildTimeSec": 49863,
+          "parts": [
+            ["resource_collectable_neptune-alloy", 75],
+            ["currency_uridium", 17706],
+            ["resource_collectable_indoctrineoil", 72],
+            ["resource_collectable_indoctrine-accelerator", 180]
+          ]
+        },
+        "19": {
+          "buildTimeSec": 54113,
+          "parts": [
+            ["resource_collectable_neptune-alloy", 100],
+            ["currency_uridium", 21601],
+            ["resource_collectable_indoctrineoil", 96],
+            ["resource_collectable_indoctrine-accelerator", 240]
+          ]
+        }
+      }
+    },
+    "upgrade_upgrade-class2-ouroboros": {
+      "maxLevel": 20,
+      "targets": ["equipment_weapon_rocketlauncher_ouroboros"],
+      "levels": {
+        "1": {
+          "buildTimeSec": 80,
+          "parts": [
+            ["resource_collectable_ouroboros-alloy", 10],
+            ["currency_uridium", 632]
+          ]
+        },
+        "2": {
+          "buildTimeSec": 796,
+          "parts": [
+            ["resource_collectable_ouroboros-alloy", 10],
+            ["currency_uridium", 769]
+          ]
+        },
+        "3": {
+          "buildTimeSec": 2104,
+          "parts": [
+            ["resource_collectable_ouroboros-alloy", 10],
+            ["currency_uridium", 935]
+          ]
+        },
+        "4": {
+          "buildTimeSec": 3799,
+          "parts": [
+            ["resource_collectable_ouroboros-alloy", 10],
+            ["currency_uridium", 1136]
+          ]
+        },
+        "5": {
+          "buildTimeSec": 5805,
+          "parts": [
+            ["resource_collectable_ouroboros-alloy", 10],
+            ["currency_uridium", 1381]
+          ]
+        },
+        "6": {
+          "buildTimeSec": 8080,
+          "parts": [
+            ["resource_collectable_ouroboros-alloy", 25],
+            ["currency_uridium", 1680]
+          ]
+        },
+        "7": {
+          "buildTimeSec": 10597,
+          "parts": [
+            ["resource_collectable_ouroboros-alloy", 25],
+            ["currency_uridium", 2042]
+          ]
+        },
+        "8": {
+          "buildTimeSec": 13333,
+          "parts": [
+            ["resource_collectable_ouroboros-alloy", 25],
+            ["currency_uridium", 2483]
+          ]
+        },
+        "9": {
+          "buildTimeSec": 16271,
+          "parts": [
+            ["resource_collectable_ouroboros-alloy", 25],
+            ["currency_uridium", 3019]
+          ]
+        },
+        "10": {
+          "buildTimeSec": 19400,
+          "parts": [
+            ["resource_collectable_ouroboros-alloy", 30],
+            ["currency_uridium", 3670]
+          ]
+        },
+        "11": {
+          "buildTimeSec": 22708,
+          "parts": [
+            ["resource_collectable_ouroboros-alloy", 50],
+            ["currency_uridium", 4462]
+          ]
+        },
+        "12": {
+          "buildTimeSec": 26186,
+          "parts": [
+            ["resource_collectable_ouroboros-alloy", 50],
+            ["currency_uridium", 5425]
+          ]
+        },
+        "13": {
+          "buildTimeSec": 29825,
+          "parts": [
+            ["resource_collectable_ouroboros-alloy", 50],
+            ["currency_uridium", 6596],
+            ["resource_collectable_indoctrineoil", 6]
+          ]
+        },
+        "14": {
+          "buildTimeSec": 33619,
+          "parts": [
+            ["resource_collectable_ouroboros-alloy", 50],
+            ["currency_uridium", 8020],
+            ["resource_collectable_indoctrineoil", 12]
+          ]
+        },
+        "15": {
+          "buildTimeSec": 37563,
+          "parts": [
+            ["resource_collectable_ouroboros-alloy", 75],
+            ["currency_uridium", 9751],
+            ["resource_collectable_indoctrineoil", 24]
+          ]
+        },
+        "16": {
+          "buildTimeSec": 41613,
+          "parts": [
+            ["resource_collectable_ouroboros-alloy", 75],
+            ["currency_uridium", 11896],
+            ["resource_collectable_indoctrineoil", 36],
+            ["resource_collectable_indoctrine-accelerator", 90]
+          ]
+        },
+        "17": {
+          "buildTimeSec": 45713,
+          "parts": [
+            ["resource_collectable_ouroboros-alloy", 75],
+            ["currency_uridium", 14513],
+            ["resource_collectable_indoctrineoil", 52],
+            ["resource_collectable_indoctrine-accelerator", 130]
+          ]
+        },
+        "18": {
+          "buildTimeSec": 49863,
+          "parts": [
+            ["resource_collectable_ouroboros-alloy", 75],
+            ["currency_uridium", 17706],
+            ["resource_collectable_indoctrineoil", 72],
+            ["resource_collectable_indoctrine-accelerator", 180]
+          ]
+        },
+        "19": {
+          "buildTimeSec": 54113,
+          "parts": [
+            ["resource_collectable_ouroboros-alloy", 100],
+            ["currency_uridium", 21601],
+            ["resource_collectable_indoctrineoil", 96],
+            ["resource_collectable_indoctrine-accelerator", 240]
+          ]
+        }
+      }
+    },
+    "upgrade_upgrade-class2-triskelion": {
+      "maxLevel": 20,
+      "targets": ["equipment_weapon_rocketlauncher_triskelion"],
+      "levels": {
+        "1": {
+          "buildTimeSec": 80,
+          "parts": [
+            ["resource_collectable_triskelion-alloy", 10],
+            ["currency_uridium", 632]
+          ]
+        },
+        "2": {
+          "buildTimeSec": 796,
+          "parts": [
+            ["resource_collectable_triskelion-alloy", 10],
+            ["currency_uridium", 769]
+          ]
+        },
+        "3": {
+          "buildTimeSec": 2104,
+          "parts": [
+            ["resource_collectable_triskelion-alloy", 10],
+            ["currency_uridium", 935]
+          ]
+        },
+        "4": {
+          "buildTimeSec": 3799,
+          "parts": [
+            ["resource_collectable_triskelion-alloy", 10],
+            ["currency_uridium", 1136]
+          ]
+        },
+        "5": {
+          "buildTimeSec": 5805,
+          "parts": [
+            ["resource_collectable_triskelion-alloy", 10],
+            ["currency_uridium", 1381]
+          ]
+        },
+        "6": {
+          "buildTimeSec": 8080,
+          "parts": [
+            ["resource_collectable_triskelion-alloy", 25],
+            ["currency_uridium", 1680]
+          ]
+        },
+        "7": {
+          "buildTimeSec": 10597,
+          "parts": [
+            ["resource_collectable_triskelion-alloy", 25],
+            ["currency_uridium", 2042]
+          ]
+        },
+        "8": {
+          "buildTimeSec": 13333,
+          "parts": [
+            ["resource_collectable_triskelion-alloy", 25],
+            ["currency_uridium", 2483]
+          ]
+        },
+        "9": {
+          "buildTimeSec": 16271,
+          "parts": [
+            ["resource_collectable_triskelion-alloy", 25],
+            ["currency_uridium", 3019]
+          ]
+        },
+        "10": {
+          "buildTimeSec": 19400,
+          "parts": [
+            ["resource_collectable_triskelion-alloy", 30],
+            ["currency_uridium", 3670]
+          ]
+        },
+        "11": {
+          "buildTimeSec": 22708,
+          "parts": [
+            ["resource_collectable_triskelion-alloy", 50],
+            ["currency_uridium", 4462]
+          ]
+        },
+        "12": {
+          "buildTimeSec": 26186,
+          "parts": [
+            ["resource_collectable_triskelion-alloy", 50],
+            ["currency_uridium", 5425]
+          ]
+        },
+        "13": {
+          "buildTimeSec": 29825,
+          "parts": [
+            ["resource_collectable_triskelion-alloy", 50],
+            ["currency_uridium", 6596],
+            ["resource_collectable_indoctrineoil", 6]
+          ]
+        },
+        "14": {
+          "buildTimeSec": 33619,
+          "parts": [
+            ["resource_collectable_triskelion-alloy", 50],
+            ["currency_uridium", 8020],
+            ["resource_collectable_indoctrineoil", 12]
+          ]
+        },
+        "15": {
+          "buildTimeSec": 37563,
+          "parts": [
+            ["resource_collectable_triskelion-alloy", 75],
+            ["currency_uridium", 9751],
+            ["resource_collectable_indoctrineoil", 24]
+          ]
+        },
+        "16": {
+          "buildTimeSec": 41613,
+          "parts": [
+            ["resource_collectable_triskelion-alloy", 75],
+            ["currency_uridium", 11896],
+            ["resource_collectable_indoctrineoil", 36],
+            ["resource_collectable_indoctrine-accelerator", 90]
+          ]
+        },
+        "17": {
+          "buildTimeSec": 45713,
+          "parts": [
+            ["resource_collectable_triskelion-alloy", 75],
+            ["currency_uridium", 14513],
+            ["resource_collectable_indoctrineoil", 52],
+            ["resource_collectable_indoctrine-accelerator", 130]
+          ]
+        },
+        "18": {
+          "buildTimeSec": 49863,
+          "parts": [
+            ["resource_collectable_triskelion-alloy", 75],
+            ["currency_uridium", 17706],
+            ["resource_collectable_indoctrineoil", 72],
+            ["resource_collectable_indoctrine-accelerator", 180]
+          ]
+        },
+        "19": {
+          "buildTimeSec": 54113,
+          "parts": [
+            ["resource_collectable_triskelion-alloy", 100],
+            ["currency_uridium", 21601],
+            ["resource_collectable_indoctrineoil", 96],
+            ["resource_collectable_indoctrine-accelerator", 240]
+          ]
+        }
+      }
+    },
+    "upgrade_upgrade-class3-cbs": {
+      "maxLevel": 16,
+      "targets": [
+        "module_dmgm-1",
+        "module_honm-1",
+        "module_ltm-hr",
+        "module_ltm-lr",
+        "module_ltm-mr",
+        "module_ram-la",
+        "module_ram-ma",
+        "module_repm-1",
+        "module_xpm-1"
+      ],
+      "levels": {
+        "1": {
+          "buildTimeSec": 80,
+          "parts": [
+            ["currency_uridium", 1264],
+            ["resource_collectable_axion-beam-regulator", 4]
+          ]
+        },
+        "2": {
+          "buildTimeSec": 796,
+          "parts": [
+            ["currency_uridium", 1537],
+            ["resource_collectable_axion-beam-regulator", 4]
+          ]
+        },
+        "3": {
+          "buildTimeSec": 2104,
+          "parts": [
+            ["currency_uridium", 1869],
+            ["resource_collectable_axion-beam-regulator", 5]
+          ]
+        },
+        "4": {
+          "buildTimeSec": 3799,
+          "parts": [
+            ["currency_uridium", 2273],
+            ["resource_collectable_axion-beam-regulator", 7]
+          ]
+        },
+        "5": {
+          "buildTimeSec": 5805,
+          "parts": [
+            ["currency_uridium", 2763],
+            ["resource_collectable_axion-beam-regulator", 8]
+          ]
+        },
+        "6": {
+          "buildTimeSec": 8080,
+          "parts": [
+            ["currency_uridium", 3359],
+            ["resource_collectable_axion-beam-regulator", 10]
+          ]
+        },
+        "7": {
+          "buildTimeSec": 10597,
+          "parts": [
+            ["currency_uridium", 4084],
+            ["resource_collectable_axion-beam-regulator", 12]
+          ]
+        },
+        "8": {
+          "buildTimeSec": 13333,
+          "parts": [
+            ["currency_uridium", 4966],
+            ["resource_collectable_axion-beam-regulator", 14]
+          ]
+        },
+        "9": {
+          "buildTimeSec": 16271,
+          "parts": [
+            ["currency_uridium", 6037],
+            ["resource_collectable_axion-beam-regulator", 17]
+          ]
+        },
+        "10": {
+          "buildTimeSec": 19400,
+          "parts": [
+            ["currency_uridium", 7340],
+            ["resource_collectable_axion-beam-regulator", 21]
+          ]
+        },
+        "11": {
+          "buildTimeSec": 22708,
+          "parts": [
+            ["currency_uridium", 8925],
+            ["resource_collectable_axion-beam-regulator", 26]
+          ]
+        },
+        "12": {
+          "buildTimeSec": 26186,
+          "parts": [
+            ["currency_uridium", 10851],
+            ["resource_collectable_axion-beam-regulator", 31]
+          ]
+        },
+        "13": {
+          "buildTimeSec": 29825,
+          "parts": [
+            ["currency_uridium", 13193],
+            ["resource_collectable_axion-beam-regulator", 38],
+            ["resource_collectable_indoctrineoil", 6]
+          ]
+        },
+        "14": {
+          "buildTimeSec": 33619,
+          "parts": [
+            ["currency_uridium", 16040],
+            ["resource_collectable_axion-beam-regulator", 46],
+            ["resource_collectable_indoctrineoil", 12]
+          ]
+        },
+        "15": {
+          "buildTimeSec": 37563,
+          "parts": [
+            ["currency_uridium", 19502],
+            ["resource_collectable_axion-beam-regulator", 56],
+            ["resource_collectable_indoctrineoil", 24]
+          ]
+        }
+      }
+    },
+    "upgrade_upgrade-class4-cbs": {
+      "maxLevel": 16,
+      "targets": ["module_defm-1", "module_hulm-1"],
+      "levels": {
+        "1": {
+          "buildTimeSec": 80,
+          "parts": [
+            ["currency_uridium", 2529],
+            ["resource_collectable_axion-beam-regulator", 4]
+          ]
+        },
+        "2": {
+          "buildTimeSec": 796,
+          "parts": [
+            ["currency_uridium", 3075],
+            ["resource_collectable_axion-beam-regulator", 4]
+          ]
+        },
+        "3": {
+          "buildTimeSec": 2104,
+          "parts": [
+            ["currency_uridium", 3738],
+            ["resource_collectable_axion-beam-regulator", 5]
+          ]
+        },
+        "4": {
+          "buildTimeSec": 3799,
+          "parts": [
+            ["currency_uridium", 4545],
+            ["resource_collectable_axion-beam-regulator", 7]
+          ]
+        },
+        "5": {
+          "buildTimeSec": 5805,
+          "parts": [
+            ["currency_uridium", 5526],
+            ["resource_collectable_axion-beam-regulator", 8]
+          ]
+        },
+        "6": {
+          "buildTimeSec": 8080,
+          "parts": [
+            ["currency_uridium", 6719],
+            ["resource_collectable_axion-beam-regulator", 10]
+          ]
+        },
+        "7": {
+          "buildTimeSec": 10597,
+          "parts": [
+            ["currency_uridium", 8169],
+            ["resource_collectable_axion-beam-regulator", 12]
+          ]
+        },
+        "8": {
+          "buildTimeSec": 13333,
+          "parts": [
+            ["currency_uridium", 9932],
+            ["resource_collectable_axion-beam-regulator", 14]
+          ]
+        },
+        "9": {
+          "buildTimeSec": 16271,
+          "parts": [
+            ["currency_uridium", 12075],
+            ["resource_collectable_axion-beam-regulator", 17]
+          ]
+        },
+        "10": {
+          "buildTimeSec": 19400,
+          "parts": [
+            ["currency_uridium", 14681],
+            ["resource_collectable_axion-beam-regulator", 21]
+          ]
+        },
+        "11": {
+          "buildTimeSec": 22708,
+          "parts": [
+            ["currency_uridium", 17849],
+            ["resource_collectable_axion-beam-regulator", 26]
+          ]
+        },
+        "12": {
+          "buildTimeSec": 26186,
+          "parts": [
+            ["currency_uridium", 21702],
+            ["resource_collectable_axion-beam-regulator", 31]
+          ]
+        },
+        "13": {
+          "buildTimeSec": 29825,
+          "parts": [
+            ["currency_uridium", 26385],
+            ["resource_collectable_axion-beam-regulator", 38],
+            ["resource_collectable_indoctrineoil", 6]
+          ]
+        },
+        "14": {
+          "buildTimeSec": 33619,
+          "parts": [
+            ["currency_uridium", 32080],
+            ["resource_collectable_axion-beam-regulator", 46],
+            ["resource_collectable_indoctrineoil", 12]
+          ]
+        },
+        "15": {
+          "buildTimeSec": 37563,
+          "parts": [
+            ["currency_uridium", 39003],
+            ["resource_collectable_axion-beam-regulator", 56],
+            ["resource_collectable_indoctrineoil", 24]
+          ]
+        }
+      }
+    },
+    "upgrade_upgrade-class5": {
+      "maxLevel": 20,
+      "targets": ["equipment_weapon_laser_am-l", "equipment_weapon_laser_os-l"],
+      "levels": {
+        "1": {
+          "buildTimeSec": 80,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 4],
+            ["currency_uridium", 632]
+          ]
+        },
+        "2": {
+          "buildTimeSec": 796,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 4],
+            ["currency_uridium", 769]
+          ]
+        },
+        "3": {
+          "buildTimeSec": 2104,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 5],
+            ["currency_uridium", 935]
+          ]
+        },
+        "4": {
+          "buildTimeSec": 3799,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 7],
+            ["currency_uridium", 1136]
+          ]
+        },
+        "5": {
+          "buildTimeSec": 5805,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 8],
+            ["currency_uridium", 1381]
+          ]
+        },
+        "6": {
+          "buildTimeSec": 8080,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 10],
+            ["currency_uridium", 1680]
+          ]
+        },
+        "7": {
+          "buildTimeSec": 10597,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 12],
+            ["currency_uridium", 2042]
+          ]
+        },
+        "8": {
+          "buildTimeSec": 13333,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 14],
+            ["currency_uridium", 2483]
+          ]
+        },
+        "9": {
+          "buildTimeSec": 16271,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 17],
+            ["currency_uridium", 3019]
+          ]
+        },
+        "10": {
+          "buildTimeSec": 19400,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 21],
+            ["currency_uridium", 3670]
+          ]
+        },
+        "11": {
+          "buildTimeSec": 22708,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 26],
+            ["currency_uridium", 4462]
+          ]
+        },
+        "12": {
+          "buildTimeSec": 26186,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 31],
+            ["currency_uridium", 5425]
+          ]
+        },
+        "13": {
+          "buildTimeSec": 29825,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 38],
+            ["currency_uridium", 6596],
+            ["resource_collectable_indoctrineoil", 6]
+          ]
+        },
+        "14": {
+          "buildTimeSec": 33619,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 46],
+            ["currency_uridium", 8020],
+            ["resource_collectable_indoctrineoil", 12]
+          ]
+        },
+        "15": {
+          "buildTimeSec": 37563,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 56],
+            ["currency_uridium", 9751],
+            ["resource_collectable_indoctrineoil", 24]
+          ]
+        },
+        "16": {
+          "buildTimeSec": 41613,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 70],
+            ["currency_uridium", 11896],
+            ["resource_collectable_indoctrineoil", 36],
+            ["resource_collectable_diametrion", 150]
+          ]
+        },
+        "17": {
+          "buildTimeSec": 45713,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 100],
+            ["currency_uridium", 14513],
+            ["resource_collectable_indoctrineoil", 52],
+            ["resource_collectable_diametrion", 250]
+          ]
+        },
+        "18": {
+          "buildTimeSec": 49863,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 150],
+            ["currency_uridium", 17706],
+            ["resource_collectable_indoctrineoil", 72],
+            ["resource_collectable_diametrion", 350]
+          ]
+        },
+        "19": {
+          "buildTimeSec": 54113,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 300],
+            ["currency_uridium", 21601],
+            ["resource_collectable_indoctrineoil", 96],
+            ["resource_collectable_diametrion", 400]
+          ]
+        }
+      }
+    },
+    "upgrade_upgrade-class6": {
+      "maxLevel": 20,
+      "targets": ["equipment_weapon_laser_lf-5"],
+      "levels": {
+        "1": {
+          "buildTimeSec": 80,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 560],
+            ["currency_uridium", 632]
+          ]
+        },
+        "2": {
+          "buildTimeSec": 796,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 560],
+            ["currency_uridium", 769]
+          ]
+        },
+        "3": {
+          "buildTimeSec": 2104,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 700],
+            ["currency_uridium", 935]
+          ]
+        },
+        "4": {
+          "buildTimeSec": 3799,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 980],
+            ["currency_uridium", 1136]
+          ]
+        },
+        "5": {
+          "buildTimeSec": 5805,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 1120],
+            ["currency_uridium", 1381]
+          ]
+        },
+        "6": {
+          "buildTimeSec": 8080,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 1400],
+            ["currency_uridium", 1680]
+          ]
+        },
+        "7": {
+          "buildTimeSec": 10597,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 1680],
+            ["currency_uridium", 2042]
+          ]
+        },
+        "8": {
+          "buildTimeSec": 13333,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 1960],
+            ["currency_uridium", 2483]
+          ]
+        },
+        "9": {
+          "buildTimeSec": 16271,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 2380],
+            ["currency_uridium", 3019]
+          ]
+        },
+        "10": {
+          "buildTimeSec": 19400,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 2940],
+            ["currency_uridium", 3670],
+            ["resource_collectable_axion-beam-regulator", 21]
+          ]
+        },
+        "11": {
+          "buildTimeSec": 22708,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 3640],
+            ["currency_uridium", 4462],
+            ["resource_collectable_axion-beam-regulator", 26]
+          ]
+        },
+        "12": {
+          "buildTimeSec": 26186,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 4340],
+            ["currency_uridium", 5425],
+            ["resource_collectable_axion-beam-regulator", 31]
+          ]
+        },
+        "13": {
+          "buildTimeSec": 29825,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 5320],
+            ["currency_uridium", 6596],
+            ["resource_collectable_axion-beam-regulator", 38]
+          ]
+        },
+        "14": {
+          "buildTimeSec": 33619,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 6440],
+            ["currency_uridium", 8020],
+            ["resource_collectable_axion-beam-regulator", 46]
+          ]
+        },
+        "15": {
+          "buildTimeSec": 37563,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 7840],
+            ["currency_uridium", 9751],
+            ["resource_collectable_axion-beam-regulator", 56]
+          ]
+        },
+        "16": {
+          "buildTimeSec": 41613,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 9800],
+            ["currency_uridium", 11896],
+            ["resource_collectable_axion-beam-regulator", 70]
+          ]
+        },
+        "17": {
+          "buildTimeSec": 45713,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 14000],
+            ["currency_uridium", 14513],
+            ["resource_collectable_axion-beam-regulator", 100]
+          ]
+        },
+        "18": {
+          "buildTimeSec": 49863,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 21000],
+            ["currency_uridium", 17706],
+            ["resource_collectable_axion-beam-regulator", 150]
+          ]
+        },
+        "19": {
+          "buildTimeSec": 54113,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 42000],
+            ["currency_uridium", 21601],
+            ["resource_collectable_axion-beam-regulator", 300]
+          ]
+        }
+      }
+    },
+    "upgrade_upgrade-class7": {
+      "maxLevel": 20,
+      "targets": ["equipment_weapon_laser_lf-5-al"],
+      "levels": {
+        "1": {
+          "buildTimeSec": 80,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 560],
+            ["currency_uridium", 632]
+          ]
+        },
+        "2": {
+          "buildTimeSec": 796,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 560],
+            ["currency_uridium", 769]
+          ]
+        },
+        "3": {
+          "buildTimeSec": 2104,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 700],
+            ["currency_uridium", 935]
+          ]
+        },
+        "4": {
+          "buildTimeSec": 3799,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 980],
+            ["currency_uridium", 1136]
+          ]
+        },
+        "5": {
+          "buildTimeSec": 5805,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 1120],
+            ["currency_uridium", 1381]
+          ]
+        },
+        "6": {
+          "buildTimeSec": 8080,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 1400],
+            ["currency_uridium", 1680]
+          ]
+        },
+        "7": {
+          "buildTimeSec": 10597,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 1680],
+            ["currency_uridium", 2042]
+          ]
+        },
+        "8": {
+          "buildTimeSec": 13333,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 1960],
+            ["currency_uridium", 2483]
+          ]
+        },
+        "9": {
+          "buildTimeSec": 16271,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 2380],
+            ["currency_uridium", 3019]
+          ]
+        },
+        "10": {
+          "buildTimeSec": 19400,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 2940],
+            ["currency_uridium", 3670],
+            ["resource_collectable_axion-beam-regulator", 21]
+          ]
+        },
+        "11": {
+          "buildTimeSec": 22708,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 3640],
+            ["currency_uridium", 4462],
+            ["resource_collectable_axion-beam-regulator", 26]
+          ]
+        },
+        "12": {
+          "buildTimeSec": 26186,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 4340],
+            ["currency_uridium", 5425],
+            ["resource_collectable_axion-beam-regulator", 31]
+          ]
+        },
+        "13": {
+          "buildTimeSec": 29825,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 5320],
+            ["currency_uridium", 6596],
+            ["resource_collectable_axion-beam-regulator", 38]
+          ]
+        },
+        "14": {
+          "buildTimeSec": 33619,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 6440],
+            ["currency_uridium", 8020],
+            ["resource_collectable_axion-beam-regulator", 46]
+          ]
+        },
+        "15": {
+          "buildTimeSec": 37563,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 7840],
+            ["currency_uridium", 9751],
+            ["resource_collectable_axion-beam-regulator", 56],
+            ["resource_collectable_diametrion", 25]
+          ]
+        },
+        "16": {
+          "buildTimeSec": 41613,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 9800],
+            ["currency_uridium", 11896],
+            ["resource_collectable_axion-beam-regulator", 70],
+            ["resource_collectable_diametrion", 40]
+          ]
+        },
+        "17": {
+          "buildTimeSec": 45713,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 14000],
+            ["currency_uridium", 14513],
+            ["resource_collectable_axion-beam-regulator", 100],
+            ["resource_collectable_diametrion", 60]
+          ]
+        },
+        "18": {
+          "buildTimeSec": 49863,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 21000],
+            ["currency_uridium", 17706],
+            ["resource_collectable_axion-beam-regulator", 150],
+            ["resource_collectable_diametrion", 85]
+          ]
+        },
+        "19": {
+          "buildTimeSec": 54113,
+          "parts": [
+            ["resource_collectable_plasmatic-equalization-plate", 42000],
+            ["currency_uridium", 21601],
+            ["resource_collectable_axion-beam-regulator", 300],
+            ["resource_collectable_diametrion", 110]
+          ]
+        }
+      }
+    },
+    "upgrade_upgrade-class8": {
+      "maxLevel": 20,
+      "targets": ["equipment_weapon_laser_lf-5-mf"],
+      "levels": {
+        "1": {
+          "buildTimeSec": 80,
+          "parts": [
+            ["resource_collectable_neutron-shards", 11],
+            ["currency_uridium", 632]
+          ]
+        },
+        "2": {
+          "buildTimeSec": 796,
+          "parts": [
+            ["resource_collectable_neutron-shards", 11],
+            ["currency_uridium", 769]
+          ]
+        },
+        "3": {
+          "buildTimeSec": 2104,
+          "parts": [
+            ["resource_collectable_neutron-shards", 14],
+            ["currency_uridium", 935]
+          ]
+        },
+        "4": {
+          "buildTimeSec": 3799,
+          "parts": [
+            ["resource_collectable_neutron-shards", 20],
+            ["currency_uridium", 1136]
+          ]
+        },
+        "5": {
+          "buildTimeSec": 5805,
+          "parts": [
+            ["resource_collectable_neutron-shards", 22],
+            ["currency_uridium", 1381]
+          ]
+        },
+        "6": {
+          "buildTimeSec": 8080,
+          "parts": [
+            ["resource_collectable_neutron-shards", 28],
+            ["currency_uridium", 1680]
+          ]
+        },
+        "7": {
+          "buildTimeSec": 10597,
+          "parts": [
+            ["resource_collectable_neutron-shards", 34],
+            ["currency_uridium", 2042]
+          ]
+        },
+        "8": {
+          "buildTimeSec": 13333,
+          "parts": [
+            ["resource_collectable_neutron-shards", 39],
+            ["currency_uridium", 2483]
+          ]
+        },
+        "9": {
+          "buildTimeSec": 16271,
+          "parts": [
+            ["resource_collectable_neutron-shards", 48],
+            ["currency_uridium", 3019]
+          ]
+        },
+        "10": {
+          "buildTimeSec": 19400,
+          "parts": [
+            ["resource_collectable_neutron-shards", 59],
+            ["currency_uridium", 3670],
+            ["resource_collectable_axion-beam-regulator", 21]
+          ]
+        },
+        "11": {
+          "buildTimeSec": 22708,
+          "parts": [
+            ["resource_collectable_neutron-shards", 73],
+            ["currency_uridium", 4462],
+            ["resource_collectable_axion-beam-regulator", 26]
+          ]
+        },
+        "12": {
+          "buildTimeSec": 26186,
+          "parts": [
+            ["resource_collectable_neutron-shards", 87],
+            ["currency_uridium", 5425],
+            ["resource_collectable_axion-beam-regulator", 31]
+          ]
+        },
+        "13": {
+          "buildTimeSec": 29825,
+          "parts": [
+            ["resource_collectable_neutron-shards", 106],
+            ["currency_uridium", 6596],
+            ["resource_collectable_axion-beam-regulator", 38]
+          ]
+        },
+        "14": {
+          "buildTimeSec": 33619,
+          "parts": [
+            ["resource_collectable_neutron-shards", 129],
+            ["currency_uridium", 8020],
+            ["resource_collectable_axion-beam-regulator", 46]
+          ]
+        },
+        "15": {
+          "buildTimeSec": 37563,
+          "parts": [
+            ["resource_collectable_neutron-shards", 157],
+            ["currency_uridium", 9751],
+            ["resource_collectable_axion-beam-regulator", 56],
+            ["resource_collectable_diametrion", 25]
+          ]
+        },
+        "16": {
+          "buildTimeSec": 41613,
+          "parts": [
+            ["resource_collectable_neutron-shards", 196],
+            ["currency_uridium", 11896],
+            ["resource_collectable_axion-beam-regulator", 70],
+            ["resource_collectable_diametrion", 40]
+          ]
+        },
+        "17": {
+          "buildTimeSec": 45713,
+          "parts": [
+            ["resource_collectable_neutron-shards", 280],
+            ["currency_uridium", 14513],
+            ["resource_collectable_axion-beam-regulator", 100],
+            ["resource_collectable_diametrion", 60]
+          ]
+        },
+        "18": {
+          "buildTimeSec": 49863,
+          "parts": [
+            ["resource_collectable_neutron-shards", 420],
+            ["currency_uridium", 17706],
+            ["resource_collectable_axion-beam-regulator", 150],
+            ["resource_collectable_diametrion", 85]
+          ]
+        },
+        "19": {
+          "buildTimeSec": 54113,
+          "parts": [
+            ["resource_collectable_neutron-shards", 840],
+            ["currency_uridium", 21601],
+            ["resource_collectable_axion-beam-regulator", 300],
+            ["resource_collectable_diametrion", 110]
+          ]
+        }
+      }
+    },
+    "upgrade_upgrade-class9": {
+      "maxLevel": 20,
+      "targets": [
+        "equipment_cannon_shield_mr-c01",
+        "equipment_cannon_shield_mr-c02",
+        "equipment_cannon_shield_mr-c03",
+        "equipment_cannon_shield_mr-c04",
+        "equipment_cannon_shield_mr-c05",
+        "equipment_cannon_shield_mr-c06",
+        "equipment_cannon_shield_mr-e01",
+        "equipment_cannon_shield_mr-e02",
+        "equipment_cannon_shield_mr-e03",
+        "equipment_cannon_shield_mr-e04",
+        "equipment_cannon_shield_mr-e05",
+        "equipment_cannon_shield_mr-e06",
+        "equipment_cannon_shield_mr-t01",
+        "equipment_cannon_shield_mr-t02",
+        "equipment_cannon_shield_mr-t03",
+        "equipment_cannon_shield_mr-t04",
+        "equipment_cannon_shield_mr-t05",
+        "equipment_cannon_shield_mr-t06",
+        "equipment_weapon_cannon_c-helios",
+        "equipment_weapon_cannon_c-indra",
+        "equipment_weapon_cannon_c-nidhogg",
+        "equipment_weapon_cannon_ep-helios",
+        "equipment_weapon_cannon_ep-indra",
+        "equipment_weapon_cannon_ep-nidhogg",
+        "equipment_weapon_cannon_leg-helios",
+        "equipment_weapon_cannon_leg-indra",
+        "equipment_weapon_cannon_leg-nidhogg",
+        "equipment_weapon_cannon_ma-helios",
+        "equipment_weapon_cannon_ma-indra",
+        "equipment_weapon_cannon_ma-nidhogg",
+        "equipment_weapon_cannon_r-helios",
+        "equipment_weapon_cannon_r-indra",
+        "equipment_weapon_cannon_r-nidhogg",
+        "equipment_weapon_cannon_uc-helios",
+        "equipment_weapon_cannon_uc-indra",
+        "equipment_weapon_cannon_uc-nidhogg",
+        "equipment_weapon_cannon_ul-helios",
+        "equipment_weapon_cannon_ul-helios-citadel-plus",
+        "equipment_weapon_cannon_ul-helios-cyborg",
+        "equipment_weapon_cannon_ul-helios-diminisher",
+        "equipment_weapon_cannon_ul-helios-goliath-plus",
+        "equipment_weapon_cannon_ul-helios-hammerclaw-plus",
+        "equipment_weapon_cannon_ul-helios-orcus",
+        "equipment_weapon_cannon_ul-helios-paladin",
+        "equipment_weapon_cannon_ul-helios-pusat-plus",
+        "equipment_weapon_cannon_ul-helios-retiarus-plus",
+        "equipment_weapon_cannon_ul-helios-solace-plus",
+        "equipment_weapon_cannon_ul-helios-solaris-plus",
+        "equipment_weapon_cannon_ul-helios-spearhead-plus",
+        "equipment_weapon_cannon_ul-helios-spectrum-plus",
+        "equipment_weapon_cannon_ul-helios-venom",
+        "equipment_weapon_cannon_ul-indra",
+        "equipment_weapon_cannon_ul-indra-citadel-plus",
+        "equipment_weapon_cannon_ul-indra-cyborg",
+        "equipment_weapon_cannon_ul-indra-diminisher",
+        "equipment_weapon_cannon_ul-indra-goliath-plus",
+        "equipment_weapon_cannon_ul-indra-hammerclaw-plus",
+        "equipment_weapon_cannon_ul-indra-orcus",
+        "equipment_weapon_cannon_ul-indra-paladin",
+        "equipment_weapon_cannon_ul-indra-pusat-plus",
+        "equipment_weapon_cannon_ul-indra-retiarus-plus",
+        "equipment_weapon_cannon_ul-indra-solace-plus",
+        "equipment_weapon_cannon_ul-indra-solaris-plus",
+        "equipment_weapon_cannon_ul-indra-spearhead-plus",
+        "equipment_weapon_cannon_ul-indra-spectrum-plus",
+        "equipment_weapon_cannon_ul-indra-venom",
+        "equipment_weapon_cannon_ul-nidhogg",
+        "equipment_weapon_cannon_ul-nidhogg-citadel-plus",
+        "equipment_weapon_cannon_ul-nidhogg-cyborg",
+        "equipment_weapon_cannon_ul-nidhogg-diminisher",
+        "equipment_weapon_cannon_ul-nidhogg-goliath-plus",
+        "equipment_weapon_cannon_ul-nidhogg-hammerclaw-plus",
+        "equipment_weapon_cannon_ul-nidhogg-orcus",
+        "equipment_weapon_cannon_ul-nidhogg-paladin",
+        "equipment_weapon_cannon_ul-nidhogg-pusat-plus",
+        "equipment_weapon_cannon_ul-nidhogg-retiarus-plus",
+        "equipment_weapon_cannon_ul-nidhogg-solace-plus",
+        "equipment_weapon_cannon_ul-nidhogg-solaris-plus",
+        "equipment_weapon_cannon_ul-nidhogg-spearhead-plus",
+        "equipment_weapon_cannon_ul-nidhogg-spectrum-plus",
+        "equipment_weapon_cannon_ul-nidhogg-venom"
+      ],
+      "levels": {
+        "1": {
+          "buildTimeSec": 80,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 4],
+            ["currency_uridium", 632]
+          ]
+        },
+        "2": {
+          "buildTimeSec": 796,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 4],
+            ["currency_uridium", 769]
+          ]
+        },
+        "3": {
+          "buildTimeSec": 2104,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 5],
+            ["currency_uridium", 935]
+          ]
+        },
+        "4": {
+          "buildTimeSec": 3799,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 7],
+            ["currency_uridium", 1136]
+          ]
+        },
+        "5": {
+          "buildTimeSec": 5805,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 8],
+            ["currency_uridium", 1381]
+          ]
+        },
+        "6": {
+          "buildTimeSec": 8080,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 10],
+            ["currency_uridium", 1680]
+          ]
+        },
+        "7": {
+          "buildTimeSec": 10597,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 12],
+            ["currency_uridium", 2042]
+          ]
+        },
+        "8": {
+          "buildTimeSec": 13333,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 14],
+            ["currency_uridium", 2483]
+          ]
+        },
+        "9": {
+          "buildTimeSec": 16271,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 17],
+            ["currency_uridium", 3019]
+          ]
+        },
+        "10": {
+          "buildTimeSec": 19400,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 21],
+            ["currency_uridium", 3670]
+          ]
+        },
+        "11": {
+          "buildTimeSec": 22708,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 26],
+            ["currency_uridium", 4462]
+          ]
+        },
+        "12": {
+          "buildTimeSec": 26186,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 31],
+            ["currency_uridium", 5425],
+            ["resource_collectable_diametrion", 9]
+          ]
+        },
+        "13": {
+          "buildTimeSec": 29825,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 38],
+            ["currency_uridium", 6596],
+            ["resource_collectable_diametrion", 18]
+          ]
+        },
+        "14": {
+          "buildTimeSec": 33619,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 46],
+            ["currency_uridium", 8020],
+            ["resource_collectable_diametrion", 36]
+          ]
+        },
+        "15": {
+          "buildTimeSec": 37563,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 56],
+            ["currency_uridium", 9751],
+            ["resource_collectable_indoctrineoil", 45],
+            ["resource_collectable_diametrion", 72]
+          ]
+        },
+        "16": {
+          "buildTimeSec": 41613,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 70],
+            ["currency_uridium", 11896],
+            ["resource_collectable_indoctrineoil", 90],
+            ["resource_collectable_diametrion", 108]
+          ]
+        },
+        "17": {
+          "buildTimeSec": 45713,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 100],
+            ["currency_uridium", 14513],
+            ["resource_collectable_indoctrineoil", 130],
+            ["resource_collectable_diametrion", 156]
+          ]
+        },
+        "18": {
+          "buildTimeSec": 49863,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 150],
+            ["currency_uridium", 17706],
+            ["resource_collectable_indoctrineoil", 180],
+            ["resource_collectable_diametrion", 216]
+          ]
+        },
+        "19": {
+          "buildTimeSec": 54113,
+          "parts": [
+            ["resource_collectable_axion-beam-regulator", 300],
+            ["currency_uridium", 21601],
+            ["resource_collectable_indoctrineoil", 240],
+            ["resource_collectable_diametrion", 288]
+          ]
+        }
+      }
+    }
+  }
+}

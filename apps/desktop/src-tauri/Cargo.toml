@@ -1,0 +1,19 @@
+[package]
+name = "orbiter-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+orbiter-server.workspace = true
+# A captcha window through its account's proxy (macOS 14+).
+tauri = { workspace = true, features = ["macos-proxy"] }
+tokio.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

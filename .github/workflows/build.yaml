@@ -1,0 +1,183 @@
+name: Build
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "The Git tag to build (e.g., v0.2.0)"
+        required: true
+        type: string
+  # A dry run: the installers as artifacts of the run and the Docker image built but not pushed.
+  workflow_dispatch:
+
+env:
+  IMAGE: ghcr.io/zernico/orbiter
+
+jobs:
+  desktop:
+    name: Desktop (${{ matrix.platform.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - name: macOS arm64
+            os: macos-latest
+            artifact: orbiter-macos-arm64
+            bundles: dmg
+            files: target/release/bundle/dmg/*.dmg
+          - name: Windows x64
+            os: windows-latest
+            artifact: orbiter-windows-x64
+            bundles: nsis
+            files: target/release/bundle/nsis/*-setup.exe
+          - name: Linux x64
+            os: ubuntu-24.04
+            artifact: orbiter-linux-x64
+            bundles: appimage,deb
+            files: |
+              target/release/bundle/appimage/*.AppImage
+              target/release/bundle/deb/*.deb
+    runs-on: ${{ matrix.platform.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      # The app's version is the workspace's (Cargo.toml); a release's tag has to match it.
+      - name: Check the tag matches the version
+        if: inputs.tag != ''
+        run: |
+          version="v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          if [ "$version" != "${{ inputs.tag }}" ]; then
+            echo "::error::The tag ${{ inputs.tag }} doesn't match Cargo.toml's version ($version)."
+            exit 1
+          fi
+
+      - name: Install Tauri's system libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Set up Rust
+        run: rustup toolchain install
+
+      - name: Cache the Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: desktop
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the installer
+        run: pnpm -C apps/desktop tauri build --bundles ${{ matrix.platform.bundles }}
+
+      # The release keeps the installers; the artifacts only carry them there (or to whoever runs a dry run).
+      - name: Upload installers
+        uses: actions/upload-artifact@v5
+        with:
+          name: ${{ matrix.platform.artifact }}
+          path: ${{ matrix.platform.files }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: ${{ inputs.tag != '' && 1 || 7 }}
+
+  # Each architecture on its own runner (Rust under emulation takes too long), pushed by digest; `docker-merge`
+  # tags both as one image.
+  docker:
+    name: Docker (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            os: ubuntu-24.04
+          - arch: arm64
+            os: ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: inputs.tag != ''
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/${{ matrix.arch }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          outputs: ${{ inputs.tag != '' && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || 'type=cacheonly' }}
+          cache-from: type=gha,scope=docker-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=docker-${{ matrix.arch }}
+
+      - name: Save the digest
+        if: inputs.tag != ''
+        run: |
+          mkdir -p digests
+          touch "digests/${DIGEST#sha256:}"
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+
+      - name: Upload the digest
+        if: inputs.tag != ''
+        uses: actions/upload-artifact@v5
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  docker-merge:
+    name: Docker image
+    if: inputs.tag != ''
+    needs: [docker]
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: write
+    steps:
+      - name: Download the digests
+        uses: actions/download-artifact@v5
+        with:
+          path: digests
+          pattern: digest-*
+          merge-multiple: true
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Only the version's tag: `latest` moves when the release is published (publish.yaml).
+      - name: Tag the image
+        working-directory: digests
+        run: docker buildx imagetools create -t "$IMAGE:${{ inputs.tag }}" $(printf "$IMAGE@sha256:%s " *)

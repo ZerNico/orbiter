@@ -1,0 +1,9 @@
+/target/
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+/data/
+apps/desktop/src-tauri/gen/
+.env
+/.claude/worktrees/

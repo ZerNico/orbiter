@@ -1,0 +1,576 @@
+//! Skylab Builder: every Check every
+//! minutes (5 s while the Skylab hasn't answered) it asks for the Skylab's main view and looks at
+//! each module, then, 700 ms on, acts one step at a time: with Buy collector robots a robot for
+//! each collector short of its most (at most 12), at the price that isn't uridium, 400 ms apart;
+//! then the upgrades ticked, the Base module first and the others below its level (any level once
+//! it's at 20, or before it's known), 2 s apart. An upgrade the Skylab refused isn't asked again
+//! until the next check; a collector whose robot didn't register is left until the next check.
+//!
+//! Upgrades are paid in credits and the Skylab's own ores, robots in credits; never uridium.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::api::{Profile, SkylabModule, SkylabModuleView};
+use crate::game::bot::Orders;
+use crate::game::world::{Ms, SkylabModuleState, World, due, mins, secs_left};
+
+/// The Base module's last level (`MAX_MODULE_LEVEL`).
+const MAX_MODULE_LEVEL: i32 = 20;
+const MAX_ACTIVE_ROBOTS: i32 = 12;
+/// From asking for the views to acting on them (`REFRESH_SETTLE_MS`).
+const SETTLE: Ms = 700;
+/// Between checks while the Skylab hasn't answered (`EMPTY_RETRY_MS`).
+const EMPTY_RETRY: Ms = 5000;
+const ROBOT_SPACING: Ms = 400;
+const UPGRADE_SPACING: Ms = 2000;
+
+/// What to ask of the Skylab (`SkylabActionRequest`, `SkylabViewModuleRequest`,
+/// `SkylabPurchaseRobotRequest`): its main view, a module's view, a module's upgrade, a robot
+/// for a module at a price tier (1 or 2).
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub enum SkylabOrder {
+    Refresh,
+    View(&'static str),
+    Upgrade(&'static str),
+    BuyRobot {
+        construction: &'static str,
+        tier: i32,
+    },
+}
+
+#[derive(Default)]
+pub struct SkylabBuilder {
+    checked_at: Option<Ms>,
+    actions_at: Ms,
+    next_upgrade: Ms,
+    next_robot: Ms,
+    /// Collectors left alone until the next check.
+    blocked: BTreeSet<SkylabModule>,
+    /// Modules whose upgrade the Skylab refused since the last check (the receipt is only the
+    /// last one: two refused would otherwise take turns).
+    refused: BTreeSet<SkylabModule>,
+    /// The robots a collector should have once the last one bought registered.
+    expected: BTreeMap<SkylabModule, i32>,
+}
+
+impl SkylabBuilder {
+    pub fn tick(&mut self, world: &World, profile: &Profile, now: Ms, orders: &mut Orders) {
+        let settings = &profile.tasks.skylab;
+        if !settings.enabled {
+            return;
+        }
+        let interval = interval(world, profile);
+        if due(self.checked_at, interval, now) {
+            self.checked_at = Some(now);
+            self.blocked.clear();
+            self.expected.clear();
+            self.refused.clear();
+            orders.skylab.push(SkylabOrder::Refresh);
+            orders
+                .skylab
+                .extend(SkylabModule::ALL.map(|m| SkylabOrder::View(m.construction())));
+            self.actions_at = now + SETTLE;
+            return;
+        }
+        if let Some(r) = &world.skylab.receipt
+            && r.subaction == "upgrade"
+            && !r.ok
+            && self.checked_at.is_some_and(|at| r.at >= at)
+            && let Some(module) = SkylabModule::ALL
+                .into_iter()
+                .find(|m| m.construction() == r.construction)
+        {
+            self.refused.insert(module);
+        }
+        if now < self.actions_at {
+            return;
+        }
+        if settings.buy_collector_robots {
+            for module in SkylabModule::ALL.into_iter().filter(|m| m.collector()) {
+                if self.robot(world, module, now, orders) {
+                    return;
+                }
+            }
+        }
+        if self.upgrade(world, profile, SkylabModule::BaseModule, now, orders) {
+            return;
+        }
+        let base = state(world, SkylabModule::BaseModule).map_or(-1, |m| m.level);
+        for module in SkylabModule::ALL {
+            if module == SkylabModule::BaseModule {
+                continue;
+            }
+            let level = state(world, module).map_or(0, |m| m.level.max(0));
+            let below_base = base == MAX_MODULE_LEVEL || base < 0 || level < base;
+            if below_base && self.upgrade(world, profile, module, now, orders) {
+                return;
+            }
+        }
+    }
+
+    /// Upgrades `module` if it's ticked, can be upgraded, and the Skylab didn't refuse it since
+    /// the last check; true if asked.
+    fn upgrade(
+        &mut self,
+        world: &World,
+        profile: &Profile,
+        module: SkylabModule,
+        now: Ms,
+        orders: &mut Orders,
+    ) -> bool {
+        if !profile.tasks.skylab.upgrade.contains(&module) {
+            return false;
+        }
+        let Some(state) = state(world, module).filter(|s| status(s) == "Available") else {
+            return false;
+        };
+        if now < self.next_upgrade {
+            return false;
+        }
+        if self.refused.contains(&module) {
+            return false;
+        }
+        let construction = module.construction();
+        tracing::info!(
+            "skylab: Triggering upgrade for {} (lv {} -> {})",
+            module.name(),
+            state.level,
+            state.level + 1
+        );
+        // The views again, so the next step sees it upgrading.
+        orders.skylab.extend([
+            SkylabOrder::Upgrade(construction),
+            SkylabOrder::Refresh,
+            SkylabOrder::View(construction),
+        ]);
+        self.next_upgrade = now + UPGRADE_SPACING;
+        true
+    }
+
+    /// Buys a robot for the collector `module` if it has fewer than it can run; true if bought
+    /// (or waiting to buy).
+    fn robot(&mut self, world: &World, module: SkylabModule, now: Ms, orders: &mut Orders) -> bool {
+        if self.blocked.contains(&module) {
+            return false;
+        }
+        let construction = module.construction();
+        let Some(details) = world.skylab.details.get(construction) else {
+            return false;
+        };
+        let target = details.robots_max.min(MAX_ACTIVE_ROBOTS);
+        let total = details.robots_active + details.robots_stored;
+        if total >= target {
+            return false;
+        }
+        if now < self.next_robot {
+            return true;
+        }
+        let name = module.name();
+        if let Some(&expected) = self.expected.get(&module)
+            && total < expected
+        {
+            self.blocked.insert(module);
+            tracing::warn!(
+                "skylab: Robot purchase for {name} did not register (still {total}/{target}, expected {expected}), likely out of credits; pausing this module until the next check"
+            );
+            return false;
+        }
+        let tier = (details.prices.iter()).position(|p| {
+            p.as_ref()
+                .is_some_and(|(kind, _)| !kind.to_lowercase().contains("uridium"))
+        });
+        let Some(tier) = tier else {
+            self.blocked.insert(module);
+            tracing::warn!(
+                "skylab: Skipping robot buy for {name}: server offered no non-uridium price tier"
+            );
+            return false;
+        };
+        let tier = tier as i32 + 1;
+        tracing::info!(
+            "skylab: Buying 1 robot for {name} type={tier} (active={}/{target} stored={} target={target})",
+            details.robots_active,
+            details.robots_stored
+        );
+        orders
+            .skylab
+            .push(SkylabOrder::BuyRobot { construction, tier });
+        self.expected.insert(module, total + 1);
+        self.next_robot = now + ROBOT_SPACING;
+        true
+    }
+}
+
+/// Between checks.
+fn interval(world: &World, profile: &Profile) -> Ms {
+    if world.skylab.modules.is_empty() {
+        EMPTY_RETRY
+    } else {
+        mins(profile.tasks.skylab.check_interval_min.max(1))
+    }
+}
+
+fn state(world: &World, module: SkylabModule) -> Option<&SkylabModuleState> {
+    world.skylab.modules.get(module.construction())
+}
+
+/// The module's status as the table has it.
+fn status(state: &SkylabModuleState) -> &'static str {
+    if state.level >= state.max_level {
+        "Max level"
+    } else if state.upgrading() {
+        "Upgrading"
+    } else {
+        "Available"
+    }
+}
+
+/// The Skylab's modules for the UI, in table order.
+pub fn views(world: &World, now: Ms) -> Vec<SkylabModuleView> {
+    SkylabModule::ALL
+        .into_iter()
+        .filter_map(|module| {
+            let state = state(world, module)?;
+            let details = world.skylab.details.get(module.construction());
+            let status = status(state);
+            Some(SkylabModuleView {
+                module,
+                level: state.level,
+                max_level: state.max_level,
+                status: status.to_owned(),
+                upgrade_left_s: details
+                    .filter(|_| status == "Upgrading")
+                    .map(|d| secs_left(d.upgrade_left_s, d.at, now).max(0)),
+                robots: details
+                    .filter(|_| module.collector())
+                    .map(|d| (d.robots_active, d.robots_max.min(MAX_ACTIVE_ROBOTS))),
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::world::{SkylabDetails, SkylabReceipt};
+
+    fn module(level: i32, state: &str) -> SkylabModuleState {
+        SkylabModuleState {
+            level,
+            max_level: 20,
+            state: state.into(),
+            ..SkylabModuleState::default()
+        }
+    }
+
+    fn profile(upgrade: &[SkylabModule], robots: bool) -> Profile {
+        let mut profile = Profile::default();
+        let s = &mut profile.tasks.skylab;
+        (s.enabled, s.buy_collector_robots, s.upgrade) = (true, robots, upgrade.to_vec());
+        profile
+    }
+
+    fn tick(
+        builder: &mut SkylabBuilder,
+        world: &World,
+        profile: &Profile,
+        now: Ms,
+    ) -> Vec<SkylabOrder> {
+        let mut orders = Orders::default();
+        builder.tick(world, profile, now, &mut orders);
+        orders.skylab
+    }
+
+    fn looked_at() -> Vec<SkylabOrder> {
+        let mut orders = vec![SkylabOrder::Refresh];
+        orders.extend(SkylabModule::ALL.map(|m| SkylabOrder::View(m.construction())));
+        orders
+    }
+
+    #[test]
+    fn looks_every_5_s_until_the_skylab_answers_then_every_check_interval() {
+        let profile = profile(&[], false);
+        let mut world = World::default();
+        let mut builder = SkylabBuilder::default();
+        assert_eq!(tick(&mut builder, &world, &profile, 0), looked_at());
+        assert!(tick(&mut builder, &world, &profile, 4999).is_empty());
+        assert_eq!(tick(&mut builder, &world, &profile, 5000), looked_at());
+        world
+            .skylab
+            .modules
+            .insert("BASE_MODULE".into(), module(3, "ACTIVE"));
+        assert!(tick(&mut builder, &world, &profile, 10_000).is_empty());
+        assert_eq!(
+            tick(&mut builder, &world, &profile, 5000 + 30 * 60_000),
+            looked_at()
+        );
+        // Off: nothing asked.
+        let off = Profile::default();
+        assert!(tick(&mut SkylabBuilder::default(), &world, &off, 0).is_empty());
+    }
+
+    #[test]
+    fn upgrades_the_base_first_then_the_others_below_its_level() {
+        use SkylabModule::*;
+        let profile = profile(
+            &[BaseModule, SolarModule, StorageModule, PrometidRefinery],
+            false,
+        );
+        let mut world = World::default();
+        let modules = &mut world.skylab.modules;
+        modules.insert("BASE_MODULE".into(), module(5, "ACTIVE"));
+        modules.insert("SOLAR_MODULE".into(), module(5, "ACTIVE"));
+        modules.insert("STORAGE_MODULE".into(), module(4, "ACTIVE"));
+        modules.insert("PROMETID_REFINERY".into(), module(2, "ACTIVE"));
+        let mut builder = SkylabBuilder::default();
+        tick(&mut builder, &world, &profile, 0);
+        assert!(tick(&mut builder, &world, &profile, 699).is_empty());
+        let upgrade = |c| {
+            vec![
+                SkylabOrder::Upgrade(c),
+                SkylabOrder::Refresh,
+                SkylabOrder::View(c),
+            ]
+        };
+        assert_eq!(
+            tick(&mut builder, &world, &profile, 700),
+            upgrade("BASE_MODULE")
+        );
+        assert!(tick(&mut builder, &world, &profile, 2000).is_empty());
+        // The base upgrading: the storage (below it), not the solar module (at its level).
+        world.skylab.modules.get_mut("BASE_MODULE").unwrap().state = "UPGRADE".into();
+        assert_eq!(
+            tick(&mut builder, &world, &profile, 2700),
+            upgrade("STORAGE_MODULE")
+        );
+        world
+            .skylab
+            .modules
+            .get_mut("STORAGE_MODULE")
+            .unwrap()
+            .state = "UPGRADE".into();
+        // The refinery refused: not again until the next check.
+        world.skylab.receipt = Some(SkylabReceipt {
+            subaction: "upgrade".into(),
+            construction: "PROMETID_REFINERY".into(),
+            ok: false,
+            at: 4000,
+        });
+        assert!(tick(&mut builder, &world, &profile, 4700).is_empty());
+        // Another refused after it: neither asked again (the receipt is only the last).
+        world.skylab.receipt = Some(SkylabReceipt {
+            subaction: "upgrade".into(),
+            construction: "STORAGE_MODULE".into(),
+            ok: false,
+            at: 5000,
+        });
+        (world
+            .skylab
+            .modules
+            .get_mut("STORAGE_MODULE")
+            .unwrap()
+            .state) = "ACTIVE".into();
+        assert!(tick(&mut builder, &world, &profile, 5100).is_empty());
+        assert!(tick(&mut builder, &world, &profile, 8000).is_empty());
+        // The next check: the refinery again.
+        let next = 30 * 60_000;
+        assert_eq!(tick(&mut builder, &world, &profile, next), looked_at());
+        (world
+            .skylab
+            .modules
+            .get_mut("STORAGE_MODULE")
+            .unwrap()
+            .state) = "UPGRADE".into();
+        assert_eq!(
+            tick(&mut builder, &world, &profile, next + 700),
+            upgrade("PROMETID_REFINERY")
+        );
+        // The base at 20: any level goes.
+        world
+            .skylab
+            .modules
+            .insert("BASE_MODULE".into(), module(20, "ACTIVE"));
+        world
+            .skylab
+            .modules
+            .insert("PROMETID_REFINERY".into(), module(3, "UPGRADE"));
+        assert_eq!(
+            tick(&mut builder, &world, &profile, next + 3000),
+            upgrade("SOLAR_MODULE")
+        );
+    }
+
+    #[test]
+    fn buys_collector_robots_at_the_price_that_isnt_uridium_until_one_doesnt_register() {
+        let profile = profile(&[], true);
+        let mut world = World::default();
+        world
+            .skylab
+            .modules
+            .insert("PROMETIUM_COLLECTOR".into(), module(5, "ACTIVE"));
+        let robots = |active, prices: [Option<(String, i32)>; 2]| SkylabDetails {
+            robots_active: active,
+            robots_stored: 1,
+            robots_max: 15,
+            prices,
+            ..SkylabDetails::default()
+        };
+        let both = [
+            Some(("uridium".into(), 100)),
+            Some(("credits".into(), 50_000)),
+        ];
+        world
+            .skylab
+            .details
+            .insert("PROMETIUM_COLLECTOR".into(), robots(9, both.clone()));
+        world.skylab.details.insert(
+            "ENDURIUM_COLLECTOR".into(),
+            robots(5, [Some(("URIDIUM".into(), 1)), None]),
+        );
+        let mut builder = SkylabBuilder::default();
+        tick(&mut builder, &world, &profile, 0);
+        let buy = vec![SkylabOrder::BuyRobot {
+            construction: "PROMETIUM_COLLECTOR",
+            tier: 2,
+        }];
+        assert_eq!(tick(&mut builder, &world, &profile, 700), buy);
+        assert!(tick(&mut builder, &world, &profile, 1000).is_empty());
+        // It registered: another, up to 12 (11 active and 1 stored).
+        world
+            .skylab
+            .details
+            .insert("PROMETIUM_COLLECTOR".into(), robots(10, both.clone()));
+        assert_eq!(tick(&mut builder, &world, &profile, 1100), buy);
+        // That one didn't: the collector is left; the endurium collector has only uridium.
+        assert!(tick(&mut builder, &world, &profile, 1500).is_empty());
+        assert!(builder.blocked.contains(&SkylabModule::PrometiumCollector));
+        assert!(builder.blocked.contains(&SkylabModule::EnduriumCollector));
+        // Full: nothing to buy after the next check.
+        world
+            .skylab
+            .details
+            .insert("PROMETIUM_COLLECTOR".into(), robots(11, both));
+        tick(&mut builder, &world, &profile, 31 * 60_000);
+        assert!(tick(&mut builder, &world, &profile, 32 * 60_000).is_empty());
+    }
+
+    #[test]
+    fn views_show_level_status_time_left_and_robots() {
+        let mut world = World::default();
+        world
+            .skylab
+            .modules
+            .insert("TERBIUM_COLLECTOR".into(), module(7, "UPGRADE"));
+        world
+            .skylab
+            .modules
+            .insert("SEPROM_REFINERY".into(), module(20, "ACTIVE"));
+        world.skylab.details.insert(
+            "TERBIUM_COLLECTOR".into(),
+            SkylabDetails {
+                upgrade_left_s: 100,
+                at: 1000,
+                robots_active: 4,
+                robots_max: 14,
+                ..SkylabDetails::default()
+            },
+        );
+        let views = views(&world, 11_000);
+        assert_eq!(views.len(), 2);
+        assert_eq!(views[0].module, SkylabModule::TerbiumCollector);
+        assert_eq!(
+            (
+                views[0].status.as_str(),
+                views[0].upgrade_left_s,
+                views[0].robots
+            ),
+            ("Upgrading", Some(90), Some((4, 12)))
+        );
+        assert_eq!(
+            (views[1].status.as_str(), views[1].robots),
+            ("Max level", None)
+        );
+    }
+
+    #[test]
+    fn the_world_reads_the_skylab_messages() {
+        use orbiter_protocol::{
+            Message, SkylabMainViewCommand, SkylabMainViewModuleCommand,
+            SkylabModuleProductivityCommand, SkylabModuleUpgradeCommand, SkylabRobotPriceCommand,
+            SkylabUnifiedReceiptCommand, SkylabViewModuleBackCommand,
+        };
+        let mut world = World::default();
+        world.apply(
+            &Message::SkylabMainViewCommand(SkylabMainViewCommand {
+                listModule: vec![Some(Box::new(SkylabMainViewModuleCommand {
+                    moduleType: "BASE_MODULE".into(),
+                    level: 4,
+                    maxLevel: 20,
+                    state: "UPGRADE".into(),
+                    ..Default::default()
+                }))],
+                ..Default::default()
+            }),
+            0,
+        );
+        assert_eq!(world.skylab.modules["BASE_MODULE"], module(4, "UPGRADE"));
+        let price = |kind: &str| {
+            Some(Box::new(SkylabRobotPriceCommand {
+                priceType: kind.into(),
+                value: 5,
+            }))
+        };
+        world.apply(
+            &Message::SkylabViewModuleBackCommand(SkylabViewModuleBackCommand {
+                moduleName: "ENDURIUM_COLLECTOR".into(),
+                upgrade: Some(Box::new(SkylabModuleUpgradeCommand {
+                    timeLeft: 60,
+                    ..Default::default()
+                })),
+                productivity: Some(Box::new(SkylabModuleProductivityCommand {
+                    active: 2,
+                    inStorage: 1,
+                    maxActive: 8,
+                    type1Price: price("credits"),
+                    ..Default::default()
+                })),
+                ..Default::default()
+            }),
+            100,
+        );
+        let details = &world.skylab.details["ENDURIUM_COLLECTOR"];
+        assert_eq!(
+            (
+                details.upgrade_left_s,
+                details.at,
+                details.robots_active,
+                details.robots_max
+            ),
+            (60, 100, 2, 8)
+        );
+        assert_eq!(details.prices, [Some(("credits".into(), 5)), None]);
+        // A purchase's answer goes to the module it was for.
+        let productivity =
+            Message::SkylabModuleProductivityCommand(SkylabModuleProductivityCommand {
+                active: 3,
+                maxActive: 8,
+                ..Default::default()
+            });
+        world.apply(&productivity, 200);
+        assert_eq!(world.skylab.details["ENDURIUM_COLLECTOR"].robots_active, 2);
+        world.skylab.robot_bought_for = Some("ENDURIUM_COLLECTOR".into());
+        world.apply(&productivity, 200);
+        assert_eq!(world.skylab.details["ENDURIUM_COLLECTOR"].robots_active, 3);
+        world.apply(
+            &Message::SkylabUnifiedReceiptCommand(SkylabUnifiedReceiptCommand {
+                subaction: "upgrade".into(),
+                construction: "BASE_MODULE".into(),
+                resultId: 1,
+                ..Default::default()
+            }),
+            300,
+        );
+        let receipt = world.skylab.receipt.as_ref().unwrap();
+        assert!(receipt.ok && receipt.at == 300 && receipt.construction == "BASE_MODULE");
+    }
+}

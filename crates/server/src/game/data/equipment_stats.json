@@ -1,0 +1,983 @@
+{
+  "_source": "What 'the best' ranks by",
+  "items": {
+    "equipment_cannon_shield_mr-c01": {},
+    "equipment_cannon_shield_mr-c02": {},
+    "equipment_cannon_shield_mr-c03": {},
+    "equipment_cannon_shield_mr-c04": {},
+    "equipment_cannon_shield_mr-c05": {},
+    "equipment_cannon_shield_mr-c06": {},
+    "equipment_cannon_shield_mr-e01": {},
+    "equipment_cannon_shield_mr-e02": {},
+    "equipment_cannon_shield_mr-e03": {},
+    "equipment_cannon_shield_mr-e04": {},
+    "equipment_cannon_shield_mr-e05": {},
+    "equipment_cannon_shield_mr-e06": {},
+    "equipment_cannon_shield_mr-t01": {},
+    "equipment_cannon_shield_mr-t02": {},
+    "equipment_cannon_shield_mr-t03": {},
+    "equipment_cannon_shield_mr-t04": {},
+    "equipment_cannon_shield_mr-t05": {},
+    "equipment_cannon_shield_mr-t06": {},
+    "equipment_core_ax-10": {},
+    "equipment_core_ax-20": {},
+    "equipment_core_ax-30": {},
+    "equipment_core_ax-40": {},
+    "equipment_core_df-10": {},
+    "equipment_core_df-20": {},
+    "equipment_core_df-30": {},
+    "equipment_core_df-40": {},
+    "equipment_generator_shield_fs-01": {
+      "stat": "shield",
+      "row": "generators",
+      "base": 3200,
+      "bonus": 1,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_generator_shield_fs-02": {
+      "stat": "shield",
+      "row": "generators",
+      "base": 5600,
+      "bonus": 1,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_generator_shield_fs-03": {
+      "stat": "shield",
+      "row": "generators",
+      "base": 8000,
+      "bonus": 1,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_generator_shield_fs-04": {
+      "stat": "shield",
+      "row": "generators",
+      "base": 11400,
+      "bonus": 1,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_generator_shield_sg3n-a01": {
+      "stat": "shield",
+      "row": "generators",
+      "base": 1000,
+      "bonus": 0.4,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_generator_shield_sg3n-a02": {
+      "stat": "shield",
+      "row": "generators",
+      "base": 2000,
+      "bonus": 0.4,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_generator_shield_sg3n-a03": {
+      "stat": "shield",
+      "row": "generators",
+      "base": 5000,
+      "bonus": 0.4,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_generator_shield_sg3n-b00": {
+      "stat": "shield",
+      "row": "generators",
+      "base": 9000,
+      "bonus": 1,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_generator_shield_sg3n-b01": {
+      "stat": "shield",
+      "row": "generators",
+      "base": 9500,
+      "bonus": 1,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_generator_shield_sg3n-b02": {
+      "stat": "shield",
+      "row": "generators",
+      "base": 10000,
+      "bonus": 1,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_generator_shield_sg3n-b03": {
+      "stat": "shield",
+      "row": "generators",
+      "base": 11450,
+      "bonus": 1,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_generator_shield_sg3n-p01": {
+      "stat": "shield",
+      "row": "generators",
+      "base": 11900,
+      "bonus": 1,
+      "on": ["pet"]
+    },
+    "equipment_generator_shield_sg3n-px01": {
+      "stat": "shield",
+      "row": "generators",
+      "base": 11900,
+      "bonus": 1,
+      "on": ["pet"]
+    },
+    "equipment_generator_shield_ugs-hp01": {},
+    "equipment_generator_speed_g3n-1010": {
+      "stat": "speed",
+      "row": "generators",
+      "base": 2,
+      "bonus": 0,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_generator_speed_g3n-2010": {
+      "stat": "speed",
+      "row": "generators",
+      "base": 3,
+      "bonus": 0,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_generator_speed_g3n-3210": {
+      "stat": "speed",
+      "row": "generators",
+      "base": 4,
+      "bonus": 0,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_generator_speed_g3n-3310": {
+      "stat": "speed",
+      "row": "generators",
+      "base": 5,
+      "bonus": 0,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_generator_speed_g3n-6900": {
+      "stat": "speed",
+      "row": "generators",
+      "base": 7,
+      "bonus": 0,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_generator_speed_g3n-7900": {
+      "stat": "speed",
+      "row": "generators",
+      "base": 10,
+      "bonus": 0,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_lens_gl-chron": {},
+    "equipment_lens_gl-omega": {},
+    "equipment_shipupgrade_dmg-a01": {},
+    "equipment_shipupgrade_dmg-cht01": {},
+    "equipment_shipupgrade_dmg-gp01": {},
+    "equipment_shipupgrade_dmg-holo": {},
+    "equipment_shipupgrade_dmg-kd01": {},
+    "equipment_shipupgrade_dmg-leo01": {},
+    "equipment_shipupgrade_dmg-ms01": {},
+    "equipment_shipupgrade_dmg-ms02": {},
+    "equipment_shipupgrade_dmg-mtch01": {},
+    "equipment_shipupgrade_dmg-nos01": {},
+    "equipment_shipupgrade_dmg-npc01": {},
+    "equipment_shipupgrade_dmg-ret01": {},
+    "equipment_shipupgrade_dmg-sdz01": {},
+    "equipment_shipupgrade_dmg-sg01": {},
+    "equipment_shipupgrade_dmg-sh01": {},
+    "equipment_shipupgrade_dmg-st01": {},
+    "equipment_shipupgrade_dmg-t01": {},
+    "equipment_shipupgrade_dmg-t02": {},
+    "equipment_shipupgrade_dmg-ven01": {},
+    "equipment_shipupgrade_dmg-vp01": {},
+    "equipment_shipupgrade_dmg-x1": {},
+    "equipment_shipupgrade_dmg-x2": {},
+    "equipment_shipupgrade_dmg-x3": {},
+    "equipment_shipupgrade_dmg-xa01": {},
+    "equipment_shipupgrade_dmg-xh01": {},
+    "equipment_shipupgrade_dmg-xhd01": {},
+    "equipment_shipupgrade_dmg-xof01": {},
+    "equipment_shipupgrade_dmg-xof02": {},
+    "equipment_shipupgrade_dmg-xsp01": {},
+    "equipment_shipupgrade_dmg-xt10": {},
+    "equipment_shipupgrade_dmg-xu01": {},
+    "equipment_shipupgrade_dmg-xu02": {},
+    "equipment_shipupgrade_dmg-xu03": {},
+    "equipment_shipupgrade_dmg-xv01": {},
+    "equipment_shipupgrade_dmg-xv02": {},
+    "equipment_shipupgrade_dmg-xv03": {},
+    "equipment_shipupgrade_dmg-xw01": {},
+    "equipment_shipupgrade_dmg-zep01": {},
+    "equipment_shipupgrade_dmg-zpve": {},
+    "equipment_shipupgrade_dmg-zpvp": {},
+    "equipment_shipupgrade_dmg-zpvp02": {},
+    "equipment_shipupgrade_hp-a01": {},
+    "equipment_shipupgrade_hp-bes01": {},
+    "equipment_shipupgrade_hp-c01": {},
+    "equipment_shipupgrade_hp-cht01": {},
+    "equipment_shipupgrade_hp-d01": {},
+    "equipment_shipupgrade_hp-dim01": {},
+    "equipment_shipupgrade_hp-ham01": {},
+    "equipment_shipupgrade_hp-holo": {},
+    "equipment_shipupgrade_hp-mtch01": {},
+    "equipment_shipupgrade_hp-npc01": {},
+    "equipment_shipupgrade_hp-s01": {},
+    "equipment_shipupgrade_hp-sol01": {},
+    "equipment_shipupgrade_hp-t01": {},
+    "equipment_shipupgrade_hp-vp01": {},
+    "equipment_shipupgrade_hp-x1": {},
+    "equipment_shipupgrade_hp-x2": {},
+    "equipment_shipupgrade_hp-x3": {},
+    "equipment_shipupgrade_hp-xa01": {},
+    "equipment_shipupgrade_hp-xh01": {},
+    "equipment_shipupgrade_hp-xhd01": {},
+    "equipment_shipupgrade_hp-xof01": {},
+    "equipment_shipupgrade_hp-xof02": {},
+    "equipment_shipupgrade_hp-xsp01": {},
+    "equipment_shipupgrade_hp-xt10": {},
+    "equipment_shipupgrade_hp-xu01": {},
+    "equipment_shipupgrade_hp-xu02": {},
+    "equipment_shipupgrade_hp-xu03": {},
+    "equipment_shipupgrade_hp-xv01": {},
+    "equipment_shipupgrade_hp-xv02": {},
+    "equipment_shipupgrade_hp-xv03": {},
+    "equipment_shipupgrade_hp-xw01": {},
+    "equipment_shipupgrade_hp-zpve": {},
+    "equipment_shipupgrade_hp-zpvp": {},
+    "equipment_shipupgrade_hp-zpvp02": {},
+    "equipment_shipupgrade_shd-bach01": {},
+    "equipment_shipupgrade_shd-c01": {},
+    "equipment_shipupgrade_shd-cht01": {},
+    "equipment_shipupgrade_shd-dim01": {},
+    "equipment_shipupgrade_shd-gol01": {},
+    "equipment_shipupgrade_shd-holo": {},
+    "equipment_shipupgrade_shd-ms01": {},
+    "equipment_shipupgrade_shd-sen01": {},
+    "equipment_shipupgrade_shd-sh01": {},
+    "equipment_shipupgrade_shd-sh02": {},
+    "equipment_shipupgrade_shd-sk01": {},
+    "equipment_shipupgrade_shd-sl01": {},
+    "equipment_shipupgrade_shd-t01": {},
+    "equipment_shipupgrade_shd-x1": {},
+    "equipment_shipupgrade_shd-x2": {},
+    "equipment_shipupgrade_shd-x3": {},
+    "equipment_shipupgrade_shd-xa01": {},
+    "equipment_shipupgrade_shd-xh01": {},
+    "equipment_shipupgrade_shd-xhd01": {},
+    "equipment_shipupgrade_shd-xof01": {},
+    "equipment_shipupgrade_shd-xof02": {},
+    "equipment_shipupgrade_shd-xsp01": {},
+    "equipment_shipupgrade_shd-xt10": {},
+    "equipment_shipupgrade_shd-xu01": {},
+    "equipment_shipupgrade_shd-xu02": {},
+    "equipment_shipupgrade_shd-xu03": {},
+    "equipment_shipupgrade_shd-xv01": {},
+    "equipment_shipupgrade_shd-xv02": {},
+    "equipment_shipupgrade_shd-xv03": {},
+    "equipment_shipupgrade_shd-xw01": {},
+    "equipment_shipupgrade_shd-zpve": {},
+    "equipment_shipupgrade_shd-zpvp": {},
+    "equipment_shipupgrade_shd-zpvp02": {},
+    "equipment_shipupgrade_spc-c01": {},
+    "equipment_shipupgrade_spc-c02": {},
+    "equipment_shipupgrade_spc-cht01": {},
+    "equipment_shipupgrade_spc-dim01": {},
+    "equipment_shipupgrade_spc-eva01": {},
+    "equipment_shipupgrade_spc-holo": {},
+    "equipment_shipupgrade_spc-mtch01": {},
+    "equipment_shipupgrade_spc-npc01": {},
+    "equipment_shipupgrade_spc-roc01": {},
+    "equipment_shipupgrade_spc-sl01": {},
+    "equipment_shipupgrade_spc-spd01": {},
+    "equipment_shipupgrade_spc-spd02": {},
+    "equipment_shipupgrade_spc-spe01": {},
+    "equipment_shipupgrade_spc-tar01": {},
+    "equipment_shipupgrade_spc-vp01": {},
+    "equipment_shipupgrade_spc-x1": {},
+    "equipment_shipupgrade_spc-x2": {},
+    "equipment_shipupgrade_spc-x3": {},
+    "equipment_shipupgrade_spc-xa01": {},
+    "equipment_shipupgrade_spc-xh01": {},
+    "equipment_shipupgrade_spc-xhd01": {},
+    "equipment_shipupgrade_spc-xof01": {},
+    "equipment_shipupgrade_spc-xof02": {},
+    "equipment_shipupgrade_spc-xp01": {},
+    "equipment_shipupgrade_spc-xp02": {},
+    "equipment_shipupgrade_spc-xsp01": {},
+    "equipment_shipupgrade_spc-xt10": {},
+    "equipment_shipupgrade_spc-xu01": {},
+    "equipment_shipupgrade_spc-xu02": {},
+    "equipment_shipupgrade_spc-xu03": {},
+    "equipment_shipupgrade_spc-xv01": {},
+    "equipment_shipupgrade_spc-xv02": {},
+    "equipment_shipupgrade_spc-xv03": {},
+    "equipment_shipupgrade_spc-xw01": {},
+    "equipment_shipupgrade_spc-zpve": {},
+    "equipment_shipupgrade_spc-zpvp": {},
+    "equipment_shipupgrade_spc-zpvp02": {},
+    "equipment_weapon_cannon_c-helios": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 1660,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_c-indra": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 1336,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_c-nidhogg": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 3247,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ep-helios": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 10959,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ep-indra": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 8817,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ep-nidhogg": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 21431,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_leg-helios": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 14944,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_leg-indra": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 12023,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_leg-nidhogg": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 29224,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ma-helios": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 13948,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ma-indra": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 11222,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ma-nidhogg": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 27275,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_r-helios": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 4981,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_r-indra": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 4008,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_r-nidhogg": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 9741,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_uc-helios": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 3321,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_uc-indra": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 2672,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_uc-nidhogg": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 6494,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-helios": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 16571,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-helios-citadel-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 16571,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-helios-cyborg": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 16571,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-helios-diminisher": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 16571,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-helios-goliath-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 16571,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-helios-hammerclaw-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 16571,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-helios-hyperion": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 16571,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-helios-orcus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 16571,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-helios-paladin": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 16571,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-helios-pusat-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 16571,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-helios-retiarus-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 16571,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-helios-solace-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 16571,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-helios-solaris-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 16571,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-helios-spearhead-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 16571,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-helios-spectrum-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 16571,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-helios-venom": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 16571,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-indra": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 13333,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-indra-citadel-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 13333,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-indra-cyborg": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 13333,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-indra-diminisher": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 13333,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-indra-goliath-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 13333,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-indra-hammerclaw-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 13333,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-indra-hyperion": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 13333,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-indra-orcus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 13333,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-indra-paladin": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 13333,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-indra-pusat-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 13333,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-indra-retiarus-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 13333,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-indra-solace-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 13333,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-indra-solaris-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 13333,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-indra-spearhead-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 13333,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-indra-spectrum-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 13333,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-indra-venom": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 13333,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-nidhogg": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 32406,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-nidhogg-citadel-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 32406,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-nidhogg-cyborg": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 32406,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-nidhogg-diminisher": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 32406,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-nidhogg-goliath-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 32406,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-nidhogg-hammerclaw-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 32406,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-nidhogg-hyperion": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 32406,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-nidhogg-orcus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 32406,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-nidhogg-paladin": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 32406,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-nidhogg-pusat-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 32406,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-nidhogg-retiarus-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 32406,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-nidhogg-solace-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 32406,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-nidhogg-solaris-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 32406,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-nidhogg-spearhead-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 32406,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-nidhogg-spectrum-plus": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 32406,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_cannon_ul-nidhogg-venom": {
+      "stat": "damage",
+      "row": "cannons",
+      "base": 32406,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_drive_igd-l01": {
+      "stat": "damage",
+      "row": "drives",
+      "base": 54,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_drive_igd-l02": {
+      "stat": "damage",
+      "row": "drives",
+      "base": 90,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_drive_igd-p": {
+      "stat": "damage",
+      "row": "drives",
+      "base": 150,
+      "bonus": 0.5,
+      "on": ["ship"]
+    },
+    "equipment_weapon_laser_aa-1": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 180,
+      "bonus": 0,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_aap-1": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 225,
+      "bonus": 0,
+      "on": ["pet"]
+    },
+    "equipment_weapon_laser_am-l": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 205,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_caucasus": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 200,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_lf-1": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 65,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_lf-2": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 140,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_lf-3": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 175,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_lf-4": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 200,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_lf-4-hp": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 225,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_lf-4-md": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 230,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_lf-4-pd": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 230,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_lf-4-unstable": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 220,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_lf-5": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 245,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_lf-5-al": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 245,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_lf-5-mf": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 452,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_lf-p01": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 280,
+      "bonus": 0.5,
+      "on": ["pet"]
+    },
+    "equipment_weapon_laser_lf-px01": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 280,
+      "bonus": 0.5,
+      "on": ["pet"]
+    },
+    "equipment_weapon_laser_mp-1": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 75,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_os-l": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 220,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_pr-l": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 210,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_sl-01": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 125,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_sl-02": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 142,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_sl-03": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 158,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_sll-01": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 85,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_sll-02": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 90,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_laser_sll-03": {
+      "stat": "damage",
+      "row": "lasers",
+      "base": 140,
+      "bonus": 0.5,
+      "on": ["drone", "pet", "ship"]
+    },
+    "equipment_weapon_rocketlauncher_hst-1": {},
+    "equipment_weapon_rocketlauncher_hst-2": {},
+    "equipment_weapon_rocketlauncher_hydra": {},
+    "equipment_weapon_rocketlauncher_neptune": {},
+    "equipment_weapon_rocketlauncher_ouroboros": {},
+    "equipment_weapon_rocketlauncher_triskelion": {}
+  }
+}

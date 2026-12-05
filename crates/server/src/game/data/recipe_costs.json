@@ -1,0 +1,4895 @@
+{
+  "_generated": "2026-09-30",
+  "recipes": {
+    "recipe_blueprint-1hbooster-cd": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mucosum", 30],
+        ["resource_collectable_boltrum", 1],
+        ["resource_collectable_scrapium", 25]
+      ],
+      "produces": ["booster_cd-b01", 1]
+    },
+    "recipe_blueprint-1hbooster-dmg": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mucosum", 30],
+        ["resource_collectable_boltrum", 1],
+        ["resource_collectable_scrapium", 25]
+      ],
+      "produces": ["booster_dmg-b01", 1]
+    },
+    "recipe_blueprint-1hbooster-hp": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mucosum", 30],
+        ["resource_collectable_boltrum", 1],
+        ["resource_collectable_scrapium", 25]
+      ],
+      "produces": ["booster_hp-b01", 1]
+    },
+    "recipe_blueprint-1hbooster-res": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mucosum", 30],
+        ["resource_collectable_boltrum", 1],
+        ["resource_collectable_scrapium", 25]
+      ],
+      "produces": ["booster_res-b01", 1]
+    },
+    "recipe_blueprint-1hbooster-shd": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mucosum", 30],
+        ["resource_collectable_boltrum", 1],
+        ["resource_collectable_scrapium", 25]
+      ],
+      "produces": ["booster_shd-b01", 1]
+    },
+    "recipe_blueprint-1hbooster-xp": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mucosum", 30],
+        ["resource_collectable_boltrum", 1],
+        ["resource_collectable_scrapium", 25]
+      ],
+      "produces": ["booster_ep-b01", 1]
+    },
+    "recipe_blueprint-2hbooster-rm-b00": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["ammunition_laser_ucb-100", 15000],
+        ["currency_uridium", 1500]
+      ],
+      "produces": ["booster_rm-b00", 2]
+    },
+    "recipe_blueprint-a-bl-laser-ammo": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["ammunition_laser_ucb-100", 10000],
+        ["currency_uridium", 10000],
+        ["currency_credits", 10000000],
+        ["resource_collectable_rinusk", 1500]
+      ],
+      "produces": ["ammunition_laser_a-bl", 25000]
+    },
+    "recipe_blueprint-a-elite-legend": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_micro-transistors", 2],
+        ["resource_hybrid-processor", 7],
+        ["resource_nano-condenser", 7]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_a-elite_design_a-elite-legend", 1]
+    },
+    "recipe_blueprint-a-elite-ocean": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_hybrid-processor", 3],
+        ["resource_collectable_aurus", 3]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_a-elite_design_a-elite-ocean", 1]
+    },
+    "recipe_blueprint-a-elite-poison": {
+      "buildTimeSec": 5,
+      "parts": [["resource_hybrid-processor", 3]],
+      "maxUses": 1,
+      "produces": ["ship_a-elite_design_a-elite-poison", 1]
+    },
+    "recipe_blueprint-aa-1": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_byte-remnant", 1000]],
+      "produces": ["equipment_weapon_laser_aa-1", 1]
+    },
+    "recipe_blueprint-aa1-sr5-75": {
+      "buildTimeSec": 5,
+      "parts": [["equipment_weapon_laser_aa-1", 1]],
+      "produces": ["ammunition_specialammo_sr-5", 30]
+    },
+    "recipe_blueprint-aa1-ubr100-1000": {
+      "buildTimeSec": 5,
+      "parts": [["equipment_weapon_laser_aa-1", 1]],
+      "produces": ["ammunition_rocketlauncher_ubr-100", 500]
+    },
+    "recipe_blueprint-aap-1": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_byte-remnant", 1000]],
+      "produces": ["equipment_weapon_laser_aap-1", 1]
+    },
+    "recipe_blueprint-aap1-sr5-75": {
+      "buildTimeSec": 5,
+      "parts": [["equipment_weapon_laser_aap-1", 1]],
+      "produces": ["ammunition_specialammo_sr-5", 30]
+    },
+    "recipe_blueprint-aap1-ubr100-1000": {
+      "buildTimeSec": 5,
+      "parts": [["equipment_weapon_laser_aap-1", 1]],
+      "produces": ["ammunition_rocketlauncher_ubr-100", 500]
+    },
+    "recipe_blueprint-abr-atlas": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_atlas-shard", 1500]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_axion-beam-regulator", 250]
+    },
+    "recipe_blueprint-abr-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 2000]],
+      "maxUses": 3,
+      "produces": ["resource_collectable_axion-beam-regulator", 250]
+    },
+    "recipe_blueprint-agate-abr-limited": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 5000]],
+      "maxUses": 3,
+      "costScalingFactor": 1.1,
+      "produces": ["resource_collectable_axion-beam-regulator", 100]
+    },
+    "recipe_blueprint-agate-asimov-citadel-plus": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_citadel-plus_design_citadel-plus-asimov", 1]
+    },
+    "recipe_blueprint-agate-asimov-cyborg": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_cyborg_design_cyborg-asimov", 1]
+    },
+    "recipe_blueprint-agate-asimov-mimesis": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_mimesis_design_mimesis-asimov", 1]
+    },
+    "recipe_blueprint-agate-asimov-orcus": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_orcus_design_orcus-asimov", 1]
+    },
+    "recipe_blueprint-agate-asimov-pusat-plus": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_pusat-plus_design_pusat-plus-asimov", 1]
+    },
+    "recipe_blueprint-agate-asimov-sentinel": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_sentinel_design_sentinel-asimov", 1]
+    },
+    "recipe_blueprint-agate-asimov-solace": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_solace_design_solace-asimov", 1]
+    },
+    "recipe_blueprint-agate-asimov-solace-plus": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_solace-plus_design_solace-plus-asimov", 1]
+    },
+    "recipe_blueprint-agate-asimov-spectrum": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_spectrum_design_spectrum-asimov", 1]
+    },
+    "recipe_blueprint-agate-asimov-zephyr": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_zephyr_design_zephyr-asimov", 1]
+    },
+    "recipe_blueprint-agate-brb-2": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 2500]],
+      "produces": ["tech_battle-repair-bot2", 1]
+    },
+    "recipe_blueprint-agate-bs-2": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 2500]],
+      "produces": ["tech_shield-backup2", 1]
+    },
+    "recipe_blueprint-agate-dmg-mtch01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 10000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_dmg-mtch01", 1]
+    },
+    "recipe_blueprint-agate-dmg-npc01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 10000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_dmg-npc01", 1]
+    },
+    "recipe_blueprint-agate-dmg-ret01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 10000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_dmg-ret01", 1]
+    },
+    "recipe_blueprint-agate-dmg-vp01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 20000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_dmg-vp01", 1]
+    },
+    "recipe_blueprint-agate-evocation-chip-limited": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 2000]],
+      "maxUses": 5,
+      "costScalingFactor": 1.1,
+      "produces": ["resource_collectable_evocation-chip", 100]
+    },
+    "recipe_blueprint-agate-g-hpl1": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 10000]],
+      "maxUses": 1,
+      "produces": ["equipment_petgear_g-hpl1", 1]
+    },
+    "recipe_blueprint-agate-g-mm1": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 50000]],
+      "maxUses": 1,
+      "produces": ["equipment_petgear_g-mm1", 1]
+    },
+    "recipe_blueprint-agate-ggeu": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 2000]],
+      "produces": ["resource_collectable_ggeu", 1]
+    },
+    "recipe_blueprint-agate-ggeu-limited": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 2000]],
+      "maxUses": 5,
+      "costScalingFactor": 1.1,
+      "produces": ["resource_collectable_ggeu", 1]
+    },
+    "recipe_blueprint-agate-hp-mtch01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 8000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_hp-mtch01", 1]
+    },
+    "recipe_blueprint-agate-hp-npc01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 8000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_hp-npc01", 1]
+    },
+    "recipe_blueprint-agate-hp-s01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 6000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_hp-s01", 1]
+    },
+    "recipe_blueprint-agate-hp-sol01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 5000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_hp-sol01", 1]
+    },
+    "recipe_blueprint-agate-lf4": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 30000]],
+      "maxUses": 1,
+      "produces": ["equipment_weapon_laser_lf-4", 1]
+    },
+    "recipe_blueprint-agate-shd-bach01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 8000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_shd-bach01", 1]
+    },
+    "recipe_blueprint-agate-shd-sl01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 5000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_shd-sl01", 1]
+    },
+    "recipe_blueprint-agate-spc-dim01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 8000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_spc-dim01", 1]
+    },
+    "recipe_blueprint-agate-spc-mtch01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 8000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_spc-mtch01", 1]
+    },
+    "recipe_blueprint-agate-spc-npc01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 8000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_spc-npc01", 1]
+    },
+    "recipe_blueprint-agate-spc-roc01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 5000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_spc-roc01", 1]
+    },
+    "recipe_blueprint-agate-spc-sl01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 15000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_spc-sl01", 1]
+    },
+    "recipe_blueprint-agate-spc-spd01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 6000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_spc-spd01", 1]
+    },
+    "recipe_blueprint-agate-speed-burst": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 3500]],
+      "produces": ["tech_speed-burst", 1]
+    },
+    "recipe_blueprint-agate-tyrannos-centurion": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_centurion_design_centurion-tyrannos", 1]
+    },
+    "recipe_blueprint-agate-tyrannos-disruptor": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 8000]],
+      "maxUses": 1,
+      "produces": ["ship_disruptor_design_disruptor-tyrannos", 1]
+    },
+    "recipe_blueprint-agate-tyrannos-g-champion": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_g-champion_design_g-champion-tyrannos", 1]
+    },
+    "recipe_blueprint-agate-tyrannos-sentinel": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 8000]],
+      "maxUses": 1,
+      "produces": ["ship_sentinel_design_sentinel-tyrannos", 1]
+    },
+    "recipe_blueprint-agate-tyrannos-solace": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_solace_design_solace-tyrannos", 1]
+    },
+    "recipe_blueprint-agate-tyrannos-solace-plus": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_solace-plus_design_solace-plus-tyrannos", 1]
+    },
+    "recipe_blueprint-agate-tyrannos-spectrum": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_spectrum_design_spectrum-tyrannos", 1]
+    },
+    "recipe_blueprint-agate-unstable-shard-limited": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_agate-splinter", 2000]],
+      "maxUses": 5,
+      "costScalingFactor": 1.1,
+      "produces": ["resource_collectable_unstable-shard", 10]
+    },
+    "recipe_blueprint-ai-aim1": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 15],
+        ["resource_collectable_candy-corn", 35000]
+      ],
+      "produces": ["equipment_aiprotocol_ai-aim1", 1]
+    },
+    "recipe_blueprint-ai-al1": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 25],
+        ["resource_collectable_candy-corn", 50000]
+      ],
+      "produces": ["equipment_aiprotocol_ai-al1", 1]
+    },
+    "recipe_blueprint-ai-e1": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 15],
+        ["resource_collectable_candy-corn", 50000]
+      ],
+      "produces": ["equipment_aiprotocol_ai-e1", 1]
+    },
+    "recipe_blueprint-ai-eco1": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 25],
+        ["resource_collectable_candy-corn", 45000]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_aiprotocol_ai-eco1", 1]
+    },
+    "recipe_blueprint-ai-eco1-2": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 50],
+        ["resource_collectable_candy-corn", 90000]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_aiprotocol_ai-eco1", 2]
+    },
+    "recipe_blueprint-ai-lm1": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 25],
+        ["resource_collectable_candy-corn", 50000]
+      ],
+      "produces": ["equipment_aiprotocol_ai-lm1", 1]
+    },
+    "recipe_blueprint-ai-r1": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 15],
+        ["resource_collectable_candy-corn", 35000]
+      ],
+      "produces": ["equipment_aiprotocol_ai-r1", 1]
+    },
+    "recipe_blueprint-ai-s1": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 15],
+        ["resource_collectable_candy-corn", 35000]
+      ],
+      "produces": ["equipment_aiprotocol_ai-s1", 1]
+    },
+    "recipe_blueprint-ai-sm1": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 15],
+        ["resource_collectable_candy-corn", 50000]
+      ],
+      "produces": ["equipment_aiprotocol_ai-sm1", 1]
+    },
+    "recipe_blueprint-ajp-01": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mucosum", 150],
+        ["resource_collectable_boltrum", 40],
+        ["resource_collectable_scrapium", 441],
+        ["resource_collectable_prismatium", 4]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_extra_cpu_ajp-01", 1]
+    },
+    "recipe_blueprint-ancient": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_boltrum", 650],
+        ["resource_collectable_scrapium", 2800],
+        ["resource_collectable_prismatium", 60]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_g-surgeon", 1]
+    },
+    "recipe_blueprint-apocalypse-booty-key": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_scrapium", 20],
+        ["resource_collectable_aurus", 10],
+        ["resource_collectable_schism", 5]
+      ],
+      "produces": ["resource_booty-key-masque", 1]
+    },
+    "recipe_blueprint-astral-cpu": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_polychromium", 1000],
+        ["resource_collectable_mucosum", 20]
+      ],
+      "produces": ["ammunition_ggportal_astral-cpu", 1]
+    },
+    "recipe_blueprint-bastion": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 5],
+        ["resource_prismatic-socket", 4],
+        ["resource_nano-condenser", 4]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_g-bastion", 1]
+    },
+    "recipe_blueprint-bat-blue": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_scrapium", 140],
+        ["resource_collectable_prismatium", 10]
+      ],
+      "maxUses": 1,
+      "produces": ["drone_designs_bat-blue", 1]
+    },
+    "recipe_blueprint-bat-green": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mucosum", 420],
+        ["resource_collectable_scrapium", 140]
+      ],
+      "maxUses": 1,
+      "produces": ["drone_designs_bat-green", 1]
+    },
+    "recipe_blueprint-bat-red": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_boltrum", 50],
+        ["resource_collectable_scrapium", 140]
+      ],
+      "maxUses": 1,
+      "produces": ["drone_designs_bat-red", 1]
+    },
+    "recipe_blueprint-berserker-amor": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 1400],
+        ["resource_collectable_styxus-shard", 200]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_berserker_design_berserker-amor", 1]
+    },
+    "recipe_blueprint-berserker-psyche": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 200],
+        ["resource_collectable_styxus-shard", 1400]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_berserker_design_berserker-psyche", 1]
+    },
+    "recipe_blueprint-black-booty-key": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_scrapium", 20],
+        ["resource_collectable_aurus", 10],
+        ["resource_collectable_schism", 5]
+      ],
+      "produces": ["resource_booty-key-black", 1]
+    },
+    "recipe_blueprint-blacklight-cipher": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mindfire-cerebrum", 100],
+        ["resource_booty-key", 20],
+        ["currency_credits", 75000000],
+        ["ammunition_laser_ucb-100", 10000],
+        ["ammunition_laser_rsb-75", 1500],
+        ["resource_collectable_rinusk", 2400],
+        ["resource_collectable_blacklight-trace", 1000]
+      ],
+      "produces": ["resource_booty-key-blacklight-cipher", 1]
+    },
+    "recipe_blueprint-blacklight-decoder": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_booty-key", 20],
+        ["currency_credits", 100000000],
+        ["currency_uridium", 6500],
+        ["resource_collectable_blacklight-shard", 2500],
+        ["ammunition_laser_ucb-100", 10000]
+      ],
+      "produces": ["resource_booty-key-blacklight-decoder", 1]
+    },
+    "recipe_blueprint-blaze-enigma": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 5],
+        ["resource_nano-case", 7],
+        ["resource_prismatic-socket", 1]
+      ],
+      "produces": ["drone_designs_enigma-red", 1]
+    },
+    "recipe_blueprint-blaze-mirage": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 4],
+        ["resource_prismatic-socket", 4]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_designs_mirage-red", 1]
+    },
+    "recipe_blueprint-blue-booty-key": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_scrapium", 20],
+        ["resource_collectable_aurus", 10],
+        ["resource_collectable_schism", 5]
+      ],
+      "produces": ["resource_booty-key-blue", 1]
+    },
+    "recipe_blueprint-booty-key-astral": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_astralite", 500]],
+      "produces": ["resource_booty-key-astral", 1]
+    },
+    "recipe_blueprint-booty-key-astral-prime": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_atlas-shard", 500],
+        ["resource_booty-key-astral", 1]
+      ],
+      "produces": ["resource_booty-key-astral-prime", 1]
+    },
+    "recipe_blueprint-booty-key-empyrian": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 5400]],
+      "maxUses": 1,
+      "produces": ["resource_booty-key-empyrian", 2]
+    },
+    "recipe_blueprint-booty-key-empyrian-limited": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 2700]],
+      "maxUses": 3,
+      "costScalingFactor": 1.1,
+      "produces": ["resource_booty-key-empyrian", 1]
+    },
+    "recipe_blueprint-booty-key-silver": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_darksilver-coin", 25]],
+      "produces": ["resource_booty-key-silver", 1]
+    },
+    "recipe_blueprint-booty-key-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 450]],
+      "produces": ["resource_booty-key", 1]
+    },
+    "recipe_blueprint-borealis-chimera": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 4],
+        ["resource_nano-condenser", 4]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_designs_chimera-green", 1]
+    },
+    "recipe_blueprint-borealis-enigma": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 5],
+        ["resource_nano-case", 7],
+        ["resource_prismatic-socket", 1]
+      ],
+      "produces": ["drone_designs_enigma-green", 1]
+    },
+    "recipe_blueprint-borealis-mirage": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 4],
+        ["resource_prismatic-socket", 4]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_designs_mirage-green", 1]
+    },
+    "recipe_blueprint-borealis-phantom": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 5],
+        ["resource_nano-case", 7],
+        ["resource_prismatic-socket", 1]
+      ],
+      "produces": ["drone_designs_phantom-green", 1]
+    },
+    "recipe_blueprint-brb2-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 500]],
+      "produces": ["tech_battle-repair-bot2", 1]
+    },
+    "recipe_blueprint-bs2-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 1000]],
+      "produces": ["tech_shield-backup2", 1]
+    },
+    "recipe_blueprint-candy-dmg-npc01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_byte-remnant", 2000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_dmg-npc01", 1]
+    },
+    "recipe_blueprint-candy-hp-a01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_candy-corn", 5000]],
+      "produces": ["equipment_shipupgrade_hp-a01", 1]
+    },
+    "recipe_blueprint-candy-phantasm-berserker": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 35],
+        ["resource_collectable_candy-corn", 50000]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_berserker_design_berserker-phantasm", 1]
+    },
+    "recipe_blueprint-candy-phantasm-diminisher": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 35],
+        ["resource_collectable_candy-corn", 50000]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_diminisher_design_diminisher-phantasm", 1]
+    },
+    "recipe_blueprint-candy-spc-sl01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_candy-corn", 10000]],
+      "produces": ["equipment_shipupgrade_spc-sl01", 1]
+    },
+    "recipe_blueprint-captain-gen1-neo": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_neu", 500]],
+      "maxUses": 1,
+      "produces": ["captain_captain-gen1-neo", 1]
+    },
+    "recipe_blueprint-captain-gen2-eos-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 6000]],
+      "maxUses": 1,
+      "produces": ["captain_captain-gen2-eos", 1]
+    },
+    "recipe_blueprint-captain-generic": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_neu", 500]],
+      "maxUses": 1,
+      "produces": ["captain_captain-generic", 1]
+    },
+    "recipe_blueprint-captain-generic-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 6000]],
+      "maxUses": 2,
+      "produces": ["captain_captain-generic", 1]
+    },
+    "recipe_blueprint-caucasus-laser": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_booty-key", 50],
+        ["ammunition_laser_ucb-100", 7500],
+        ["ammunition_laser_rsb-75", 1250],
+        ["currency_credits", 75000000],
+        ["resource_collectable_darksilver-coin", 5000]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_weapon_laser_caucasus", 1]
+    },
+    "recipe_blueprint-cc-c-12k": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["ammunition_laser_ucb-100", 25000],
+        ["ammunition_laser_rsb-75", 5000]
+      ],
+      "produces": ["ammunition_laser_spacecup_group-c", 12000]
+    },
+    "recipe_blueprint-centurion": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_booty-key", 200],
+        ["currency_credits", 750000000],
+        ["ammunition_laser_ucb-100", 75000],
+        ["ammunition_laser_rsb-75", 15000],
+        ["resource_collectable_blacklight-trace", 15000]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_centurion", 1]
+    },
+    "recipe_blueprint-champion-drone-centurion-harbinger": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 40]],
+      "produces": ["drone_designs_drone-centurion-harbinger", 1]
+    },
+    "recipe_blueprint-champion-drone-centurion-seraph": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 40]],
+      "produces": ["drone_designs_drone-centurion-seraph", 1]
+    },
+    "recipe_blueprint-champion-drone-diminisher-eldritch": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 40]],
+      "produces": ["drone_designs_drone-diminisher-eldritch", 1]
+    },
+    "recipe_blueprint-champion-drone-diminisher-seraph": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 40]],
+      "produces": ["drone_designs_drone-diminisher-seraph", 1]
+    },
+    "recipe_blueprint-champion-drone-sentinel-harbinger": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 40]],
+      "produces": ["drone_designs_drone-sentinel-harbinger", 1]
+    },
+    "recipe_blueprint-champion-drone-sentinel-seraph": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 40]],
+      "produces": ["drone_designs_drone-sentinel-seraph", 1]
+    },
+    "recipe_blueprint-champion-pet-centurion-harbinger": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 80]],
+      "maxUses": 1,
+      "produces": ["pet_designs_pet-centurion-harbinger", 1]
+    },
+    "recipe_blueprint-champion-pet-centurion-seraph": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 80]],
+      "maxUses": 1,
+      "produces": ["pet_designs_pet-centurion-seraph", 1]
+    },
+    "recipe_blueprint-champion-pet-diminisher-eldritch": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 80]],
+      "maxUses": 1,
+      "produces": ["pet_designs_pet-diminisher-eldritch", 1]
+    },
+    "recipe_blueprint-champion-pet-sentinel-harbinger": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 80]],
+      "maxUses": 1,
+      "produces": ["pet_designs_pet-sentinel-harbinger", 1]
+    },
+    "recipe_blueprint-champion-pet-spectrum-harbinger": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 80]],
+      "maxUses": 1,
+      "produces": ["pet_designs_pet-spectrum-harbinger", 1]
+    },
+    "recipe_blueprint-champion-pet-spectrum-seraph": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 80]],
+      "maxUses": 1,
+      "produces": ["pet_designs_pet-spectrum-seraph", 1]
+    },
+    "recipe_blueprint-champion-ship-centurion-tyrannos": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 120]],
+      "maxUses": 1,
+      "produces": ["ship_centurion_design_centurion-tyrannos", 1]
+    },
+    "recipe_blueprint-champion-ship-cyborg-seraph": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 120]],
+      "maxUses": 1,
+      "produces": ["ship_cyborg_design_cyborg-seraph", 1]
+    },
+    "recipe_blueprint-champion-ship-cyborg-tyrannos": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 120]],
+      "maxUses": 1,
+      "produces": ["ship_cyborg_design_cyborg-tyrannos", 1]
+    },
+    "recipe_blueprint-champion-ship-diminisher-harbinger": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 120]],
+      "maxUses": 1,
+      "produces": ["ship_diminisher_design_diminisher-harbinger", 1]
+    },
+    "recipe_blueprint-champion-ship-diminisher-seraph": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 120]],
+      "maxUses": 1,
+      "produces": ["ship_diminisher_design_diminisher-seraph", 1]
+    },
+    "recipe_blueprint-champion-ship-disruptor-harbinger": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 120]],
+      "maxUses": 1,
+      "produces": ["ship_disruptor_design_disruptor-harbinger", 1]
+    },
+    "recipe_blueprint-champion-ship-disruptor-seraph": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 120]],
+      "maxUses": 1,
+      "produces": ["ship_disruptor_design_disruptor-seraph", 1]
+    },
+    "recipe_blueprint-champion-ship-hecate-tyrannos": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 120]],
+      "maxUses": 1,
+      "produces": ["ship_hecate_design_hecate-tyrannos", 1]
+    },
+    "recipe_blueprint-champion-ship-mimesis-tyrannos": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 120]],
+      "maxUses": 1,
+      "produces": ["ship_mimesis_design_mimesis-tyrannos", 1]
+    },
+    "recipe_blueprint-champion-ship-orcus-harbinger": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 120]],
+      "maxUses": 1,
+      "produces": ["ship_orcus_design_orcus-harbinger", 1]
+    },
+    "recipe_blueprint-champion-ship-orcus-seraph": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 120]],
+      "maxUses": 1,
+      "produces": ["ship_orcus_design_orcus-seraph", 1]
+    },
+    "recipe_blueprint-champion-ship-sentinel-harbinger": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 120]],
+      "maxUses": 1,
+      "produces": ["ship_sentinel_design_sentinel-harbinger", 1]
+    },
+    "recipe_blueprint-champion-ship-sentinel-seraph": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 120]],
+      "maxUses": 1,
+      "produces": ["ship_sentinel_design_sentinel-seraph", 1]
+    },
+    "recipe_blueprint-champion-ship-solace-contagion": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_champion-token", 120]],
+      "maxUses": 1,
+      "produces": ["ship_solace_design_solace-contagion", 1]
+    },
+    "recipe_blueprint-chaos-alien-cpu-common": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chaos-fragment", 120]],
+      "produces": ["ammunition_specialammo_alien-cpu-common", 1]
+    },
+    "recipe_blueprint-chaos-alien-cpu-cubikon": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chaos-fragment", 1000]],
+      "maxUses": 1,
+      "produces": ["ammunition_specialammo_alien-cpu-cubikon", 1]
+    },
+    "recipe_blueprint-chaos-alien-cpu-legendary": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chaos-fragment", 1500]],
+      "produces": ["ammunition_specialammo_alien-cpu-legend", 1]
+    },
+    "recipe_blueprint-chaos-alien-cpu-rare": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chaos-fragment", 750]],
+      "produces": ["ammunition_specialammo_alien-cpu-rare", 1]
+    },
+    "recipe_blueprint-chimera-argon": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 3],
+        ["resource_nano-condenser", 3],
+        ["resource_micro-transistors", 2]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_designs_chimera-argon", 1]
+    },
+    "recipe_blueprint-chimera-green": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mucosum", 440],
+        ["resource_collectable_scrapium", 1300],
+        ["resource_collectable_prismatium", 60]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_designs_chimera-green", 1]
+    },
+    "recipe_blueprint-chimera-legend": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 10],
+        ["resource_nano-condenser", 8],
+        ["resource_hybrid-processor", 2]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_designs_chimera-legend", 1]
+    },
+    "recipe_blueprint-chimera-ocean": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-condenser", 3],
+        ["resource_hybrid-processor", 1]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_designs_chimera-ocean", 1]
+    },
+    "recipe_blueprint-chimera-poison": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-condenser", 3],
+        ["resource_hybrid-processor", 1]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_designs_chimera-poison", 1]
+    },
+    "recipe_blueprint-chromin-berserker": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 80000]],
+      "maxUses": 1,
+      "produces": ["ship_berserker", 1]
+    },
+    "recipe_blueprint-chromin-berserker-ullrin": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_berserker_design_berserker-ullrin", 1]
+    },
+    "recipe_blueprint-chromin-blacklight-trace": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 30000]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_blacklight-trace", 500]
+    },
+    "recipe_blueprint-chromin-c-elite-ullrin": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_c-elite_design_c-elite-ullrin", 1]
+    },
+    "recipe_blueprint-chromin-centurion": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 80000]],
+      "maxUses": 1,
+      "produces": ["ship_centurion", 1]
+    },
+    "recipe_blueprint-chromin-cyborg": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 80000]],
+      "maxUses": 1,
+      "produces": ["ship_cyborg", 1]
+    },
+    "recipe_blueprint-chromin-cyborg-ullrin": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_cyborg_design_cyborg-ullrin", 1]
+    },
+    "recipe_blueprint-chromin-diminisher": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 80000]],
+      "maxUses": 1,
+      "produces": ["ship_diminisher", 1]
+    },
+    "recipe_blueprint-chromin-diminisher-ullrin": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_diminisher_design_diminisher-ullrin", 1]
+    },
+    "recipe_blueprint-chromin-disruptor-ullrin": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_disruptor_design_disruptor-ullrin", 1]
+    },
+    "recipe_blueprint-chromin-dmg-cht01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 30000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_dmg-cht01", 1]
+    },
+    "recipe_blueprint-chromin-dmg-mtch01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 20000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_dmg-mtch01", 1]
+    },
+    "recipe_blueprint-chromin-dmg-zep01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 30000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_dmg-zep01", 1]
+    },
+    "recipe_blueprint-chromin-emp01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 80000]],
+      "maxUses": 1,
+      "produces": ["ammunition_specialammo_emp-01", 500]
+    },
+    "recipe_blueprint-chromin-goliath-plus-ullrin": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_goliath-plus_design_goliath-plus-ullrin", 1]
+    },
+    "recipe_blueprint-chromin-hammerclaw": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 80000]],
+      "maxUses": 1,
+      "produces": ["ship_hammerclaw", 1]
+    },
+    "recipe_blueprint-chromin-hammerclaw-ullrin": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_hammerclaw_design_hammerclaw-ullrin", 1]
+    },
+    "recipe_blueprint-chromin-hecate": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 80000]],
+      "maxUses": 1,
+      "produces": ["ship_hecate", 1]
+    },
+    "recipe_blueprint-chromin-hecate-ullrin": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_hecate_design_hecate-ullrin", 1]
+    },
+    "recipe_blueprint-chromin-holo-ullrin": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_holo_design_holo-ullrin", 1]
+    },
+    "recipe_blueprint-chromin-hp-cht01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 20000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_hp-cht01", 1]
+    },
+    "recipe_blueprint-chromin-mimesis": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 80000]],
+      "maxUses": 1,
+      "produces": ["ship_mimesis", 1]
+    },
+    "recipe_blueprint-chromin-mindfire-cerebrum": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 30000]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_mindfire-cerebrum", 35]
+    },
+    "recipe_blueprint-chromin-orcus-ullrin": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_orcus_design_orcus-ullrin", 1]
+    },
+    "recipe_blueprint-chromin-osmium": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 80000]],
+      "maxUses": 1,
+      "produces": ["resource_ore_osmium", 6000]
+    },
+    "recipe_blueprint-chromin-permit": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 80000]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_permit", 15]
+    },
+    "recipe_blueprint-chromin-permit-plus": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 80000]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_permit-plus", 5]
+    },
+    "recipe_blueprint-chromin-polychromium": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 1888]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_polychromium", 1000]
+    },
+    "recipe_blueprint-chromin-pusat-plus-ullrin": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_pusat-plus_design_pusat-plus-ullrin", 1]
+    },
+    "recipe_blueprint-chromin-quickcoupon": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 80000]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_quickcoupon", 100]
+    },
+    "recipe_blueprint-chromin-rcb140": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 80000]],
+      "maxUses": 1,
+      "produces": ["ammunition_laser_rcb-140", 26000]
+    },
+    "recipe_blueprint-chromin-rinusk": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 30000]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_rinusk", 800]
+    },
+    "recipe_blueprint-chromin-sentinel-ullrin": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_sentinel_design_sentinel-ullrin", 1]
+    },
+    "recipe_blueprint-chromin-seprom": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 80000]],
+      "maxUses": 1,
+      "produces": ["resource_ore_seprom", 25000]
+    },
+    "recipe_blueprint-chromin-solace-plus-ullrin": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_solace-plus_design_solace-plus-ullrin", 1]
+    },
+    "recipe_blueprint-chromin-solace-ullrin": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_solace_design_solace-ullrin", 1]
+    },
+    "recipe_blueprint-chromin-solaris-plus-ullrin": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_solaris-plus_design_solaris-plus-ullrin", 1]
+    },
+    "recipe_blueprint-chromin-solaris-ullrin": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_solaris_design_solaris-ullrin", 1]
+    },
+    "recipe_blueprint-chromin-spc-cht01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 30000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_spc-cht01", 1]
+    },
+    "recipe_blueprint-chromin-spc-spe01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 30000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_spc-spe01", 1]
+    },
+    "recipe_blueprint-chromin-spectrum-ullrin": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_spectrum_design_spectrum-ullrin", 1]
+    },
+    "recipe_blueprint-chromin-venom-ullrin": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_venom_design_venom-ullrin", 1]
+    },
+    "recipe_blueprint-chromin-zephyr": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 80000]],
+      "maxUses": 1,
+      "produces": ["ship_zephyr", 1]
+    },
+    "recipe_blueprint-chromin-zephyr-ullrin": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_chromin", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_zephyr_design_zephyr-ullrin", 1]
+    },
+    "recipe_blueprint-cl04k-xs": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_boltrum", 2],
+        ["resource_collectable_scrapium", 5]
+      ],
+      "produces": ["equipment_extra_cpu_cl04k-xs", 1]
+    },
+    "recipe_blueprint-cloakcpu-blacklight": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["currency_uridium", 5000],
+        ["resource_collectable_rinusk", 1500],
+        ["resource_collectable_blacklight-trace", 180]
+      ],
+      "produces": ["equipment_extra_cpu_cl04k-xl", 1]
+    },
+    "recipe_blueprint-cnc-lf-5-al": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["equipment_weapon_laser_lf-5", 1],
+        ["resource_collectable_cryo-nano-coolant", 10]
+      ],
+      "produces": ["equipment_weapon_laser_lf-5-al", 1]
+    },
+    "recipe_blueprint-cyborg": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_indoctrineoil", 450],
+        ["resource_hybrid-processor", 20],
+        ["resource_micro-transistors", 15],
+        ["resource_nano-condenser", 30]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_cyborg", 1]
+    },
+    "recipe_blueprint-cyborg-psyche": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 200],
+        ["resource_collectable_styxus-shard", 1400]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_cyborg_design_cyborg-psyche", 1]
+    },
+    "recipe_blueprint-darksilver-coin-atlas": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_atlas-shard", 100]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_darksilver-coin", 25]
+    },
+    "recipe_blueprint-ddm-01": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_scrapium", 10],
+        ["resource_collectable_boltrum", 1],
+        ["resource_collectable_prismatium", 5]
+      ],
+      "produces": ["ammunition_mine_ddm-01", 1]
+    },
+    "recipe_blueprint-diametrion-empyrian-l": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 2250]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_diametrion", 15]
+    },
+    "recipe_blueprint-diametrion-empyrian-m": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 1500]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_diametrion", 10]
+    },
+    "recipe_blueprint-diametrion-empyrian-s": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 750]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_diametrion", 5]
+    },
+    "recipe_blueprint-diminisher": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 10],
+        ["resource_micro-transistors", 1],
+        ["resource_nano-condenser", 8]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_diminisher", 1]
+    },
+    "recipe_blueprint-dmg-holo-10x": {
+      "buildTimeSec": 5,
+      "parts": [["currency_uridium", 2000]],
+      "produces": ["equipment_shipupgrade_dmg-holo", 10]
+    },
+    "recipe_blueprint-dmg-leo01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_byte-remnant", 1500]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_dmg-leo01", 1]
+    },
+    "recipe_blueprint-dmg-sg01-mm": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_byte-remnant", 1500]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_dmg-sg01", 1]
+    },
+    "recipe_blueprint-dmg-x1": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_blacklight-shard", 4500],
+        ["resource_collectable_rinusk", 1500],
+        ["resource_collectable_blacklight-trace", 1000]
+      ],
+      "produces": ["equipment_shipupgrade_dmg-x1", 1]
+    },
+    "recipe_blueprint-dmg-x2": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_blacklight-shard", 14500],
+        ["resource_collectable_mindfire-cerebrum", 200],
+        ["currency_uridium", 12500]
+      ],
+      "produces": ["equipment_shipupgrade_dmg-x2", 1]
+    },
+    "recipe_blueprint-dmg-xa01-atlas": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_atlas-shard", 450]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_dmg-xa01", 1]
+    },
+    "recipe_blueprint-dmg-xh01": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 40],
+        ["resource_collectable_candy-corn", 90000]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_dmg-xh01", 1]
+    },
+    "recipe_blueprint-dmg-xt10": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_blacklight-shard", 25000],
+        ["resource_collectable_mindfire-cerebrum", 1000]
+      ],
+      "produces": ["equipment_shipupgrade_dmg-xt10", 1]
+    },
+    "recipe_blueprint-dmg-xt10-empyrian": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 7000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_dmg-xt10", 1]
+    },
+    "recipe_blueprint-dmg-xu01-empyrian": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 3540]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_dmg-xu01", 1]
+    },
+    "recipe_blueprint-dmg-xv01": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 600],
+        ["resource_collectable_styxus-shard", 600]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_dmg-xv01", 1]
+    },
+    "recipe_blueprint-dmg-xv02-valentine": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 800],
+        ["resource_collectable_styxus-shard", 800]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_dmg-xv02", 1]
+    },
+    "recipe_blueprint-dmg-zpve": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_byte-remnant", 4500]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_dmg-zpve", 1]
+    },
+    "recipe_blueprint-dmg-zpve-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 2500]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_dmg-zpve", 1]
+    },
+    "recipe_blueprint-drive-gl-chron": {
+      "buildTimeSec": 5,
+      "parts": [["resource_beacon-crystal", 200]],
+      "maxUses": 1,
+      "produces": ["equipment_lens_gl-chron", 1]
+    },
+    "recipe_blueprint-drive-igd-l01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_ignishard-l01", 200]],
+      "maxUses": 1,
+      "produces": ["equipment_weapon_drive_igd-l01", 1]
+    },
+    "recipe_blueprint-drive-igd-p": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_ether-shard", 10],
+        ["currency_uridium", 30000]
+      ],
+      "produces": ["equipment_weapon_drive_igd-p", 1]
+    },
+    "recipe_blueprint-drone-a-elite-ocean": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_hybrid-processor", 1],
+        ["resource_nano-condenser", 2],
+        ["resource_collectable_aurus", 2]
+      ],
+      "produces": ["drone_designs_drone-a-elite-ocean", 1]
+    },
+    "recipe_blueprint-drone-a-elite-poison": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_hybrid-processor", 1],
+        ["resource_nano-condenser", 2]
+      ],
+      "produces": ["drone_designs_drone-a-elite-poison", 1]
+    },
+    "recipe_blueprint-drone-apis": {
+      "buildTimeSec": 5,
+      "parts": [["resource_blueprint_apis-part", 45]],
+      "maxUses": 1,
+      "produces": ["drone_apis", 1]
+    },
+    "recipe_blueprint-drone-apis-part": {
+      "buildTimeSec": 5,
+      "parts": [["currency_uridium", 24000]],
+      "produces": ["resource_blueprint_apis-part", 1]
+    },
+    "recipe_blueprint-drone-erythros": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 5000]],
+      "maxUses": 4,
+      "produces": ["drone_designs_erythros", 1]
+    },
+    "recipe_blueprint-drone-goliath-x-borealis": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 8],
+        ["resource_prismatic-socket", 2],
+        ["resource_hybrid-processor", 1]
+      ],
+      "produces": ["drone_designs_drone-goliath-x-borealis", 1]
+    },
+    "recipe_blueprint-drone-goliath-x-ocean": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 4],
+        ["resource_prismatic-socket", 1],
+        ["resource_hybrid-processor", 1]
+      ],
+      "produces": ["drone_designs_drone-goliath-x-ocean", 1]
+    },
+    "recipe_blueprint-drone-goliath-x-regular": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 4],
+        ["resource_prismatic-socket", 2],
+        ["resource_nano-condenser", 1]
+      ],
+      "produces": ["drone_designs_drone-goliath-x-regular", 1]
+    },
+    "recipe_blueprint-drone-goliath-x-sandstorm": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 8],
+        ["resource_prismatic-socket", 2],
+        ["resource_hybrid-processor", 1]
+      ],
+      "produces": ["drone_designs_drone-goliath-x-sandstorm", 1]
+    },
+    "recipe_blueprint-drone-infiltrator-1": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 5000]],
+      "maxUses": 1,
+      "produces": ["drone_designs_infiltrator", 1]
+    },
+    "recipe_blueprint-drone-infiltrator-2": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 7500]],
+      "maxUses": 1,
+      "produces": ["drone_designs_infiltrator", 1]
+    },
+    "recipe_blueprint-drone-intimidator": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 4000]],
+      "maxUses": 3,
+      "produces": ["drone_designs_intimidator", 1]
+    },
+    "recipe_blueprint-drone-iris": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-condenser", 2],
+        ["resource_hybrid-processor", 1]
+      ],
+      "maxUses": 1,
+      "produces": ["drone_iris", 1]
+    },
+    "recipe_blueprint-drone-pusat-blaze": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 4],
+        ["resource_prismatic-socket", 1],
+        ["resource_hybrid-processor", 1]
+      ],
+      "maxUses": 1,
+      "produces": ["drone_designs_drone-pusat-blaze", 1]
+    },
+    "recipe_blueprint-drone-pusat-lava": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 4],
+        ["resource_nano-case", 4],
+        ["resource_micro-transistors", 2]
+      ],
+      "maxUses": 1,
+      "produces": ["drone_designs_drone-pusat-lava", 1]
+    },
+    "recipe_blueprint-drone-pusat-poison": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 4],
+        ["resource_prismatic-socket", 2],
+        ["resource_nano-condenser", 2]
+      ],
+      "maxUses": 1,
+      "produces": ["drone_designs_drone-pusat-poison", 1]
+    },
+    "recipe_blueprint-drone-spectrum-blaze": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 4],
+        ["resource_prismatic-socket", 1],
+        ["resource_hybrid-processor", 1]
+      ],
+      "maxUses": 1,
+      "produces": ["drone_designs_drone-spectrum-blaze", 1]
+    },
+    "recipe_blueprint-drone-spectrum-lava": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 4],
+        ["resource_nano-case", 4],
+        ["resource_micro-transistors", 2]
+      ],
+      "maxUses": 1,
+      "produces": ["drone_designs_drone-spectrum-lava", 1]
+    },
+    "recipe_blueprint-drone-spectrum-poison": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 4],
+        ["resource_prismatic-socket", 2],
+        ["resource_nano-condenser", 2]
+      ],
+      "maxUses": 1,
+      "produces": ["drone_designs_drone-spectrum-poison", 1]
+    },
+    "recipe_blueprint-drone-xanthos": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 5000]],
+      "maxUses": 4,
+      "produces": ["drone_designs_xanthos", 1]
+    },
+    "recipe_blueprint-drone-zeus": {
+      "buildTimeSec": 5,
+      "parts": [["resource_blueprint_zeus-part", 45]],
+      "maxUses": 1,
+      "produces": ["drone_zeus", 1]
+    },
+    "recipe_blueprint-drone-zeus-part": {
+      "buildTimeSec": 5,
+      "parts": [["currency_uridium", 33000]],
+      "produces": ["resource_blueprint_zeus-part", 1]
+    },
+    "recipe_blueprint-emaa-20-10k-once": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_byte-remnant", 3000]],
+      "maxUses": 1,
+      "produces": ["ammunition_laser_emaa-20", 10000]
+    },
+    "recipe_blueprint-emaa-20-10k-repeat": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_byte-remnant", 1500],
+        ["currency_uridium", 15000]
+      ],
+      "produces": ["ammunition_laser_emaa-20", 10000]
+    },
+    "recipe_blueprint-emaa-20-3500-laser": {
+      "buildTimeSec": 5,
+      "parts": [["equipment_weapon_laser_aa-1", 1]],
+      "produces": ["ammunition_laser_emaa-20", 3500]
+    },
+    "recipe_blueprint-emaa-20-3500-laser-pet": {
+      "buildTimeSec": 5,
+      "parts": [["equipment_weapon_laser_aap-1", 1]],
+      "produces": ["ammunition_laser_emaa-20", 3500]
+    },
+    "recipe_blueprint-emp-01": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mucosum", 5],
+        ["resource_collectable_prismatium", 12]
+      ],
+      "produces": ["ammunition_specialammo_emp-01", 1]
+    },
+    "recipe_blueprint-energy-leech-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 1000]],
+      "produces": ["tech_energy-leech", 1]
+    },
+    "recipe_blueprint-enigma-green": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_scrapium", 500],
+        ["resource_collectable_prismatium", 90]
+      ],
+      "maxUses": 1,
+      "produces": ["drone_designs_enigma-green", 1]
+    },
+    "recipe_blueprint-ephon100-blacklight": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["currency_uridium", 150000],
+        ["resource_collectable_mindfire-cerebrum", 1500],
+        ["resource_collectable_rinusk", 10000],
+        ["resource_collectable_blacklight-trace", 10000]
+      ],
+      "produces": ["booster_ephon-1", 2]
+    },
+    "recipe_blueprint-eternal-cpu": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_eternal-fragment", 500],
+        ["resource_collectable_rinusk", 500],
+        ["currency_credits", 150000]
+      ],
+      "produces": ["ammunition_ggportal_eternal-blacklight-cpu", 1]
+    },
+    "recipe_blueprint-extra-energy-500": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_proxium", 30],
+        ["resource_collectable_trittothrin", 1]
+      ],
+      "maxUses": 1,
+      "produces": ["resource_extra-energy", 500]
+    },
+    "recipe_blueprint-extra-energy-atlas-m": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_atlas-shard", 750]],
+      "maxUses": 1,
+      "produces": ["resource_extra-energy", 100]
+    },
+    "recipe_blueprint-extra-energy-atlas-s": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_atlas-shard", 375]],
+      "maxUses": 1,
+      "produces": ["resource_extra-energy", 50]
+    },
+    "recipe_blueprint-extra-energy-empyrian-l": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 1800]],
+      "maxUses": 1,
+      "produces": ["resource_extra-energy", 60]
+    },
+    "recipe_blueprint-extra-energy-empyrian-limited": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 290]],
+      "maxUses": 10,
+      "costScalingFactor": 1.1,
+      "produces": ["resource_extra-energy", 15]
+    },
+    "recipe_blueprint-extra-energy-empyrian-m": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 900]],
+      "maxUses": 1,
+      "produces": ["resource_extra-energy", 30]
+    },
+    "recipe_blueprint-extra-energy-empyrian-s": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 600]],
+      "maxUses": 1,
+      "produces": ["resource_extra-energy", 20]
+    },
+    "recipe_blueprint-extra-energy-valentine": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 150],
+        ["resource_collectable_styxus-shard", 150]
+      ],
+      "maxUses": 1,
+      "produces": ["resource_extra-energy", 30]
+    },
+    "recipe_blueprint-extra-energy-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 180]],
+      "maxUses": 10,
+      "produces": ["resource_extra-energy", 20]
+    },
+    "recipe_blueprint-f-03-la": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 10],
+        ["resource_prismatic-socket", 10],
+        ["resource_hybrid-processor", 4]
+      ],
+      "maxUses": 1,
+      "produces": ["drone_formation_f-03-la", 1]
+    },
+    "recipe_blueprint-flower-token-abr": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 6450]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_axion-beam-regulator", 150]
+    },
+    "recipe_blueprint-flower-token-acm-1": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 150]],
+      "produces": ["ammunition_mine_acm-01", 10]
+    },
+    "recipe_blueprint-flower-token-backup-shield": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 400]],
+      "produces": ["tech_backup-shields", 1]
+    },
+    "recipe_blueprint-flower-token-battle-pass-key": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 5000]],
+      "maxUses": 1,
+      "produces": ["resource_battle-pass-key", 2]
+    },
+    "recipe_blueprint-flower-token-battle-repair-bot": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 400]],
+      "produces": ["tech_battle-repair-bot", 1]
+    },
+    "recipe_blueprint-flower-token-black-light-shard": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 4850]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_blacklight-shard", 2000]
+    },
+    "recipe_blueprint-flower-token-boltrum": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 300]],
+      "produces": ["resource_collectable_boltrum", 10]
+    },
+    "recipe_blueprint-flower-token-booty-key": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 6450]],
+      "maxUses": 1,
+      "produces": ["resource_booty-key", 30]
+    },
+    "recipe_blueprint-flower-token-borealis-berserker-pet-design": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 7150]],
+      "maxUses": 1,
+      "produces": ["pet_designs_pet-berserker-borealis", 1]
+    },
+    "recipe_blueprint-flower-token-brb-2": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 3950]],
+      "produces": ["tech_battle-repair-bot2", 1]
+    },
+    "recipe_blueprint-flower-token-bs-2": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 3950]],
+      "produces": ["tech_shield-backup2", 1]
+    },
+    "recipe_blueprint-flower-token-burning-trail": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 3950]],
+      "produces": ["tech_burning-trail", 1]
+    },
+    "recipe_blueprint-flower-token-candy-corn": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 250]],
+      "produces": ["resource_collectable_candy-corn", 250]
+    },
+    "recipe_blueprint-flower-token-chain-impulse": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 250]],
+      "produces": ["tech_chain-impulse", 1]
+    },
+    "recipe_blueprint-flower-token-clo4k-xl-cpu": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 1600]],
+      "maxUses": 1,
+      "produces": ["equipment_extra_cpu_cl04k-xl", 1]
+    },
+    "recipe_blueprint-flower-token-dcr-250": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 550]],
+      "produces": ["ammunition_specialammo_dcr-250", 10]
+    },
+    "recipe_blueprint-flower-token-dd-m1": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 200]],
+      "produces": ["ammunition_mine_ddm-01", 10]
+    },
+    "recipe_blueprint-flower-token-emp-01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 550]],
+      "produces": ["ammunition_specialammo_emp-01", 10]
+    },
+    "recipe_blueprint-flower-token-emp-m01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 200]],
+      "produces": ["ammunition_mine_empm-01", 10]
+    },
+    "recipe_blueprint-flower-token-energy-leech": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 500]],
+      "produces": ["tech_energy-leech", 1]
+    },
+    "recipe_blueprint-flower-token-eternal-fragment": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 5450]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_eternal-fragment", 250]
+    },
+    "recipe_blueprint-flower-token-explosive-charging-blob": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 4650]],
+      "produces": ["tech_explosive-charging-blob", 1]
+    },
+    "recipe_blueprint-flower-token-frost-field": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 1050]],
+      "produces": ["tech_frost-field", 1]
+    },
+    "recipe_blueprint-flower-token-frozen-labyrinth-key": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 1000]],
+      "maxUses": 1,
+      "produces": ["resource_key_access-flb", 5]
+    },
+    "recipe_blueprint-flower-token-h-hfc": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 350]],
+      "maxUses": 1,
+      "produces": ["resource_high-frequency-cable", 1]
+    },
+    "recipe_blueprint-flower-token-h-hp": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 2850]],
+      "maxUses": 1,
+      "produces": ["resource_hybrid-processor", 1]
+    },
+    "recipe_blueprint-flower-token-h-mt": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 2850]],
+      "maxUses": 1,
+      "produces": ["resource_micro-transistors", 1]
+    },
+    "recipe_blueprint-flower-token-h-nca": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 350]],
+      "maxUses": 1,
+      "produces": ["resource_nano-case", 1]
+    },
+    "recipe_blueprint-flower-token-h-nco": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 2850]],
+      "maxUses": 1,
+      "produces": ["resource_nano-condenser", 1]
+    },
+    "recipe_blueprint-flower-token-h-ps": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 1450]],
+      "maxUses": 1,
+      "produces": ["resource_prismatic-socket", 1]
+    },
+    "recipe_blueprint-flower-token-hecate": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 15000]],
+      "maxUses": 1,
+      "produces": ["ship_hecate", 1]
+    },
+    "recipe_blueprint-flower-token-hybrid-alloy": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 200]],
+      "produces": ["resource_collectable_hybrid-alloy", 30]
+    },
+    "recipe_blueprint-flower-token-iac": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 11500]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_indoctrine-accelerator", 50]
+    },
+    "recipe_blueprint-flower-token-indoctrine-oil": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 8100]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_indoctrineoil", 15]
+    },
+    "recipe_blueprint-flower-token-jump-vouchers": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 300]],
+      "produces": ["resource_jumpvoucher", 5]
+    },
+    "recipe_blueprint-flower-token-k-300m": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 250]],
+      "produces": ["ammunition_specialammo_k-300m", 10]
+    },
+    "recipe_blueprint-flower-token-lf-p01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 21450]],
+      "maxUses": 1,
+      "produces": ["equipment_weapon_laser_lf-p01", 1]
+    },
+    "recipe_blueprint-flower-token-log-disks": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 1950]],
+      "maxUses": 1,
+      "produces": ["resource_logfile", 30]
+    },
+    "recipe_blueprint-flower-token-mindfire-cerebrum": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 4300]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_mindfire-cerebrum", 100]
+    },
+    "recipe_blueprint-flower-token-mucosum": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 50]],
+      "produces": ["resource_collectable_mucosum", 10]
+    },
+    "recipe_blueprint-flower-token-npc-nuke": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 3950]],
+      "produces": ["tech_npc-nuke", 1]
+    },
+    "recipe_blueprint-flower-token-pld-8": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 100]],
+      "produces": ["ammunition_specialammo_pld-8", 10]
+    },
+    "recipe_blueprint-flower-token-poison-hecate-ship-design": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 10700]],
+      "maxUses": 1,
+      "produces": ["ship_hecate_design_hecate-poison", 1]
+    },
+    "recipe_blueprint-flower-token-precision-targeter": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 200]],
+      "produces": ["tech_precision-targeter", 1]
+    },
+    "recipe_blueprint-flower-token-prismatium": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 1700]],
+      "produces": ["resource_collectable_prismatium", 10]
+    },
+    "recipe_blueprint-flower-token-r-ic3": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 300]],
+      "produces": ["ammunition_specialammo_r-ic3", 10]
+    },
+    "recipe_blueprint-flower-token-sab-m01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 200]],
+      "produces": ["ammunition_mine_sabm-01", 10]
+    },
+    "recipe_blueprint-flower-token-scrapium": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 100]],
+      "produces": ["resource_collectable_scrapium", 10]
+    },
+    "recipe_blueprint-flower-token-sl-m01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 50]],
+      "produces": ["ammunition_mine_slm-01", 10]
+    },
+    "recipe_blueprint-flower-token-sr-5": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 700]],
+      "produces": ["ammunition_specialammo_sr-5", 10]
+    },
+    "recipe_blueprint-flower-token-wiz-x": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_flower-token", 150]],
+      "produces": ["ammunition_specialammo_wiz-x", 5]
+    },
+    "recipe_blueprint-fs-03": {
+      "buildTimeSec": 5,
+      "parts": [["resource_high-frequency-cable", 2]],
+      "produces": ["equipment_generator_shield_fs-03", 1]
+    },
+    "recipe_blueprint-fwx-com-empyrian": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 500]],
+      "produces": ["ammunition_firework_fwx-com", 1]
+    },
+    "recipe_blueprint-fwx-com-multiple-valentine": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 25],
+        ["resource_collectable_styxus-shard", 25]
+      ],
+      "produces": ["ammunition_firework_fwx-com", 1]
+    },
+    "recipe_blueprint-fwx-l-halloween": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_candy-corn", 35000],
+        ["resource_collectable_scrapium", 15]
+      ],
+      "produces": ["ammunition_firework_fwx-l", 1]
+    },
+    "recipe_blueprint-fwx-l-valentine": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 250],
+        ["resource_collectable_styxus-shard", 250]
+      ],
+      "produces": ["ammunition_firework_fwx-l", 1]
+    },
+    "recipe_blueprint-fwx-m-halloween": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_candy-corn", 15000],
+        ["resource_collectable_scrapium", 10]
+      ],
+      "produces": ["ammunition_firework_fwx-m", 1]
+    },
+    "recipe_blueprint-fwx-m-valentine": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 100],
+        ["resource_collectable_styxus-shard", 100]
+      ],
+      "produces": ["ammunition_firework_fwx-m", 1]
+    },
+    "recipe_blueprint-fwx-s-halloween": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_candy-corn", 5000],
+        ["resource_collectable_scrapium", 5]
+      ],
+      "produces": ["ammunition_firework_fwx-s", 1]
+    },
+    "recipe_blueprint-fwx-s-valentine": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 50],
+        ["resource_collectable_styxus-shard", 50]
+      ],
+      "produces": ["ammunition_firework_fwx-s", 1]
+    },
+    "recipe_blueprint-g-bc1": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 35],
+        ["resource_collectable_candy-corn", 45000]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_petgear_g-bc1", 1]
+    },
+    "recipe_blueprint-g-bh1": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 35],
+        ["resource_collectable_candy-corn", 45000]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_petgear_g-bh1", 1]
+    },
+    "recipe_blueprint-g-centaur": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 8],
+        ["resource_nano-condenser", 2],
+        ["resource_prismatic-socket", 2]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_g-centaur", 1]
+    },
+    "recipe_blueprint-g-champion": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mucosum", 1200],
+        ["resource_collectable_boltrum", 260],
+        ["resource_collectable_scrapium", 450]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_g-champion", 1]
+    },
+    "recipe_blueprint-g-fs1": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 15],
+        ["resource_collectable_candy-corn", 50000]
+      ],
+      "produces": ["equipment_petgear_g-fs1", 1]
+    },
+    "recipe_blueprint-g-peacemaker": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 8],
+        ["resource_nano-condenser", 2],
+        ["resource_prismatic-socket", 2]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_g-peacemaker", 1]
+    },
+    "recipe_blueprint-g-sovereign": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 8],
+        ["resource_nano-condenser", 2],
+        ["resource_prismatic-socket", 2]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_g-sovereign", 1]
+    },
+    "recipe_blueprint-g-vanquisher": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 8],
+        ["resource_nano-condenser", 2],
+        ["resource_prismatic-socket", 2]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_g-vanquisher", 1]
+    },
+    "recipe_blueprint-ggeu": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_solidus", 500],
+        ["currency_uridium", 6000]
+      ],
+      "produces": ["resource_collectable_ggeu", 1]
+    },
+    "recipe_blueprint-ggeu-atlas-m": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_atlas-shard", 240]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_ggeu", 4]
+    },
+    "recipe_blueprint-ggeu-atlas-s": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_atlas-shard", 120]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_ggeu", 2]
+    },
+    "recipe_blueprint-glacial-fragment": {
+      "buildTimeSec": 3600,
+      "parts": [
+        ["resource_collectable_mucosum", 20],
+        ["resource_collectable_boltrum", 4],
+        ["resource_collectable_scrapium", 24]
+      ],
+      "produces": ["resource_collectable_glacial-fragment", 1]
+    },
+    "recipe_blueprint-goliath-phantasm": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 35],
+        ["resource_collectable_candy-corn", 50000]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_goliath_design_goliath-phantasm", 1]
+    },
+    "recipe_blueprint-goliath-plus-amor": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 1600],
+        ["resource_collectable_styxus-shard", 1600]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_goliath-plus_design_goliath-plus-amor", 1]
+    },
+    "recipe_blueprint-goliath-plus-psyche": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 200],
+        ["resource_collectable_styxus-shard", 1400]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_goliath-plus_design_goliath-plus-psyche", 1]
+    },
+    "recipe_blueprint-goliath-x-borealis": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 8],
+        ["resource_nano-condenser", 5],
+        ["resource_micro-transistors", 2]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_goliath-x_design_goliath-x-borealis", 1]
+    },
+    "recipe_blueprint-goliath-x-ocean": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 4],
+        ["resource_nano-condenser", 3],
+        ["resource_hybrid-processor", 1]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_goliath-x_design_goliath-x-ocean", 1]
+    },
+    "recipe_blueprint-goliath-x-regular": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 7],
+        ["resource_nano-case", 7],
+        ["resource_hybrid-processor", 2]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_goliath-x", 1]
+    },
+    "recipe_blueprint-goliath-x-sandstorm": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 8],
+        ["resource_nano-condenser", 5],
+        ["resource_micro-transistors", 2]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_goliath-x_design_goliath-x-sandstorm", 1]
+    },
+    "recipe_blueprint-gop-cc-c-10k": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["ammunition_laser_ucb-100", 25000],
+        ["ammunition_laser_rsb-75", 5000]
+      ],
+      "maxUses": 5,
+      "produces": ["ammunition_laser_spacecup_group-c", 10000]
+    },
+    "recipe_blueprint-green-booty-key-20": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_proxium", 15]],
+      "maxUses": 1,
+      "produces": ["resource_booty-key", 20]
+    },
+    "recipe_blueprint-group-c-atlas": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_atlas-shard", 300]],
+      "maxUses": 1,
+      "produces": ["ammunition_laser_spacecup_group-c", 3000]
+    },
+    "recipe_blueprint-hammerclaw": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_indoctrineoil", 450],
+        ["resource_hybrid-processor", 20],
+        ["resource_micro-transistors", 15],
+        ["resource_nano-condenser", 30]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_hammerclaw", 1]
+    },
+    "recipe_blueprint-high-frequency-cable": {
+      "buildTimeSec": 1800,
+      "parts": [
+        ["resource_collectable_mucosum", 50],
+        ["resource_collectable_boltrum", 10]
+      ],
+      "produces": ["resource_high-frequency-cable", 1]
+    },
+    "recipe_blueprint-hp-bes01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_byte-remnant", 1500]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_hp-bes01", 1]
+    },
+    "recipe_blueprint-hp-ham01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_byte-remnant", 1500]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_hp-ham01", 1]
+    },
+    "recipe_blueprint-hp-holo-10x": {
+      "buildTimeSec": 5,
+      "parts": [["currency_uridium", 2000]],
+      "produces": ["equipment_shipupgrade_hp-holo", 10]
+    },
+    "recipe_blueprint-hp-t01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_byte-remnant", 2000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_hp-t01", 1]
+    },
+    "recipe_blueprint-hp-x1": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_blacklight-shard", 4500],
+        ["resource_collectable_rinusk", 1500],
+        ["resource_collectable_blacklight-trace", 1000]
+      ],
+      "produces": ["equipment_shipupgrade_hp-x1", 1]
+    },
+    "recipe_blueprint-hp-x2": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_blacklight-shard", 14500],
+        ["resource_collectable_mindfire-cerebrum", 200],
+        ["currency_uridium", 12500]
+      ],
+      "produces": ["equipment_shipupgrade_hp-x2", 1]
+    },
+    "recipe_blueprint-hp-xa01-atlas": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_atlas-shard", 450]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_hp-xa01", 1]
+    },
+    "recipe_blueprint-hp-xh01": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 40],
+        ["resource_collectable_candy-corn", 90000]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_hp-xh01", 1]
+    },
+    "recipe_blueprint-hp-xt10": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_blacklight-shard", 25000],
+        ["resource_collectable_mindfire-cerebrum", 1000]
+      ],
+      "produces": ["equipment_shipupgrade_hp-xt10", 1]
+    },
+    "recipe_blueprint-hp-xt10-empyrian": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 7000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_hp-xt10", 1]
+    },
+    "recipe_blueprint-hp-xt10-empyrian-limited": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 7000]],
+      "maxUses": 2,
+      "costScalingFactor": 1.1,
+      "produces": ["equipment_shipupgrade_hp-xt10", 1]
+    },
+    "recipe_blueprint-hp-xu01-empyrian": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 3540]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_hp-xu01", 1]
+    },
+    "recipe_blueprint-hp-xv01": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 600],
+        ["resource_collectable_styxus-shard", 600]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_hp-xv01", 1]
+    },
+    "recipe_blueprint-hp-xv02-valentine": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 800],
+        ["resource_collectable_styxus-shard", 800]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_hp-xv02", 1]
+    },
+    "recipe_blueprint-hp-zpve": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_byte-remnant", 4500]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_hp-zpve", 1]
+    },
+    "recipe_blueprint-hp-zpve-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 2500]],
+      "maxUses": 2,
+      "produces": ["equipment_shipupgrade_hp-zpve", 1]
+    },
+    "recipe_blueprint-hst-2": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mucosum", 180],
+        ["resource_collectable_scrapium", 53]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_weapon_rocketlauncher_hst-2", 1]
+    },
+    "recipe_blueprint-hstrm-01-empyrian": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 600]],
+      "produces": ["ammunition_rocketlauncher_hstrm-01", 10]
+    },
+    "recipe_blueprint-hybrid-processor": {
+      "buildTimeSec": 36000,
+      "parts": [
+        ["resource_collectable_mucosum", 240],
+        ["resource_collectable_scrapium", 330]
+      ],
+      "produces": ["resource_hybrid-processor", 1]
+    },
+    "recipe_blueprint-hybrid-processor-empyrian-limited": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 1500]],
+      "maxUses": 2,
+      "costScalingFactor": 1.1,
+      "produces": ["resource_hybrid-processor", 1]
+    },
+    "recipe_blueprint-hydra": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_hydra-alloy", 500],
+        ["equipment_weapon_rocketlauncher_hst-2", 1],
+        ["resource_collectable_schism", 2400],
+        ["resource_collectable_tetrathrin", 4800],
+        ["resource_collectable_indoctrineoil", 300]
+      ],
+      "produces": ["equipment_weapon_rocketlauncher_hydra", 1]
+    },
+    "recipe_blueprint-immunizer-cpu": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_hybrid-alloy", 30]],
+      "produces": ["ammunition_ggportal_quarantine-zone-cpu", 1]
+    },
+    "recipe_blueprint-indoctrine-accelerator-halloween": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 25],
+        ["resource_collectable_candy-corn", 95000],
+        ["resource_collectable_scrapium", 20]
+      ],
+      "maxUses": 1,
+      "produces": ["resource_collectable_indoctrine-accelerator", 75]
+    },
+    "recipe_blueprint-indoctrine-accelerator-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 4000]],
+      "maxUses": 3,
+      "produces": ["resource_collectable_indoctrine-accelerator", 125]
+    },
+    "recipe_blueprint-indoctrine-oil-atlas": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_atlas-shard", 2100]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_indoctrineoil", 75]
+    },
+    "recipe_blueprint-indoctrine-oil-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 4000]],
+      "maxUses": 3,
+      "produces": ["resource_collectable_indoctrineoil", 75]
+    },
+    "recipe_blueprint-indoctrineoil-halloween": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 25],
+        ["resource_collectable_candy-corn", 95000],
+        ["resource_collectable_scrapium", 20]
+      ],
+      "maxUses": 1,
+      "produces": ["resource_collectable_indoctrineoil", 50]
+    },
+    "recipe_blueprint-indra-cyborg": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_pulse-core", 1600]],
+      "maxUses": 1,
+      "produces": ["equipment_weapon_cannon_ul-indra-cyborg", 1]
+    },
+    "recipe_blueprint-indra-goliath-plus": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_pulse-core", 2000]],
+      "maxUses": 1,
+      "produces": ["equipment_weapon_cannon_ul-indra-goliath-plus", 1]
+    },
+    "recipe_blueprint-indra-paladin": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_pulse-core", 1200]],
+      "maxUses": 1,
+      "produces": ["equipment_weapon_cannon_ul-indra-paladin", 1]
+    },
+    "recipe_blueprint-indra-solaris-plus": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_pulse-core", 1600]],
+      "maxUses": 1,
+      "produces": ["equipment_weapon_cannon_ul-indra-solaris-plus", 1]
+    },
+    "recipe_blueprint-indra-spectrum-plus": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_pulse-core", 1200]],
+      "maxUses": 1,
+      "produces": ["equipment_weapon_cannon_ul-indra-spectrum-plus", 1]
+    },
+    "recipe_blueprint-indra-venom": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_pulse-core", 1600]],
+      "maxUses": 1,
+      "produces": ["equipment_weapon_cannon_ul-indra-venom", 1]
+    },
+    "recipe_blueprint-job-100-10k-valentine": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 150],
+        ["resource_collectable_styxus-shard", 150]
+      ],
+      "maxUses": 1,
+      "produces": ["ammunition_laser_job-100", 10000]
+    },
+    "recipe_blueprint-keres": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_indoctrineoil", 500],
+        ["resource_hybrid-processor", 20],
+        ["resource_micro-transistors", 15],
+        ["resource_nano-condenser", 30]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_keres", 1]
+    },
+    "recipe_blueprint-leg-helios": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_ether-shard", 10],
+        ["currency_uridium", 30000]
+      ],
+      "produces": ["equipment_weapon_cannon_leg-helios", 1]
+    },
+    "recipe_blueprint-leg-nidhogg": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_ether-shard", 10],
+        ["currency_uridium", 30000]
+      ],
+      "produces": ["equipment_weapon_cannon_leg-nidhogg", 1]
+    },
+    "recipe_blueprint-leonov": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 2],
+        ["resource_high-frequency-cable", 1]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_leonov", 1]
+    },
+    "recipe_blueprint-lf-3": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 2],
+        ["resource_nano-case", 1]
+      ],
+      "produces": ["equipment_weapon_laser_lf-3", 1]
+    },
+    "recipe_blueprint-lf-4-hp": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_kyhalon", 160],
+        ["resource_collectable_tetrathrin", 300],
+        ["resource_collectable_bifenon", 350],
+        ["equipment_weapon_laser_lf-4", 1],
+        ["resource_logfile", 400]
+      ],
+      "produces": ["equipment_weapon_laser_lf-4-hp", 1]
+    },
+    "recipe_blueprint-lf-4-md": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_kyhalon", 160],
+        ["resource_collectable_tetrathrin", 300],
+        ["resource_collectable_bifenon", 350],
+        ["equipment_weapon_laser_lf-4", 1],
+        ["resource_logfile", 400]
+      ],
+      "produces": ["equipment_weapon_laser_lf-4-md", 1]
+    },
+    "recipe_blueprint-lf-4-pd": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_kyhalon", 160],
+        ["resource_collectable_tetrathrin", 300],
+        ["resource_collectable_bifenon", 350],
+        ["equipment_weapon_laser_lf-4", 1],
+        ["resource_logfile", 400]
+      ],
+      "produces": ["equipment_weapon_laser_lf-4-pd", 1]
+    },
+    "recipe_blueprint-lf-5": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["equipment_weapon_laser_lf-4", 1],
+        ["currency_uridium", 30000],
+        ["resource_collectable_plasmatic-equalization-plate", 350]
+      ],
+      "produces": ["equipment_weapon_laser_lf-5", 1]
+    },
+    "recipe_blueprint-lf-5-mf": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_ether-shard", 10],
+        ["currency_uridium", 30000]
+      ],
+      "produces": ["equipment_weapon_laser_lf-5-mf", 1]
+    },
+    "recipe_blueprint-lf-p01": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_micro-transistors", 2],
+        ["resource_collectable_chromin", 2500],
+        ["resource_collectable_rinusk", 2500]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_weapon_laser_lf-p01", 1]
+    },
+    "recipe_blueprint-lottery-capsule": {
+      "buildTimeSec": 1800,
+      "parts": [
+        ["resource_collectable_mucosum", 40],
+        ["resource_collectable_boltrum", 5],
+        ["resource_collectable_scrapium", 20]
+      ],
+      "maxUses": 1,
+      "produces": ["resource_lottery-capsule", 1]
+    },
+    "recipe_blueprint-mcb-50": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mucosum", 8],
+        ["resource_collectable_boltrum", 2],
+        ["resource_collectable_scrapium", 12]
+      ],
+      "produces": ["ammunition_laser_mcb-50", 1000]
+    },
+    "recipe_blueprint-micro-trans-empyrian-limited": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 1500]],
+      "maxUses": 2,
+      "costScalingFactor": 1.1,
+      "produces": ["resource_micro-transistors", 1]
+    },
+    "recipe_blueprint-micro-transitors": {
+      "buildTimeSec": 36000,
+      "parts": [
+        ["resource_collectable_mucosum", 40],
+        ["resource_collectable_boltrum", 30],
+        ["resource_collectable_scrapium", 25],
+        ["resource_collectable_aurus", 5]
+      ],
+      "produces": ["resource_micro-transistors", 1]
+    },
+    "recipe_blueprint-mimesis": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_indoctrineoil", 450],
+        ["resource_hybrid-processor", 20],
+        ["resource_micro-transistors", 15],
+        ["resource_nano-condenser", 30]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_mimesis", 1]
+    },
+    "recipe_blueprint-mirage-green": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mucosum", 440],
+        ["resource_collectable_scrapium", 1300],
+        ["resource_collectable_prismatium", 60]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_designs_mirage-green", 1]
+    },
+    "recipe_blueprint-module-damage": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_boltrum", 60],
+        ["resource_collectable_scrapium", 70]
+      ],
+      "produces": ["module_dmgm-1", 1]
+    },
+    "recipe_blueprint-module-deflector": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_boltrum", 50],
+        ["resource_collectable_scrapium", 150],
+        ["resource_collectable_prismatium", 15]
+      ],
+      "produces": ["module_defm-1", 1]
+    },
+    "recipe_blueprint-module-honor": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_boltrum", 40],
+        ["resource_collectable_prismatium", 8]
+      ],
+      "produces": ["module_honm-1", 1]
+    },
+    "recipe_blueprint-module-hull": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_boltrum", 90],
+        ["resource_collectable_scrapium", 160],
+        ["resource_collectable_prismatium", 10]
+      ],
+      "produces": ["module_hulm-1", 1]
+    },
+    "recipe_blueprint-module-laserhr": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_boltrum", 10],
+        ["resource_collectable_scrapium", 30],
+        ["resource_collectable_prismatium", 15]
+      ],
+      "produces": ["module_ltm-hr", 1]
+    },
+    "recipe_blueprint-module-laserlr": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mucosum", 180],
+        ["resource_collectable_scrapium", 240]
+      ],
+      "produces": ["module_ltm-lr", 1]
+    },
+    "recipe_blueprint-module-lasermr": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_scrapium", 100],
+        ["resource_collectable_prismatium", 10]
+      ],
+      "produces": ["module_ltm-mr", 1]
+    },
+    "recipe_blueprint-module-repair": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mucosum", 120],
+        ["resource_collectable_prismatium", 15]
+      ],
+      "produces": ["module_repm-1", 1]
+    },
+    "recipe_blueprint-module-rocketla": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_boltrum", 40],
+        ["resource_collectable_prismatium", 5]
+      ],
+      "produces": ["module_ram-la", 1]
+    },
+    "recipe_blueprint-module-rocketma": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_boltrum", 10],
+        ["resource_collectable_prismatium", 15]
+      ],
+      "produces": ["module_ram-ma", 1]
+    },
+    "recipe_blueprint-module-xp": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mucosum", 300],
+        ["resource_collectable_boltrum", 40]
+      ],
+      "produces": ["module_xpm-1", 1]
+    },
+    "recipe_blueprint-n-ambassador-frost": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 12],
+        ["resource_nano-condenser", 6],
+        ["resource_micro-transistors", 3]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_n-ambassador_design_n-ambassador-frost", 1]
+    },
+    "recipe_blueprint-nano-case": {
+      "buildTimeSec": 1800,
+      "parts": [
+        ["resource_collectable_boltrum", 10],
+        ["resource_collectable_scrapium", 25]
+      ],
+      "produces": ["resource_nano-case", 1]
+    },
+    "recipe_blueprint-nano-condenser": {
+      "buildTimeSec": 14400,
+      "parts": [
+        ["resource_collectable_scrapium", 50],
+        ["resource_collectable_prismatium", 10]
+      ],
+      "produces": ["resource_nano-condenser", 1]
+    },
+    "recipe_blueprint-neptune": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_neptune-alloy", 500],
+        ["equipment_weapon_rocketlauncher_hst-2", 1],
+        ["resource_collectable_schism", 2400],
+        ["resource_collectable_bifenon", 6400],
+        ["resource_collectable_indoctrineoil", 300]
+      ],
+      "produces": ["equipment_weapon_rocketlauncher_neptune", 1]
+    },
+    "recipe_blueprint-npc-nuke-empyrian": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 3000]],
+      "produces": ["tech_npc-nuke", 1]
+    },
+    "recipe_blueprint-npc-nuke-valentine": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 250],
+        ["resource_collectable_styxus-shard", 250]
+      ],
+      "maxUses": 1,
+      "produces": ["tech_npc-nuke", 1]
+    },
+    "recipe_blueprint-opitite-bt": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_opitite", 5000],
+        ["equipment_weapon_laser_lf-4", 2],
+        ["currency_uridium", 15000]
+      ],
+      "produces": ["tech_burning-trail", 1]
+    },
+    "recipe_blueprint-opitite-ccc-15k": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_opitite", 2500],
+        ["currency_uridium", 20000],
+        ["currency_credits", 25000000]
+      ],
+      "produces": ["ammunition_laser_spacecup_group-c", 15000]
+    },
+    "recipe_blueprint-opitite-ccd-15k": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_opitite", 2000],
+        ["currency_uridium", 17500],
+        ["currency_credits", 20000000]
+      ],
+      "produces": ["ammunition_laser_spacecup_group-d", 15000]
+    },
+    "recipe_blueprint-opitite-dmg-dlb2-5": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_opitite", 2000],
+        ["currency_uridium", 8500],
+        ["currency_credits", 10000000]
+      ],
+      "produces": ["booster_dmg-dlb2", 5]
+    },
+    "recipe_blueprint-opitite-ecb": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_opitite", 5000],
+        ["equipment_generator_shield_sg3n-b02", 5],
+        ["currency_uridium", 15000]
+      ],
+      "produces": ["tech_explosive-charging-blob", 1]
+    },
+    "recipe_blueprint-opitite-grt1": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_opitite", 12000],
+        ["equipment_weapon_laser_lf-4", 10],
+        ["currency_uridium", 75000]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_petgear_g-rt1", 1]
+    },
+    "recipe_blueprint-opitite-shd-dlb-5": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_opitite", 2000],
+        ["currency_uridium", 8500],
+        ["currency_credits", 10000000]
+      ],
+      "produces": ["booster_shd-dlb", 5]
+    },
+    "recipe_blueprint-orcus-psyche": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 200],
+        ["resource_collectable_styxus-shard", 1400]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_orcus_design_orcus-psyche", 1]
+    },
+    "recipe_blueprint-ouroboros": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_ouroboros-alloy", 500],
+        ["equipment_weapon_rocketlauncher_hst-2", 1],
+        ["resource_collectable_schism", 2400],
+        ["resource_collectable_bifenon", 6400],
+        ["resource_collectable_indoctrineoil", 300]
+      ],
+      "produces": ["equipment_weapon_rocketlauncher_ouroboros", 1]
+    },
+    "recipe_blueprint-palladium-empyrian-l": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 1200]],
+      "maxUses": 1,
+      "produces": ["resource_ore_palladium", 600]
+    },
+    "recipe_blueprint-palladium-empyrian-limited": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 300]],
+      "maxUses": 8,
+      "costScalingFactor": 1.1,
+      "produces": ["resource_ore_palladium", 200]
+    },
+    "recipe_blueprint-palladium-empyrian-m": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 600]],
+      "maxUses": 1,
+      "produces": ["resource_ore_palladium", 300]
+    },
+    "recipe_blueprint-palladium-empyrian-s": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 300]],
+      "maxUses": 1,
+      "produces": ["resource_ore_palladium", 150]
+    },
+    "recipe_blueprint-permit-plus": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_astralite", 1450],
+        ["resource_collectable_mucosum", 20]
+      ],
+      "produces": ["resource_collectable_permit-plus", 1]
+    },
+    "recipe_blueprint-permit-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 2000]],
+      "maxUses": 8,
+      "produces": ["resource_collectable_permit", 1]
+    },
+    "recipe_blueprint-permitplus-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 6000]],
+      "maxUses": 5,
+      "produces": ["resource_collectable_permit-plus", 1]
+    },
+    "recipe_blueprint-pet-a-elite-ocean": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_hybrid-processor", 2],
+        ["resource_nano-case", 3],
+        ["resource_collectable_aurus", 3]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_designs_pet-a-elite-ocean", 1]
+    },
+    "recipe_blueprint-pet-a-elite-poison": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_hybrid-processor", 2],
+        ["resource_nano-case", 3]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_designs_pet-a-elite-poison", 1]
+    },
+    "recipe_blueprint-pet-goliath-x-borealis": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 6],
+        ["resource_nano-condenser", 4],
+        ["resource_micro-transistors", 1]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_designs_pet-goliath-x-borealis", 1]
+    },
+    "recipe_blueprint-pet-goliath-x-ocean": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 4],
+        ["resource_nano-condenser", 2],
+        ["resource_micro-transistors", 1]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_designs_pet-goliath-x-ocean", 1]
+    },
+    "recipe_blueprint-pet-goliath-x-regular": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 4],
+        ["resource_nano-case", 4],
+        ["resource_nano-condenser", 3]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_designs_pet-goliath-x-regular", 1]
+    },
+    "recipe_blueprint-pet-goliath-x-sandstorm": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 6],
+        ["resource_nano-condenser", 4],
+        ["resource_micro-transistors", 1]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_designs_pet-goliath-x-sandstorm", 1]
+    },
+    "recipe_blueprint-pet-phantasm": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 30],
+        ["resource_collectable_candy-corn", 45000]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_designs_pet-phantasm", 1]
+    },
+    "recipe_blueprint-pet-pusat-blaze": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 4],
+        ["resource_nano-condenser", 2],
+        ["resource_micro-transistors", 1]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_designs_pet-pusat-blaze", 1]
+    },
+    "recipe_blueprint-pet-spectrum-blaze": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 4],
+        ["resource_nano-condenser", 2],
+        ["resource_micro-transistors", 1]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_designs_pet-spectrum-blaze", 1]
+    },
+    "recipe_blueprint-pet10": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 3],
+        ["resource_high-frequency-cable", 2]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_pet10", 1]
+    },
+    "recipe_blueprint-phantom-argon": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 4],
+        ["resource_prismatic-socket", 2],
+        ["resource_nano-condenser", 2]
+      ],
+      "produces": ["drone_designs_phantom-argon", 1]
+    },
+    "recipe_blueprint-phantom-green": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_scrapium", 500],
+        ["resource_collectable_prismatium", 90]
+      ],
+      "maxUses": 1,
+      "produces": ["drone_designs_phantom-green", 1]
+    },
+    "recipe_blueprint-phantom-legend": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 3],
+        ["resource_nano-condenser", 3],
+        ["resource_micro-transistors", 2]
+      ],
+      "produces": ["drone_designs_phantom-legend", 1]
+    },
+    "recipe_blueprint-phantom-ocean": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 8],
+        ["resource_nano-condenser", 1],
+        ["resource_micro-transistors", 1]
+      ],
+      "produces": ["drone_designs_phantom-ocean", 1]
+    },
+    "recipe_blueprint-phantom-poison": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 8],
+        ["resource_nano-condenser", 1],
+        ["resource_micro-transistors", 1]
+      ],
+      "produces": ["drone_designs_phantom-poison", 1]
+    },
+    "recipe_blueprint-polychromium-empyrian": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 390]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_polychromium", 3000]
+    },
+    "recipe_blueprint-polychromium-empyrian-l": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 1500]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_polychromium", 2500]
+    },
+    "recipe_blueprint-polychromium-empyrian-limited": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 400]],
+      "maxUses": 5,
+      "costScalingFactor": 1.1,
+      "produces": ["resource_collectable_polychromium", 820]
+    },
+    "recipe_blueprint-polychromium-empyrian-m": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 600]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_polychromium", 1000]
+    },
+    "recipe_blueprint-polychromium-empyrian-s": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 300]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_polychromium", 500]
+    },
+    "recipe_blueprint-polychromium-l-valentine": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 250],
+        ["resource_collectable_styxus-shard", 250]
+      ],
+      "maxUses": 1,
+      "produces": ["resource_collectable_polychromium", 500]
+    },
+    "recipe_blueprint-polychromium-m-valentine": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 150],
+        ["resource_collectable_styxus-shard", 150]
+      ],
+      "maxUses": 1,
+      "produces": ["resource_collectable_polychromium", 300]
+    },
+    "recipe_blueprint-polychromium-s-valentine": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 100],
+        ["resource_collectable_styxus-shard", 100]
+      ],
+      "maxUses": 1,
+      "produces": ["resource_collectable_polychromium", 200]
+    },
+    "recipe_blueprint-precision-targeter-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 200]],
+      "produces": ["tech_precision-targeter", 1]
+    },
+    "recipe_blueprint-prismatic-socket": {
+      "buildTimeSec": 14400,
+      "parts": [
+        ["resource_collectable_mucosum", 80],
+        ["resource_collectable_prismatium", 10]
+      ],
+      "produces": ["resource_prismatic-socket", 1]
+    },
+    "recipe_blueprint-prismatium-empyrian": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 900]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_prismatium", 5]
+    },
+    "recipe_blueprint-prismatium-empyrian-l": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 2000]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_prismatium", 20]
+    },
+    "recipe_blueprint-prismatium-empyrian-limited": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 300]],
+      "maxUses": 10,
+      "costScalingFactor": 1.1,
+      "produces": ["resource_collectable_prismatium", 5]
+    },
+    "recipe_blueprint-prismatium-empyrian-m": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 1000]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_prismatium", 10]
+    },
+    "recipe_blueprint-prismatium-empyrian-s": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 500]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_prismatium", 5]
+    },
+    "recipe_blueprint-prometheus-laser": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_booty-key", 75],
+        ["currency_credits", 200000000],
+        ["ammunition_laser_ucb-100", 15000],
+        ["ammunition_laser_rsb-75", 2500],
+        ["resource_collectable_rinusk", 6000]
+      ],
+      "produces": ["equipment_weapon_laser_pr-l", 1]
+    },
+    "recipe_blueprint-pst-lf-5-al": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["equipment_weapon_laser_lf-5", 1],
+        ["resource_collectable_plasmatic-stabilizer", 1]
+      ],
+      "produces": ["equipment_weapon_laser_lf-5-al", 1]
+    },
+    "recipe_blueprint-pusat": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_boltrum", 500],
+        ["resource_collectable_scrapium", 2300]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_pusat", 1]
+    },
+    "recipe_blueprint-pusat-blaze": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 4],
+        ["resource_nano-condenser", 3],
+        ["resource_hybrid-processor", 1]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_pusat_design_pusat-blaze", 1]
+    },
+    "recipe_blueprint-pusat-frost": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 12],
+        ["resource_nano-condenser", 6],
+        ["resource_micro-transistors", 3]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_pusat_design_pusat-frost", 1]
+    },
+    "recipe_blueprint-pusat-lava": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 10],
+        ["resource_prismatic-socket", 5],
+        ["resource_hybrid-processor", 2]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_pusat_design_pusat-lava", 1]
+    },
+    "recipe_blueprint-pusat-legend": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_scrapium", 500]],
+      "maxUses": 1,
+      "produces": ["ship_pusat_design_pusat-legend", 1]
+    },
+    "recipe_blueprint-pusat-plus-psyche": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 200],
+        ["resource_collectable_styxus-shard", 1400]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_pusat-plus_design_pusat-plus-psyche", 1]
+    },
+    "recipe_blueprint-pusat-poison": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 4],
+        ["resource_prismatic-socket", 5]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_pusat_design_pusat-poison", 1]
+    },
+    "recipe_blueprint-red-booty-key": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_scrapium", 10],
+        ["resource_collectable_aurus", 5],
+        ["resource_collectable_schism", 3]
+      ],
+      "produces": ["resource_booty-key-red", 1]
+    },
+    "recipe_blueprint-rep-4": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mucosum", 160],
+        ["resource_collectable_scrapium", 375]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_extra_repbot_rep-4", 1]
+    },
+    "recipe_blueprint-rsb-75": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_schism", 10],
+        ["resource_nano-case", 1],
+        ["resource_high-frequency-cable", 1]
+      ],
+      "produces": ["ammunition_laser_rsb-75", 5000]
+    },
+    "recipe_blueprint-rsb-75-1-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 8]],
+      "produces": ["ammunition_laser_rsb-75", 1]
+    },
+    "recipe_blueprint-rsb75-40k": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_proxium", 130],
+        ["resource_collectable_quadrothrin", 1]
+      ],
+      "maxUses": 1,
+      "produces": ["ammunition_laser_rsb-75", 40000]
+    },
+    "recipe_blueprint-rsb75-blacklight": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["currency_uridium", 4000],
+        ["resource_collectable_rinusk", 2500],
+        ["resource_collectable_blacklight-trace", 400]
+      ],
+      "produces": ["ammunition_laser_rsb-75", 15000]
+    },
+    "recipe_blueprint-sab-50-1-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 2]],
+      "produces": ["ammunition_laser_sab-50", 1]
+    },
+    "recipe_blueprint-sab-50-50-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 800]],
+      "produces": ["ammunition_laser_sab-50", 50]
+    },
+    "recipe_blueprint-sab50-1k": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mucosum", 6],
+        ["resource_collectable_boltrum", 2],
+        ["resource_collectable_scrapium", 1]
+      ],
+      "produces": ["ammunition_laser_sab-50", 1000]
+    },
+    "recipe_blueprint-salvage-core-empyrian": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 3600]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_salvage-core", 120]
+    },
+    "recipe_blueprint-salvage-core-empyrian-limited": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 250]],
+      "maxUses": 12,
+      "costScalingFactor": 1.1,
+      "produces": ["resource_collectable_salvage-core", 15]
+    },
+    "recipe_blueprint-sandstorm-chimera": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 4],
+        ["resource_nano-condenser", 4]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_designs_chimera-orange", 1]
+    },
+    "recipe_blueprint-sandstorm-phantom": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 5],
+        ["resource_nano-case", 7],
+        ["resource_prismatic-socket", 1]
+      ],
+      "produces": ["drone_designs_phantom-orange", 1]
+    },
+    "recipe_blueprint-sar-02": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_boltrum", 85],
+        ["resource_collectable_scrapium", 50],
+        ["resource_collectable_prismatium", 50]
+      ],
+      "produces": ["ammunition_rocketlauncher_sar-02", 1000]
+    },
+    "recipe_blueprint-schism-empyrian": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 1650]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_schism", 5]
+    },
+    "recipe_blueprint-scrapium-atlas": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_atlas-shard", 35]],
+      "produces": ["resource_collectable_scrapium", 10]
+    },
+    "recipe_blueprint-scrapium-empyrian-m": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 1275]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_scrapium", 100]
+    },
+    "recipe_blueprint-scrapium-empyrian-s": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 423]],
+      "maxUses": 1,
+      "produces": ["resource_collectable_scrapium", 50]
+    },
+    "recipe_blueprint-season-citadel-plus-samurai": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_spvoucher", 10]],
+      "maxUses": 1,
+      "produces": ["ship_citadel-plus_design_citadel-plus-samurai", 1]
+    },
+    "recipe_blueprint-season-citadel-plus-viking": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_spvoucher", 10]],
+      "maxUses": 1,
+      "produces": ["ship_citadel-plus_design_citadel-plus-viking", 1]
+    },
+    "recipe_blueprint-season-cyborg-horus": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_spvoucher", 10]],
+      "maxUses": 1,
+      "produces": ["ship_cyborg_design_cyborg-horus", 1]
+    },
+    "recipe_blueprint-season-diminisher-eldritch": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_spvoucher", 10]],
+      "maxUses": 1,
+      "produces": ["ship_diminisher_design_diminisher-eldritch", 1]
+    },
+    "recipe_blueprint-season-dmg-xsp01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_spvoucher", 5]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_dmg-xsp01", 1]
+    },
+    "recipe_blueprint-season-goliath-plus-dogma": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_spvoucher", 10]],
+      "maxUses": 1,
+      "produces": ["ship_goliath-plus_design_goliath-plus-dogma", 1]
+    },
+    "recipe_blueprint-season-goliath-plus-dreadwing": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_spvoucher", 10]],
+      "maxUses": 1,
+      "produces": ["ship_goliath-plus_design_goliath-plus-dreadwing", 1]
+    },
+    "recipe_blueprint-season-hp-xsp01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_spvoucher", 5]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_hp-xsp01", 1]
+    },
+    "recipe_blueprint-season-hyperion-cerevisia": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_spvoucher", 10]],
+      "maxUses": 1,
+      "produces": ["ship_hyperion_design_hyperion-cerevisia", 1]
+    },
+    "recipe_blueprint-season-orcus-mobius": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_spvoucher", 10]],
+      "maxUses": 1,
+      "produces": ["ship_orcus_design_orcus-mobius", 1]
+    },
+    "recipe_blueprint-season-orcus-thornspire": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_spvoucher", 10]],
+      "maxUses": 1,
+      "produces": ["ship_orcus_design_orcus-thornspire", 1]
+    },
+    "recipe_blueprint-season-orcus-viking": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_spvoucher", 10]],
+      "maxUses": 1,
+      "produces": ["ship_orcus_design_orcus-viking", 1]
+    },
+    "recipe_blueprint-season-paladin-khepri": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_spvoucher", 10]],
+      "maxUses": 1,
+      "produces": ["ship_paladin_design_paladin-khepri", 1]
+    },
+    "recipe_blueprint-season-retiarus-plus-wyvern": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_spvoucher", 10]],
+      "maxUses": 1,
+      "produces": ["ship_retiarus-plus_design_retiarus-plus-wyvern", 1]
+    },
+    "recipe_blueprint-season-shd-xsp01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_spvoucher", 5]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_shd-xsp01", 1]
+    },
+    "recipe_blueprint-season-solace-plus-enigma": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_spvoucher", 10]],
+      "maxUses": 1,
+      "produces": ["ship_solace-plus_design_solace-plus-enigma", 1]
+    },
+    "recipe_blueprint-season-solace-plus-striker": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_spvoucher", 10]],
+      "maxUses": 1,
+      "produces": ["ship_solace-plus_design_solace-plus-striker", 1]
+    },
+    "recipe_blueprint-season-spc-xsp01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_spvoucher", 5]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_spc-xsp01", 1]
+    },
+    "recipe_blueprint-sentinel": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 6],
+        ["resource_prismatic-socket", 3],
+        ["resource_hybrid-processor", 4]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_sentinel", 1]
+    },
+    "recipe_blueprint-sentinel-frost": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 12],
+        ["resource_nano-condenser", 6],
+        ["resource_micro-transistors", 3]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_sentinel_design_sentinel-frost", 1]
+    },
+    "recipe_blueprint-seprom": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_schism", 10],
+        ["resource_collectable_scrapium", 50]
+      ],
+      "produces": ["resource_ore_seprom", 5000]
+    },
+    "recipe_blueprint-seprom-blacklight": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["currency_uridium", 10000],
+        ["resource_collectable_rinusk", 1250],
+        ["resource_collectable_blacklight-trace", 250]
+      ],
+      "produces": ["resource_ore_seprom", 5000]
+    },
+    "recipe_blueprint-seprom-empyrian-l": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 1800]],
+      "maxUses": 1,
+      "produces": ["resource_ore_seprom", 600]
+    },
+    "recipe_blueprint-seprom-empyrian-limited": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 200]],
+      "maxUses": 15,
+      "costScalingFactor": 1.1,
+      "produces": ["resource_ore_seprom", 110]
+    },
+    "recipe_blueprint-seprom-empyrian-m": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 900]],
+      "maxUses": 1,
+      "produces": ["resource_ore_seprom", 300]
+    },
+    "recipe_blueprint-seprom-empyrian-s": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 300]],
+      "maxUses": 1,
+      "produces": ["resource_ore_seprom", 100]
+    },
+    "recipe_blueprint-seprom-halloween": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 10],
+        ["resource_collectable_candy-corn", 65000],
+        ["resource_collectable_scrapium", 20]
+      ],
+      "maxUses": 1,
+      "produces": ["resource_ore_seprom", 10000]
+    },
+    "recipe_blueprint-sg3n-b00": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_boltrum", 2],
+        ["resource_nano-case", 1],
+        ["resource_high-frequency-cable", 1]
+      ],
+      "produces": ["equipment_generator_shield_sg3n-b00", 1]
+    },
+    "recipe_blueprint-sg3n-b01": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_prismatic-socket", 1],
+        ["resource_collectable_schism", 20]
+      ],
+      "produces": ["equipment_generator_shield_sg3n-b01", 1]
+    },
+    "recipe_blueprint-sg3n-b02": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-condenser", 1],
+        ["resource_collectable_schism", 50]
+      ],
+      "produces": ["equipment_generator_shield_sg3n-b02", 1]
+    },
+    "recipe_blueprint-sg3n-b03": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_micro-transistors", 2],
+        ["resource_hybrid-processor", 2],
+        ["resource_collectable_chromin", 1800],
+        ["resource_collectable_rinusk", 5000]
+      ],
+      "produces": ["equipment_generator_shield_sg3n-b03", 1]
+    },
+    "recipe_blueprint-sg3n-p01": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_hybrid-processor", 2],
+        ["resource_collectable_chromin", 2500],
+        ["resource_collectable_rinusk", 2500]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_generator_shield_sg3n-p01", 1]
+    },
+    "recipe_blueprint-shd-dim01": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_byte-remnant", 1500]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_shd-dim01", 1]
+    },
+    "recipe_blueprint-shd-holo-10x": {
+      "buildTimeSec": 5,
+      "parts": [["currency_uridium", 2000]],
+      "produces": ["equipment_shipupgrade_shd-holo", 10]
+    },
+    "recipe_blueprint-shd-sk01": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_indoctrineoil", 30],
+        ["resource_hybrid-processor", 5],
+        ["resource_micro-transistors", 10],
+        ["resource_nano-condenser", 10]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_shd-sk01", 1]
+    },
+    "recipe_blueprint-shd-x1": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_blacklight-shard", 4500],
+        ["resource_collectable_rinusk", 1500],
+        ["resource_collectable_blacklight-trace", 1000]
+      ],
+      "produces": ["equipment_shipupgrade_shd-x1", 1]
+    },
+    "recipe_blueprint-shd-x2": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_blacklight-shard", 14500],
+        ["resource_collectable_mindfire-cerebrum", 200],
+        ["currency_uridium", 12500]
+      ],
+      "produces": ["equipment_shipupgrade_shd-x2", 1]
+    },
+    "recipe_blueprint-shd-xa01-atlas": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_atlas-shard", 450]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_shd-xa01", 1]
+    },
+    "recipe_blueprint-shd-xh01": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 40],
+        ["resource_collectable_candy-corn", 90000]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_shd-xh01", 1]
+    },
+    "recipe_blueprint-shd-xt10": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_blacklight-shard", 25000],
+        ["resource_collectable_mindfire-cerebrum", 1000]
+      ],
+      "produces": ["equipment_shipupgrade_shd-xt10", 1]
+    },
+    "recipe_blueprint-shd-xt10-empyrian": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 7000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_shd-xt10", 1]
+    },
+    "recipe_blueprint-shd-xt10-empyrian-limited": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 7000]],
+      "maxUses": 2,
+      "costScalingFactor": 1.1,
+      "produces": ["equipment_shipupgrade_shd-xt10", 1]
+    },
+    "recipe_blueprint-shd-xu01-empyrian": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 3540]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_shd-xu01", 1]
+    },
+    "recipe_blueprint-shd-xv01": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 600],
+        ["resource_collectable_styxus-shard", 600]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_shd-xv01", 1]
+    },
+    "recipe_blueprint-shd-xv02": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 800],
+        ["resource_collectable_styxus-shard", 800]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_shd-xv02", 1]
+    },
+    "recipe_blueprint-shd-zpve": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_byte-remnant", 4500]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_shd-zpve", 1]
+    },
+    "recipe_blueprint-shd-zpve-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 2500]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_shd-zpve", 1]
+    },
+    "recipe_blueprint-ship-citadel-plus": {
+      "buildTimeSec": 43200,
+      "parts": [
+        ["ship_citadel", 1],
+        ["currency_uridium", 1000000],
+        ["resource_collectable_diametrion", 2500]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_citadel-plus", 1]
+    },
+    "recipe_blueprint-ship-goliath-plus": {
+      "buildTimeSec": 43200,
+      "parts": [
+        ["ship_goliath", 1],
+        ["currency_uridium", 1000000],
+        ["resource_collectable_indoctrine-accelerator", 500],
+        ["resource_collectable_diametrion", 2500]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_goliath-plus", 1]
+    },
+    "recipe_blueprint-ship-hammerclaw-plus": {
+      "buildTimeSec": 43200,
+      "parts": [
+        ["ship_hammerclaw", 1],
+        ["currency_uridium", 1000000],
+        ["resource_collectable_indoctrine-accelerator", 500],
+        ["resource_collectable_diametrion", 3000]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_hammerclaw-plus", 1]
+    },
+    "recipe_blueprint-ship-hecate-plus": {
+      "buildTimeSec": 43200,
+      "parts": [
+        ["ship_hecate", 1],
+        ["currency_uridium", 1000000],
+        ["resource_collectable_indoctrine-accelerator", 500],
+        ["resource_collectable_diametrion", 3250]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_hecate-plus", 1]
+    },
+    "recipe_blueprint-ship-liberator-plus": {
+      "buildTimeSec": 43200,
+      "parts": [
+        ["ship_liberator", 1],
+        ["currency_uridium", 1000000],
+        ["resource_collectable_diametrion", 2000]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_liberator-plus", 1]
+    },
+    "recipe_blueprint-ship-pusat-plus": {
+      "buildTimeSec": 43200,
+      "parts": [
+        ["ship_pusat", 1],
+        ["currency_uridium", 1000000],
+        ["resource_collectable_indoctrine-accelerator", 500],
+        ["resource_collectable_diametrion", 3000]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_pusat-plus", 1]
+    },
+    "recipe_blueprint-ship-retiarus-plus": {
+      "buildTimeSec": 43200,
+      "parts": [
+        ["ship_retiarus", 1],
+        ["currency_uridium", 1000000],
+        ["resource_collectable_indoctrine-accelerator", 500],
+        ["resource_collectable_diametrion", 3000]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_retiarus-plus", 1]
+    },
+    "recipe_blueprint-ship-solace-plus": {
+      "buildTimeSec": 43200,
+      "parts": [
+        ["ship_solace", 1],
+        ["currency_uridium", 1000000],
+        ["resource_collectable_indoctrine-accelerator", 500],
+        ["resource_collectable_diametrion", 3250]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_solace-plus", 1]
+    },
+    "recipe_blueprint-ship-solaris-plus": {
+      "buildTimeSec": 43200,
+      "parts": [
+        ["ship_solaris", 1],
+        ["currency_uridium", 1000000],
+        ["resource_collectable_indoctrine-accelerator", 500],
+        ["resource_collectable_diametrion", 3000]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_solaris-plus", 1]
+    },
+    "recipe_blueprint-ship-spearhead-plus": {
+      "buildTimeSec": 43200,
+      "parts": [
+        ["ship_spearhead", 1],
+        ["currency_uridium", 1000000],
+        ["resource_collectable_indoctrine-accelerator", 500],
+        ["resource_collectable_diametrion", 3000]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_spearhead-plus", 1]
+    },
+    "recipe_blueprint-ship-spectrum-plus": {
+      "buildTimeSec": 43200,
+      "parts": [
+        ["ship_spectrum", 1],
+        ["currency_uridium", 1000000],
+        ["resource_collectable_indoctrine-accelerator", 500],
+        ["resource_collectable_diametrion", 3000]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_spectrum-plus", 1]
+    },
+    "recipe_blueprint-ship-tartarus-plus": {
+      "buildTimeSec": 43200,
+      "parts": [
+        ["ship_tartarus", 1],
+        ["currency_uridium", 1000000],
+        ["resource_collectable_indoctrine-accelerator", 500],
+        ["resource_collectable_diametrion", 3000]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_tartarus-plus", 1]
+    },
+    "recipe_blueprint-sl-02": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 2],
+        ["resource_nano-case", 1]
+      ],
+      "produces": ["equipment_weapon_laser_sl-02", 1]
+    },
+    "recipe_blueprint-sl-03": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_micro-transistors", 2],
+        ["resource_nano-condenser", 1],
+        ["resource_collectable_aurus", 100],
+        ["resource_collectable_chromin", 1200]
+      ],
+      "produces": ["equipment_weapon_laser_sl-03", 1]
+    },
+    "recipe_blueprint-sle-04": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_mucosum", 740],
+        ["resource_collectable_boltrum", 33],
+        ["resource_collectable_scrapium", 588],
+        ["resource_collectable_prismatium", 75]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_extra_cpu_sle-04", 1]
+    },
+    "recipe_blueprint-sll-03": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 2],
+        ["resource_nano-case", 1]
+      ],
+      "produces": ["equipment_weapon_laser_sll-03", 1]
+    },
+    "recipe_blueprint-solace": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 10],
+        ["resource_micro-transistors", 1],
+        ["resource_nano-condenser", 8]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_solace", 1]
+    },
+    "recipe_blueprint-solace-contagion": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_indoctrineoil", 60],
+        ["resource_hybrid-processor", 5],
+        ["resource_micro-transistors", 10],
+        ["resource_nano-condenser", 10]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_solace_design_solace-contagion", 1]
+    },
+    "recipe_blueprint-solaris-amor": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_styxus-shard", 200],
+        ["resource_collectable_charopos-shard", 1400]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_solaris_design_solaris-amor", 1]
+    },
+    "recipe_blueprint-solaris-psyche": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_styxus-shard", 1400],
+        ["resource_collectable_charopos-shard", 200]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_solaris_design_solaris-psyche", 1]
+    },
+    "recipe_blueprint-spartan": {
+      "buildTimeSec": 10,
+      "parts": [
+        ["drone_designs_havoc", 1],
+        ["drone_designs_hercules", 1],
+        ["resource_collectable_schism", 225]
+      ],
+      "maxUses": 1,
+      "produces": ["drone_designs_spartan", 1]
+    },
+    "recipe_blueprint-spc-c01-mm": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_byte-remnant", 1500]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_spc-c01", 1]
+    },
+    "recipe_blueprint-spc-holo-10x": {
+      "buildTimeSec": 5,
+      "parts": [["currency_uridium", 2000]],
+      "produces": ["equipment_shipupgrade_spc-holo", 10]
+    },
+    "recipe_blueprint-spc-roc01": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_styxus-shard", 700],
+        ["resource_collectable_charopos-shard", 700]
+      ],
+      "produces": ["equipment_shipupgrade_spc-roc01", 1]
+    },
+    "recipe_blueprint-spc-spd02": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_indoctrineoil", 20],
+        ["resource_hybrid-processor", 5],
+        ["resource_micro-transistors", 5],
+        ["resource_nano-condenser", 5]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_spc-spd02", 1]
+    },
+    "recipe_blueprint-spc-x1": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_blacklight-shard", 4500],
+        ["resource_collectable_rinusk", 1500],
+        ["resource_collectable_blacklight-trace", 1000]
+      ],
+      "produces": ["equipment_shipupgrade_spc-x1", 1]
+    },
+    "recipe_blueprint-spc-x2": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_blacklight-shard", 14500],
+        ["resource_collectable_mindfire-cerebrum", 200],
+        ["currency_uridium", 12500]
+      ],
+      "produces": ["equipment_shipupgrade_spc-x2", 1]
+    },
+    "recipe_blueprint-spc-xa01-atlas": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_atlas-shard", 450]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_spc-xa01", 1]
+    },
+    "recipe_blueprint-spc-xh01": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_golden-candy-corn", 40],
+        ["resource_collectable_candy-corn", 90000]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_spc-xh01", 1]
+    },
+    "recipe_blueprint-spc-xt10": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_blacklight-shard", 25000],
+        ["resource_collectable_mindfire-cerebrum", 1000]
+      ],
+      "produces": ["equipment_shipupgrade_spc-xt10", 1]
+    },
+    "recipe_blueprint-spc-xt10-empyrian": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 7000]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_spc-xt10", 1]
+    },
+    "recipe_blueprint-spc-xu01-empyrian": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 3540]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_spc-xu01", 1]
+    },
+    "recipe_blueprint-spc-xv01": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 600],
+        ["resource_collectable_styxus-shard", 600]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_spc-xv01", 1]
+    },
+    "recipe_blueprint-spc-xv02": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 800],
+        ["resource_collectable_styxus-shard", 800]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_spc-xv02", 1]
+    },
+    "recipe_blueprint-spc-zpve": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_byte-remnant", 4500]],
+      "maxUses": 1,
+      "produces": ["equipment_shipupgrade_spc-zpve", 1]
+    },
+    "recipe_blueprint-spc-zpve-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 2500]],
+      "maxUses": 2,
+      "produces": ["equipment_shipupgrade_spc-zpve", 1]
+    },
+    "recipe_blueprint-spectrum": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 10],
+        ["resource_micro-transistors", 1],
+        ["resource_nano-condenser", 8]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_spectrum", 1]
+    },
+    "recipe_blueprint-spectrum-blaze": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 4],
+        ["resource_nano-condenser", 3],
+        ["resource_hybrid-processor", 1]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_spectrum_design_spectrum-blaze", 1]
+    },
+    "recipe_blueprint-spectrum-frost": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 12],
+        ["resource_nano-condenser", 6],
+        ["resource_micro-transistors", 3]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_spectrum_design_spectrum-frost", 1]
+    },
+    "recipe_blueprint-spectrum-lava": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 10],
+        ["resource_prismatic-socket", 5],
+        ["resource_hybrid-processor", 2]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_spectrum_design_spectrum-lava", 1]
+    },
+    "recipe_blueprint-spectrum-legend": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_scrapium", 500]],
+      "maxUses": 1,
+      "produces": ["ship_spectrum_design_spectrum-legend", 1]
+    },
+    "recipe_blueprint-spectrum-plus-psyche": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 200],
+        ["resource_collectable_styxus-shard", 1400]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_spectrum-plus_design_spectrum-plus-psyche", 1]
+    },
+    "recipe_blueprint-spectrum-poison": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 4],
+        ["resource_prismatic-socket", 5]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_spectrum_design_spectrum-poison", 1]
+    },
+    "recipe_blueprint-speed-burst-valentine": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 75],
+        ["resource_collectable_styxus-shard", 75]
+      ],
+      "maxUses": 1,
+      "produces": ["tech_speed-burst", 1]
+    },
+    "recipe_blueprint-ss-cpu": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-condenser", 2],
+        ["resource_micro-transistors", 1],
+        ["resource_hybrid-processor", 2]
+      ],
+      "produces": ["ammunition_specialammo_ss-cpu", 1]
+    },
+    "recipe_blueprint-subglacial-cpu": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_glacial-fragment", 4],
+        ["currency_uridium", 1000]
+      ],
+      "maxUses": 1,
+      "produces": ["ammunition_ggportal_permafrost-fissure-cpu", 1]
+    },
+    "recipe_blueprint-tarnom-ccg-7500": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_tarnom", 300],
+        ["currency_uridium", 15000],
+        ["currency_credits", 5000000]
+      ],
+      "produces": ["ammunition_laser_spacecup_group-g", 7500]
+    },
+    "recipe_blueprint-tarnom-dmg-dlb": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_tarnom", 750],
+        ["currency_uridium", 2500],
+        ["currency_credits", 1500000]
+      ],
+      "produces": ["booster_dmg-dlb", 1]
+    },
+    "recipe_blueprint-tarnom-lf-4": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_tarnom", 1000],
+        ["currency_uridium", 10000],
+        ["currency_credits", 40000000]
+      ],
+      "produces": ["equipment_weapon_laser_lf-4", 1]
+    },
+    "recipe_blueprint-tarnom-lf-4-hp": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_tarnom", 1750],
+        ["currency_uridium", 25000],
+        ["currency_credits", 60000000]
+      ],
+      "produces": ["equipment_weapon_laser_lf-4-hp", 1]
+    },
+    "recipe_blueprint-tarnom-lf-4-md": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_tarnom", 1750],
+        ["currency_uridium", 25000],
+        ["currency_credits", 60000000]
+      ],
+      "produces": ["equipment_weapon_laser_lf-4-md", 1]
+    },
+    "recipe_blueprint-tarnom-lf-4-pd": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_tarnom", 1750],
+        ["currency_uridium", 25000],
+        ["currency_credits", 60000000]
+      ],
+      "produces": ["equipment_weapon_laser_lf-4-pd", 1]
+    },
+    "recipe_blueprint-tartarus-argon": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 8],
+        ["resource_nano-condenser", 6],
+        ["resource_hybrid-processor", 3]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_tartarus_design_tartarus-argon", 1]
+    },
+    "recipe_blueprint-tartarus-legend": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_prismatic-socket", 10],
+        ["resource_micro-transistors", 2],
+        ["resource_hybrid-processor", 5]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_tartarus_design_tartarus-legend", 1]
+    },
+    "recipe_blueprint-tartarus-ocean": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 6],
+        ["resource_nano-condenser", 4],
+        ["resource_hybrid-processor", 1]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_tartarus_design_tartarus-ocean", 1]
+    },
+    "recipe_blueprint-tartarus-poison": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-case", 6],
+        ["resource_nano-condenser", 4],
+        ["resource_hybrid-processor", 1]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_tartarus_design_tartarus-poison", 1]
+    },
+    "recipe_blueprint-tech-amt-1": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["ammunition_laser_ucb-100", 20000],
+        ["ammunition_laser_rsb-75", 5000]
+      ],
+      "produces": ["tech_anti-mine-transmitter", 1]
+    },
+    "recipe_blueprint-tech-backupshield": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["currency_credits", 500000],
+        ["resource_ore_seprom", 250],
+        ["resource_logfile", 2]
+      ],
+      "produces": ["tech_backup-shields", 1]
+    },
+    "recipe_blueprint-tech-backupshield-uridium": {
+      "buildTimeSec": 5,
+      "parts": [["currency_uridium", 2800]],
+      "produces": ["tech_backup-shields", 1]
+    },
+    "recipe_blueprint-tech-battlerepairbot": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["currency_credits", 500000],
+        ["resource_ore_seprom", 250],
+        ["resource_logfile", 2]
+      ],
+      "produces": ["tech_battle-repair-bot", 1]
+    },
+    "recipe_blueprint-tech-battlerepairbot-uridium": {
+      "buildTimeSec": 5,
+      "parts": [["currency_uridium", 2800]],
+      "produces": ["tech_battle-repair-bot", 1]
+    },
+    "recipe_blueprint-tech-chainpulse": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["currency_credits", 500000],
+        ["resource_ore_seprom", 200],
+        ["resource_logfile", 1]
+      ],
+      "produces": ["tech_chain-impulse", 1]
+    },
+    "recipe_blueprint-tech-chainpulse-uridium": {
+      "buildTimeSec": 5,
+      "parts": [["currency_uridium", 1800]],
+      "produces": ["tech_chain-impulse", 1]
+    },
+    "recipe_blueprint-tech-energyleech": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["currency_credits", 1000000],
+        ["resource_ore_seprom", 500],
+        ["resource_logfile", 5]
+      ],
+      "produces": ["tech_energy-leech", 1]
+    },
+    "recipe_blueprint-tech-energyleech-uridium": {
+      "buildTimeSec": 5,
+      "parts": [["currency_uridium", 6500]],
+      "produces": ["tech_energy-leech", 1]
+    },
+    "recipe_blueprint-tech-precisiontargeter": {
+      "buildTimeSec": 5,
+      "parts": [["currency_credits", 20000]],
+      "produces": ["tech_precision-targeter", 1]
+    },
+    "recipe_blueprint-tech-precisiontargeter-uridium": {
+      "buildTimeSec": 5,
+      "parts": [["currency_uridium", 250]],
+      "produces": ["tech_precision-targeter", 1]
+    },
+    "recipe_blueprint-triskelion": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_triskelion-alloy", 500],
+        ["equipment_weapon_rocketlauncher_hst-2", 1],
+        ["resource_collectable_schism", 2400],
+        ["resource_collectable_kyhalon", 3200],
+        ["resource_collectable_indoctrineoil", 300]
+      ],
+      "produces": ["equipment_weapon_rocketlauncher_triskelion", 1]
+    },
+    "recipe_blueprint-u-lf-4": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_proxium", 25],
+        ["resource_collectable_duothrin", 1],
+        ["resource_high-frequency-cable", 1]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_weapon_laser_lf-4-unstable", 1]
+    },
+    "recipe_blueprint-u-lf-4-permanent": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_micro-transistors", 2],
+        ["resource_nano-condenser", 1],
+        ["resource_collectable_aurus", 50],
+        ["resource_collectable_chromin", 1200]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_weapon_laser_lf-4-unstable", 1]
+    },
+    "recipe_blueprint-ubr-100": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_boltrum", 215],
+        ["resource_collectable_scrapium", 55],
+        ["resource_collectable_prismatium", 2]
+      ],
+      "produces": ["ammunition_rocketlauncher_ubr-100", 1000]
+    },
+    "recipe_blueprint-ubr-100-50-worldboss": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_infiltrator-fragment", 625]],
+      "produces": ["ammunition_rocketlauncher_ubr-100", 50]
+    },
+    "recipe_blueprint-ucb-100": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_boltrum", 10],
+        ["resource_collectable_scrapium", 10],
+        ["resource_collectable_prismatium", 2]
+      ],
+      "produces": ["ammunition_laser_ucb-100", 200]
+    },
+    "recipe_blueprint-ucb-100-5k-valentine": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_charopos-shard", 150],
+        ["resource_collectable_styxus-shard", 150]
+      ],
+      "maxUses": 1,
+      "produces": ["ammunition_laser_ucb-100", 5000]
+    },
+    "recipe_blueprint-upgrade-resource-isochronate": {
+      "buildTimeSec": 5,
+      "parts": [["ammunition_laser_ucb-100", 100]],
+      "produces": ["resource_collectable_isochronate", 1]
+    },
+    "recipe_blueprint-v-lightning": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_nano-condenser", 2],
+        ["resource_hybrid-processor", 4]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_v-lightning", 1]
+    },
+    "recipe_blueprint-v-lightning-frost": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 12],
+        ["resource_nano-condenser", 6],
+        ["resource_micro-transistors", 3]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_v-lightning_design_v-lightning-frost", 1]
+    },
+    "recipe_blueprint-vb-142-10k": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_collectable_styxus-shard", 1400],
+        ["resource_collectable_charopos-shard", 1400]
+      ],
+      "maxUses": 1,
+      "produces": ["ammunition_laser_vb-142", 10000]
+    },
+    "recipe_blueprint-venom": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 10],
+        ["resource_micro-transistors", 1],
+        ["resource_nano-condenser", 8]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_venom", 1]
+    },
+    "recipe_blueprint-venom-frost": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_high-frequency-cable", 12],
+        ["resource_nano-condenser", 6],
+        ["resource_micro-transistors", 3]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_venom_design_venom-frost", 1]
+    },
+    "recipe_blueprint-wiz-x-empyrian-l": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 1500]],
+      "maxUses": 1,
+      "produces": ["ammunition_specialammo_wiz-x", 1000]
+    },
+    "recipe_blueprint-wiz-x-empyrian-limited": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 225]],
+      "maxUses": 10,
+      "costScalingFactor": 1.1,
+      "produces": ["ammunition_specialammo_wiz-x", 250]
+    },
+    "recipe_blueprint-wiz-x-empyrian-m": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 750]],
+      "maxUses": 1,
+      "produces": ["ammunition_specialammo_wiz-x", 500]
+    },
+    "recipe_blueprint-wiz-x-empyrian-s": {
+      "buildTimeSec": 5,
+      "parts": [["resource_collectable_luminium", 300]],
+      "maxUses": 1,
+      "produces": ["ammunition_specialammo_wiz-x", 200]
+    },
+    "recipe_recipe-test": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_ore_duranium", 10],
+        ["resource_ore_endurium", 20],
+        ["resource_ore_palladium", 30],
+        ["resource_ore_promerium", 40]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_nostromo", 1]
+    },
+    "recipe_recipe-test10": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_ore_duranium", 20],
+        ["resource_ore_endurium", 50],
+        ["resource_ore_palladium", 100],
+        ["resource_ore_promerium", 10]
+      ],
+      "maxUses": 1,
+      "produces": ["drone_formation_f-3d-x", 1]
+    },
+    "recipe_recipe-test11": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_ore_duranium", 70],
+        ["resource_ore_endurium", 70],
+        ["resource_ore_palladium", 70],
+        ["resource_ore_promerium", 70]
+      ],
+      "maxUses": 1,
+      "produces": ["ship_venom", 1]
+    },
+    "recipe_recipe-test12": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_ore_duranium", 1],
+        ["resource_ore_endurium", 2],
+        ["resource_ore_palladium", 3],
+        ["resource_ore_promerium", 4]
+      ],
+      "produces": ["ammunition_laser_ucb-100", 10]
+    },
+    "recipe_recipe-test13": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_ore_duranium", 1],
+        ["resource_ore_endurium", 2],
+        ["resource_ore_palladium", 3],
+        ["resource_ore_promerium", 4]
+      ],
+      "produces": ["ammunition_laser_sab-50", 10]
+    },
+    "recipe_recipe-test14": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_ore_duranium", 1],
+        ["resource_ore_endurium", 2],
+        ["resource_ore_palladium", 3],
+        ["resource_ore_promerium", 4]
+      ],
+      "produces": ["ammunition_laser_mcb-50", 10]
+    },
+    "recipe_recipe-test15": {
+      "buildTimeSec": 900,
+      "parts": [
+        ["resource_ore_duranium", 1],
+        ["resource_ore_endurium", 2],
+        ["resource_ore_palladium", 3],
+        ["resource_ore_promerium", 4]
+      ],
+      "produces": ["ammunition_laser_mcb-25", 10]
+    },
+    "recipe_recipe-test16": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_ore_duranium", 1],
+        ["resource_ore_endurium", 2],
+        ["resource_ore_palladium", 3],
+        ["resource_ore_promerium", 4]
+      ],
+      "produces": ["ammunition_laser_lcb-10", 10]
+    },
+    "recipe_recipe-test17": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_ore_duranium", 1],
+        ["resource_ore_endurium", 2],
+        ["resource_ore_palladium", 3],
+        ["resource_ore_promerium", 4]
+      ],
+      "produces": ["ammunition_rocket_plt-2021", 10]
+    },
+    "recipe_recipe-test18": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_ore_duranium", 1],
+        ["resource_ore_endurium", 2],
+        ["resource_ore_palladium", 3],
+        ["resource_ore_promerium", 4]
+      ],
+      "produces": ["ammunition_rocket_plt-3030", 10]
+    },
+    "recipe_recipe-test19": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_ore_prometium", 5],
+        ["resource_ore_endurium", 5],
+        ["resource_ore_terbium", 5],
+        ["resource_ore_prometid", 5],
+        ["resource_ore_duranium", 5],
+        ["resource_ore_promerium", 5],
+        ["resource_ore_seprom", 5],
+        ["resource_ore_palladium", 5],
+        ["resource_ore_xenomit", 5]
+      ],
+      "produces": ["ammunition_rocket_plt-2026", 10]
+    },
+    "recipe_recipe-test2": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["ammunition_specialammo_ghostifier", 1],
+        ["ammunition_laser_mcb-25", 10]
+      ],
+      "produces": ["ammunition_laser_mcb-50", 1]
+    },
+    "recipe_recipe-test20": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["ammunition_firework_fwx-s", 5],
+        ["ammunition_firework_fwx-m", 5],
+        ["ammunition_firework_fwx-l", 5],
+        ["ammunition_firework_fwx-com", 5],
+        ["ammunition_firework_fwx-rz", 5]
+      ],
+      "produces": ["equipment_weapon_laser_lf-1", 10]
+    },
+    "recipe_recipe-test21": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["ammunition_laser_lcb-10", 5],
+        ["ammunition_laser_mcb-25", 5],
+        ["ammunition_laser_mcb-50", 5],
+        ["ammunition_laser_ucb-100", 5],
+        ["ammunition_laser_sab-50", 5],
+        ["ammunition_laser_cbo-100", 5],
+        ["ammunition_laser_rsb-75", 5],
+        ["ammunition_laser_job-100", 5],
+        ["ammunition_laser_rb-214", 5],
+        ["ammunition_laser_pib-100", 5]
+      ],
+      "produces": ["equipment_weapon_laser_lf-1", 10]
+    },
+    "recipe_recipe-test22": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["ammunition_mine_acm-01", 5],
+        ["ammunition_mine_empm-01", 5],
+        ["ammunition_mine_sabm-01", 5],
+        ["ammunition_mine_ddm-01", 5],
+        ["ammunition_mine_slm-01", 5],
+        ["ammunition_mine_im-01", 5]
+      ],
+      "produces": ["equipment_weapon_laser_lf-1", 10]
+    },
+    "recipe_recipe-test23": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["ammunition_rocket_r-310", 5],
+        ["ammunition_rocket_plt-2026", 5],
+        ["ammunition_rocket_plt-2021", 5],
+        ["ammunition_rocket_plt-3030", 5],
+        ["ammunition_specialammo_pld-8", 5],
+        ["ammunition_specialammo_dcr-250", 5],
+        ["ammunition_specialammo_wiz-x", 5],
+        ["ammunition_rocket_bdr-1211", 5],
+        ["ammunition_specialammo_r-ic3", 5]
+      ],
+      "produces": ["equipment_weapon_laser_lf-1", 10]
+    },
+    "recipe_recipe-test24": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["ammunition_rocketlauncher_hstrm-01", 5],
+        ["ammunition_rocketlauncher_ubr-100", 5],
+        ["ammunition_rocketlauncher_eco-10", 5],
+        ["ammunition_rocketlauncher_sar-01", 5],
+        ["ammunition_rocketlauncher_sar-02", 5],
+        ["ammunition_rocketlauncher_cbr", 5],
+        ["ammunition_rocketlauncher_bdr1212", 5]
+      ],
+      "produces": ["equipment_weapon_laser_lf-1", 10]
+    },
+    "recipe_recipe-test25": {
+      "buildTimeSec": 5,
+      "parts": [["ammunition_specialammo_emp-01", 5]],
+      "produces": ["equipment_weapon_laser_lf-1", 1]
+    },
+    "recipe_recipe-test26": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["recipe_recipe-test17", 1],
+        ["recipe_recipe-test18", 1]
+      ],
+      "produces": ["equipment_weapon_laser_lf-1", 10]
+    },
+    "recipe_recipe-test27": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_booty-key-silver", 1],
+        ["resource_booty-key-blue", 1],
+        ["resource_booty-key-red", 1],
+        ["resource_booty-key", 1]
+      ],
+      "produces": ["equipment_weapon_laser_lf-1", 10]
+    },
+    "recipe_recipe-test28": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_ore_duranium", 200],
+        ["resource_ore_endurium", 200],
+        ["resource_ore_palladium", 200],
+        ["resource_ore_promerium", 200]
+      ],
+      "maxUses": 1,
+      "produces": ["drone_flax", 1]
+    },
+    "recipe_recipe-test29": {
+      "buildTimeSec": 10,
+      "parts": [
+        ["resource_collectable_mucosum", 150],
+        ["resource_collectable_boltrum", 40],
+        ["resource_collectable_scrapium", 441],
+        ["resource_collectable_prismatium", 4]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_generator_speed_g3n-6900", 1]
+    },
+    "recipe_recipe-test3": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_ore_duranium", 20],
+        ["resource_ore_endurium", 50],
+        ["resource_ore_palladium", 100],
+        ["resource_ore_promerium", 10]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_weapon_laser_lf-2", 1]
+    },
+    "recipe_recipe-test30": {
+      "buildTimeSec": 10,
+      "parts": [
+        ["resource_collectable_mucosum", 150],
+        ["resource_collectable_boltrum", 40],
+        ["resource_collectable_scrapium", 441],
+        ["resource_collectable_prismatium", 4]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_generator_speed_g3n-6900", 1]
+    },
+    "recipe_recipe-test31": {
+      "buildTimeSec": 10,
+      "parts": [
+        ["resource_collectable_mucosum", 150],
+        ["resource_collectable_boltrum", 40],
+        ["resource_collectable_scrapium", 441],
+        ["resource_collectable_prismatium", 4]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_generator_speed_g3n-6900", 1]
+    },
+    "recipe_recipe-test4": {
+      "buildTimeSec": 180,
+      "parts": [
+        ["resource_ore_duranium", 100],
+        ["resource_ore_endurium", 100],
+        ["resource_ore_palladium", 100],
+        ["resource_ore_promerium", 100]
+      ],
+      "maxUses": 1,
+      "produces": ["pet_pet10", 1]
+    },
+    "recipe_recipe-test5": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_ore_duranium", 50],
+        ["resource_ore_endurium", 50],
+        ["resource_ore_palladium", 50],
+        ["resource_ore_promerium", 50]
+      ],
+      "maxUses": 1,
+      "produces": ["equipment_generator_speed_g3n-6900", 1]
+    },
+    "recipe_recipe-test6": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_ore_duranium", 200],
+        ["resource_ore_endurium", 200],
+        ["resource_ore_palladium", 200],
+        ["resource_ore_promerium", 200]
+      ],
+      "maxUses": 1,
+      "produces": ["drone_iris", 1]
+    },
+    "recipe_recipe-test7": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_ore_duranium", 200],
+        ["resource_ore_endurium", 200],
+        ["resource_ore_palladium", 200],
+        ["resource_ore_promerium", 200]
+      ],
+      "produces": ["drone_apis", 1]
+    },
+    "recipe_recipe-test8": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_ore_duranium", 20],
+        ["resource_ore_endurium", 20],
+        ["resource_ore_palladium", 20],
+        ["resource_ore_promerium", 20]
+      ],
+      "produces": ["equipment_extra_cpu_cl04k-m", 1]
+    },
+    "recipe_recipe-test9": {
+      "buildTimeSec": 5,
+      "parts": [
+        ["resource_ore_duranium", 20],
+        ["resource_ore_endurium", 50],
+        ["resource_ore_palladium", 100],
+        ["resource_ore_promerium", 10]
+      ],
+      "maxUses": 1,
+      "produces": ["booster_dmg-b01", 1]
+    }
+  }
+}

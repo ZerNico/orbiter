@@ -1,0 +1,7 @@
+.git
+**/node_modules
+target
+data
+.env
+apps/web/dist
+apps/desktop/src-tauri/gen

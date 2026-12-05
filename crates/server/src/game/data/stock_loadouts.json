@@ -1,0 +1,1093 @@
+{
+  "_source": "The scenarios' rows Orbiter's templates can say, the module families and what they value, the QFC presets",
+  "commonShipRows": [
+    {
+      "row": "lasers",
+      "objective": {
+        "kind": "DAMAGE"
+      }
+    },
+    {
+      "row": "cannons",
+      "objective": {
+        "kind": "WEAPON"
+      }
+    },
+    {
+      "row": "cannon_shields",
+      "objective": {
+        "kind": "DEFENCE"
+      }
+    },
+    {
+      "row": "drives",
+      "objective": {
+        "kind": "DRIVE"
+      }
+    },
+    {
+      "row": "lenses",
+      "objective": {
+        "kind": "DEFENCE"
+      }
+    }
+  ],
+  "commonPetRows": [
+    {
+      "row": "lasers",
+      "objective": {
+        "kind": "DAMAGE"
+      }
+    },
+    {
+      "row": "heat",
+      "objective": {
+        "kind": "DAMAGE"
+      }
+    },
+    {
+      "row": "generators",
+      "objective": {
+        "kind": "SHIELD"
+      }
+    }
+  ],
+  "generatorPresets": {
+    "suicide": {
+      "kind": "SPEED"
+    },
+    "slowDamage": {
+      "kind": "SHIELD"
+    },
+    "tenFive": {
+      "kind": "SPEED",
+      "count": 10,
+      "then": "SHIELD"
+    },
+    "shieldedSpeed": {
+      "kind": "SPEED"
+    },
+    "shieldFill": {
+      "kind": "SHIELD"
+    }
+  },
+  "dronePresets": {
+    "lasers": [
+      {
+        "row": "default",
+        "objective": {
+          "kind": "DAMAGE"
+        }
+      }
+    ],
+    "shields16lasers4": [
+      {
+        "row": "default",
+        "objective": {
+          "kind": "DAMAGE",
+          "count": 4,
+          "then": "SHIELD"
+        }
+      }
+    ]
+  },
+  "extrasPresets": {
+    "all": [
+      "equipment_extra_cpu_sle-*",
+      {
+        "lootId": "equipment_extra_cpu_rg-sl",
+        "needsRow": "cannons"
+      },
+      {
+        "lootId": "equipment_extra_cpu_ags-x",
+        "needsRow": "drives"
+      },
+      "equipment_extra_cpu_arol-x",
+      "equipment_extra_cpu_rllb-x",
+      "equipment_extra_cpu_nc-rrb-x",
+      "equipment_extra_cpu_nc-awl-x",
+      "equipment_extra_cpu_fb-x",
+      "equipment_extra_cpu_ish-01",
+      "equipment_extra_cpu_ajp-01",
+      "equipment_extra_repbot_rep-4",
+      "equipment_extra_cpu_min-t02",
+      {
+        "lootId": "equipment_extra_cpu_rok-t01",
+        "skipWith": ["equipment_extra_cpu_rg-sl", "equipment_extra_cpu_ags-x"]
+      },
+      "equipment_extra_cpu_g3x-crgo-x"
+    ],
+    "pvp": [
+      "equipment_extra_cpu_sle-*",
+      "equipment_extra_cpu_rg-sl",
+      "equipment_extra_cpu_ags-x",
+      "equipment_extra_cpu_arol-x",
+      "equipment_extra_cpu_rllb-x",
+      "equipment_extra_cpu_nc-rrb-x",
+      "equipment_extra_cpu_nc-awl-x",
+      "equipment_extra_cpu_fb-x",
+      "equipment_extra_cpu_smb-01",
+      "equipment_extra_cpu_ish-01",
+      "equipment_extra_cpu_ajp-01",
+      "equipment_extra_repbot_rep-4",
+      "equipment_extra_cpu_min-t02",
+      {
+        "lootId": "equipment_extra_cpu_rok-t01",
+        "skipWith": ["equipment_extra_cpu_rg-sl", "equipment_extra_cpu_ags-x"]
+      }
+    ]
+  },
+  "petGearPresets": {
+    "farming": [
+      "equipment_petgear_g-hpl1",
+      "equipment_petgear_g-rep1",
+      "equipment_petgear_g-el1",
+      "equipment_petgear_g-bc1",
+      "equipment_petgear_csr-02",
+      "equipment_petgear_g-al1"
+    ],
+    "npc": [
+      "equipment_petgear_g-hpl1",
+      "equipment_petgear_g-rep1",
+      "equipment_petgear_g-el1",
+      "equipment_petgear_g-bc1",
+      "equipment_petgear_csr-02"
+    ],
+    "gate": [
+      "equipment_petgear_g-hpl1",
+      "equipment_petgear_g-rep1",
+      "equipment_petgear_g-bc1",
+      "equipment_petgear_csr-02"
+    ],
+    "pvp": [
+      "equipment_petgear_g-hpl1",
+      "equipment_petgear_g-rep1",
+      "equipment_petgear_g-bc1",
+      "equipment_petgear_csr-02",
+      "equipment_petgear_cgm-02",
+      "equipment_petgear_g-kk1",
+      "equipment_petgear_g-bh1",
+      "equipment_petgear_g-mm1",
+      "equipment_petgear_g-fs1"
+    ]
+  },
+  "designPresets": {
+    "pve": [
+      "drone_designs_cerberus-inferno",
+      "drone_designs_cerberus",
+      "drone_designs_artemis",
+      "drone_designs_spartan",
+      "drone_designs_havoc",
+      "drone_designs_lepus",
+      "drone_designs_archeron",
+      "drone_designs_hermes",
+      "drone_designs_demon-epic",
+      "drone_designs_demon-silver"
+    ],
+    "pvp1": ["drone_designs_spartan", "drone_designs_hermes"],
+    "pvp2": ["drone_designs_hercules", "drone_designs_spartan"],
+    "siege": [
+      "drone_designs_spartan",
+      "drone_designs_hercules",
+      "drone_designs_hermes",
+      "drone_designs_havoc"
+    ]
+  },
+  "moduleFamilies": {
+    "DMG": {
+      "family": "DMG",
+      "mode": "sum",
+      "primary": ["DAMAGE", "DMG_LASER", "DMG_NPC", "DMG_PVP", "DAMAGE_FACTIONS"]
+    },
+    "DMG(npc)": {
+      "family": "DMG",
+      "mode": "sum",
+      "primary": ["DMG_NPC", "DAMAGE", "DMG_LASER", "DMG_PVP", "DAMAGE_FACTIONS"]
+    },
+    "DMG(pvp)": {
+      "family": "DMG",
+      "mode": "sum",
+      "primary": ["DMG_PVP", "DAMAGE", "DMG_LASER", "DMG_NPC", "DAMAGE_FACTIONS"]
+    },
+    "HP": {
+      "family": "HP",
+      "primary": ["HITPOINTS"]
+    },
+    "SHD": {
+      "family": "SHD",
+      "primary": ["SHIELD"]
+    },
+    "SPC(pen)": {
+      "family": "SPC",
+      "primary": ["SHIELD_PENETRATION"]
+    },
+    "SPC(pen|hitchance)": {
+      "family": "SPC",
+      "primary": ["SHIELD_PENETRATION", "HITCHANCE_LASER"]
+    },
+    "SPC(speed)": {
+      "family": "SPC",
+      "primary": ["SPEED"]
+    },
+    "HP(speed)": {
+      "family": "HP",
+      "primary": ["SPEED"],
+      "fallback": "HP"
+    },
+    "SHD(speed)": {
+      "family": "SHD",
+      "primary": ["SPEED"],
+      "fallback": "SHD"
+    },
+    "DMG(speed)": {
+      "family": "DMG",
+      "primary": ["SPEED"],
+      "fallback": "DMG"
+    },
+    "SPC(evasion)": {
+      "family": "SPC",
+      "primary": ["EVASION"]
+    },
+    "SPC(pen|evasion|hitchance)": {
+      "family": "SPC",
+      "primary": ["SHIELD_PENETRATION", "EVASION", "HITCHANCE_LASER"]
+    },
+    "SPC(xp)": {
+      "family": "SPC",
+      "primary": ["EXPERIENCE", "HONOUR"]
+    },
+    "SPC(honour)": {
+      "family": "SPC",
+      "primary": ["HONOUR", "EXPERIENCE"]
+    },
+    "ANY(honour)": {
+      "family": "ANY",
+      "mode": "pool",
+      "primary": ["HONOUR", "EXPERIENCE"]
+    },
+    "ANY(xp)": {
+      "family": "ANY",
+      "mode": "pool",
+      "primary": ["EXPERIENCE", "HONOUR"]
+    },
+    "ANY(dmg)": {
+      "family": "ANY",
+      "mode": "combination",
+      "primary": ["DMG_NPC", "DAMAGE", "DMG_LASER"]
+    },
+    "ANY(pen)": {
+      "family": "ANY",
+      "mode": "combination",
+      "target": "SHIELD_PENETRATION",
+      "primary": ["DMG_NPC", "DAMAGE", "DMG_LASER"]
+    }
+  },
+  "moduleSecondaryPresets": {
+    "pve": {
+      "secondary": ["DAMAGE", "DMG_NPC", "DMG_LASER"],
+      "order": "valuedFirst"
+    },
+    "pvp": {
+      "secondary": ["DAMAGE", "DMG_PVP", "DAMAGE_FACTIONS"],
+      "order": "valuedFirst"
+    },
+    "pvpSpeed": {
+      "secondary": ["DAMAGE", "DMG_PVP", "DAMAGE_FACTIONS"],
+      "tieBreak": ["SPEED"]
+    },
+    "pveSpeed": {
+      "secondary": ["DAMAGE", "DMG_NPC", "DMG_LASER", "SPEED"],
+      "order": "valuedFirst"
+    },
+    "pvpFullSpeed": {
+      "secondary": ["DAMAGE", "DMG_PVP", "DAMAGE_FACTIONS", "SPEED"]
+    },
+    "speedFirst": {
+      "tieBreak": [
+        "HITPOINTS",
+        "SHIELD",
+        "DAMAGE",
+        "DMG_NPC",
+        "DMG_PVP",
+        "DAMAGE_FACTIONS",
+        "DMG_LASER"
+      ]
+    },
+    "honour": {
+      "secondary": ["HONOUR", "DAMAGE", "DMG_NPC", "DMG_LASER"],
+      "decide": ["HONOUR"],
+      "order": "valuedFirst"
+    },
+    "xp": {
+      "secondary": ["EXPERIENCE", "HONOUR", "DAMAGE", "DMG_NPC", "DMG_LASER"],
+      "decide": ["EXPERIENCE", "HONOUR"],
+      "order": "valuedFirst"
+    },
+    "behemothXp": {
+      "secondary": ["EXPERIENCE", "HONOUR", "DAMAGE", "DMG_NPC", "DMG_LASER"],
+      "decide": ["EXPERIENCE", "HONOUR"],
+      "decideFloor": 10,
+      "order": "valuedFirst"
+    }
+  },
+  "moduleMultiplier": {
+    "ship_orcus": 1.75
+  },
+  "penetrationTarget": {
+    "min": 15,
+    "max": 18,
+    "atMultiplier": 1.75
+  },
+  "qfcPresets": {
+    "npc": {
+      "rolls": ["DAMAGE|DMG_NPC", "SHIELD_PENETRATION", "HITPOINTS"]
+    },
+    "pvp": {
+      "rolls": ["DMG_PVP|DAMAGE", "SHIELD_PENETRATION", "HITPOINTS"]
+    }
+  },
+  "scenarios": [
+    {
+      "id": "farming-open",
+      "name": "Farming: open maps",
+      "context": "NPC_OPEN",
+      "config1": {
+        "generators": "tenFive",
+        "drones": "lasers",
+        "extras": "all",
+        "modules": ["ANY(dmg)"],
+        "designs": "pve",
+        "gears": "farming",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-al1"
+          }
+        ],
+        "moduleSecondary": "pve",
+        "qfc": "npc"
+      },
+      "config2": {
+        "generators": "shieldedSpeed",
+        "drones": "shields16lasers4",
+        "extras": "all",
+        "modules": ["DMG(npc)", "SPC(pen)", "HP", "SHD"],
+        "designs": "pve",
+        "gears": "farming",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-r1"
+          }
+        ],
+        "moduleSecondary": "pve",
+        "qfc": "npc"
+      }
+    },
+    {
+      "id": "farming-open-speed",
+      "name": "Farming: open maps · speed",
+      "context": "NPC_OPEN",
+      "parent": "farming-open",
+      "config2": {
+        "generators": "shieldedSpeed",
+        "drones": "shields16lasers4",
+        "extras": "all",
+        "modules": ["SPC(speed)", "DMG(speed)", "SHD(speed)", "HP(speed)"],
+        "designs": "pve",
+        "gears": "farming",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-r1"
+          }
+        ],
+        "moduleSecondary": "speedFirst",
+        "qfc": "npc"
+      }
+    },
+    {
+      "id": "pve-speed",
+      "name": "Farming: full speed",
+      "context": "NPC_OPEN",
+      "config1": {
+        "generators": "suicide",
+        "drones": "lasers",
+        "extras": "all",
+        "modules": ["DMG(npc)", "SPC(speed)", "HP(speed)", "SHD(speed)"],
+        "designs": "pve",
+        "gears": "farming",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-al1"
+          }
+        ],
+        "moduleSecondary": "pveSpeed",
+        "qfc": "npc"
+      },
+      "config2": {
+        "generators": "shieldedSpeed",
+        "drones": "shields16lasers4",
+        "extras": "all",
+        "modules": ["SPC(speed)", "DMG(speed)", "SHD(speed)", "HP(speed)"],
+        "designs": "pve",
+        "gears": "farming",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-r1"
+          }
+        ],
+        "moduleSecondary": "speedFirst",
+        "qfc": "npc"
+      }
+    },
+    {
+      "id": "travel-speed",
+      "name": "Travel: speed",
+      "context": "NPC_OPEN",
+      "config1": {
+        "generators": "shieldedSpeed",
+        "drones": "shields16lasers4",
+        "extras": "all",
+        "modules": ["SPC(speed)", "DMG(speed)", "SHD(speed)", "HP(speed)"],
+        "designs": "pve",
+        "gears": "farming",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-al1"
+          }
+        ],
+        "moduleSecondary": "speedFirst",
+        "qfc": "npc"
+      },
+      "config2": {
+        "generators": "shieldedSpeed",
+        "drones": "shields16lasers4",
+        "extras": "all",
+        "modules": ["SPC(speed)", "DMG(speed)", "SHD(speed)", "HP(speed)"],
+        "designs": "pve",
+        "gears": "farming",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-r1"
+          }
+        ],
+        "moduleSecondary": "speedFirst",
+        "qfc": "npc"
+      }
+    },
+    {
+      "id": "eternal-blacklight-gate",
+      "name": "Eternal Blacklight gate",
+      "context": "NPC_BLACKLIGHT",
+      "config1": {
+        "generators": "suicide",
+        "drones": "lasers",
+        "extras": "all",
+        "modules": ["ANY(pen)"],
+        "designs": "pve",
+        "gears": "gate",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-al1"
+          }
+        ],
+        "moduleSecondary": "pve",
+        "qfc": "npc"
+      },
+      "config2": {
+        "generators": "suicide",
+        "drones": "lasers",
+        "extras": "all",
+        "modules": ["ANY(honour)", "SPC(pen)", "DMG", "HP", "SHD"],
+        "designs": "pve",
+        "gears": "gate",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-al1"
+          }
+        ],
+        "moduleSecondary": "honour",
+        "qfc": "npc"
+      }
+    },
+    {
+      "id": "experience",
+      "name": "Experience missions",
+      "context": "NPC_OPEN",
+      "config1": {
+        "generators": "suicide",
+        "drones": "lasers",
+        "extras": "all",
+        "modules": ["ANY(pen)"],
+        "designs": "pve",
+        "gears": "npc",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-al1"
+          }
+        ],
+        "moduleSecondary": "pve",
+        "qfc": "npc"
+      },
+      "config2": {
+        "generators": "suicide",
+        "drones": "lasers",
+        "extras": "all",
+        "modules": ["ANY(xp)", "SPC(pen)", "DMG", "HP", "SHD"],
+        "designs": "pve",
+        "gears": "npc",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-r1"
+          }
+        ],
+        "moduleSecondary": "xp",
+        "qfc": "npc"
+      }
+    },
+    {
+      "id": "gates",
+      "name": "Gates",
+      "context": "GATE",
+      "config1": {
+        "generators": "suicide",
+        "drones": "lasers",
+        "extras": "all",
+        "modules": ["ANY(pen)"],
+        "designs": "pve",
+        "gears": "gate",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-al1"
+          }
+        ],
+        "moduleSecondary": "pve",
+        "qfc": "npc"
+      },
+      "config2": {
+        "generators": "suicide",
+        "drones": "lasers",
+        "extras": "all",
+        "modules": ["ANY(honour)", "SPC(pen)", "DMG", "HP", "SHD"],
+        "designs": "pve",
+        "gears": "gate",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-al1"
+          }
+        ],
+        "moduleSecondary": "honour",
+        "qfc": "npc"
+      }
+    },
+    {
+      "id": "gates-speed",
+      "name": "Gates · speed",
+      "context": "GATE",
+      "parent": "gates",
+      "config2": {
+        "generators": "suicide",
+        "drones": "lasers",
+        "extras": "all",
+        "modules": ["SPC(speed)", "DMG(speed)", "SHD(speed)", "HP(speed)"],
+        "designs": "pve",
+        "gears": "gate",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-al1"
+          }
+        ],
+        "moduleSecondary": "speedFirst",
+        "qfc": "npc"
+      }
+    },
+    {
+      "id": "hades",
+      "name": "Hades",
+      "context": "GATE",
+      "config1": {
+        "generators": "tenFive",
+        "drones": "lasers",
+        "extras": "all",
+        "modules": ["ANY(dmg)"],
+        "designs": "pve",
+        "gears": "gate",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-al1"
+          }
+        ],
+        "moduleSecondary": "pve",
+        "qfc": "npc"
+      },
+      "config2": {
+        "generators": "suicide",
+        "drones": "lasers",
+        "extras": "all",
+        "modules": ["ANY(honour)", "SPC(pen)", "DMG", "HP", "SHD"],
+        "designs": "pve",
+        "gears": "gate",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-al1"
+          }
+        ],
+        "moduleSecondary": "honour",
+        "qfc": "npc"
+      }
+    },
+    {
+      "id": "blacklight-invoke",
+      "name": "Blacklight maps · Invoke",
+      "context": "NPC_BLACKLIGHT",
+      "config1": {
+        "generators": "tenFive",
+        "drones": "lasers",
+        "extras": "all",
+        "modules": ["ANY(dmg)"],
+        "designs": "pve",
+        "gears": "npc",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-al1"
+          }
+        ],
+        "moduleSecondary": "pve",
+        "qfc": "npc"
+      },
+      "config2": {
+        "generators": "shieldedSpeed",
+        "drones": "shields16lasers4",
+        "extras": "all",
+        "modules": ["ANY(xp)", "DMG", "SPC(pen)", "HP", "SHD"],
+        "designs": "pve",
+        "gears": "npc",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-r1"
+          }
+        ],
+        "moduleSecondary": "xp",
+        "qfc": "npc"
+      }
+    },
+    {
+      "id": "blacklight-invoke-speed",
+      "name": "Blacklight maps · Invoke · speed",
+      "context": "NPC_BLACKLIGHT",
+      "parent": "blacklight-invoke",
+      "config2": {
+        "generators": "shieldedSpeed",
+        "drones": "shields16lasers4",
+        "extras": "all",
+        "modules": ["SPC(speed)", "DMG(speed)", "SHD(speed)", "HP(speed)"],
+        "designs": "pve",
+        "gears": "npc",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-r1"
+          }
+        ],
+        "moduleSecondary": "speedFirst",
+        "qfc": "npc"
+      }
+    },
+    {
+      "id": "qz-low-gate",
+      "name": "QZ CPUs · LoW gate",
+      "context": "GATE",
+      "config1": {
+        "generators": "tenFive",
+        "drones": "lasers",
+        "extras": "all",
+        "modules": ["ANY(dmg)"],
+        "designs": "pve",
+        "gears": "npc",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-al1"
+          }
+        ],
+        "moduleSecondary": "pve",
+        "qfc": "npc"
+      },
+      "config2": {
+        "generators": "shieldedSpeed",
+        "drones": "shields16lasers4",
+        "extras": "all",
+        "modules": ["DMG", "SHD", "HP", "SPC(speed)"],
+        "designs": "pve",
+        "gears": "npc",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-r1"
+          }
+        ],
+        "moduleSecondary": "pve",
+        "qfc": "npc"
+      }
+    },
+    {
+      "id": "qz-low-gate-speed",
+      "name": "QZ CPUs · LoW gate · speed",
+      "context": "GATE",
+      "parent": "qz-low-gate",
+      "config2": {
+        "generators": "shieldedSpeed",
+        "drones": "shields16lasers4",
+        "extras": "all",
+        "modules": ["SPC(speed)", "DMG(speed)", "SHD(speed)", "HP(speed)"],
+        "designs": "pve",
+        "gears": "npc",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-r1"
+          }
+        ],
+        "moduleSecondary": "speedFirst",
+        "qfc": "npc"
+      }
+    },
+    {
+      "id": "behemoth",
+      "name": "Behemoth",
+      "context": "NPC_BLACKLIGHT",
+      "config1": {
+        "generators": "slowDamage",
+        "drones": "lasers",
+        "extras": "all",
+        "modules": ["ANY(dmg)"],
+        "designs": "pve",
+        "gears": "npc",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-al1"
+          }
+        ],
+        "moduleSecondary": "pve",
+        "qfc": "npc"
+      },
+      "config2": {
+        "generators": "shieldedSpeed",
+        "drones": "shields16lasers4",
+        "extras": "all",
+        "modules": ["ANY(xp)", "DMG(npc)", "SPC(pen|hitchance)", "HP", "SHD"],
+        "designs": "pve",
+        "gears": "npc",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-r1"
+          }
+        ],
+        "moduleSecondary": "behemothXp",
+        "qfc": "npc"
+      }
+    },
+    {
+      "id": "behemoth-speed",
+      "name": "Behemoth · speed",
+      "context": "NPC_BLACKLIGHT",
+      "parent": "behemoth",
+      "config2": {
+        "generators": "shieldedSpeed",
+        "drones": "shields16lasers4",
+        "extras": "all",
+        "modules": ["SPC(speed)", "DMG(speed)", "SHD(speed)", "HP(speed)"],
+        "designs": "pve",
+        "gears": "npc",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-r1"
+          }
+        ],
+        "moduleSecondary": "speedFirst",
+        "qfc": "npc"
+      }
+    },
+    {
+      "id": "behemoth-honour",
+      "name": "Behemoth · honour",
+      "context": "NPC_BLACKLIGHT",
+      "parent": "behemoth",
+      "config2": {
+        "generators": "shieldedSpeed",
+        "drones": "shields16lasers4",
+        "extras": "all",
+        "modules": ["ANY(honour)", "DMG(npc)", "SPC(pen|hitchance)", "HP", "SHD"],
+        "designs": "pve",
+        "gears": "npc",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-r1"
+          }
+        ],
+        "moduleSecondary": "honour",
+        "qfc": "npc"
+      }
+    },
+    {
+      "id": "strokelight",
+      "name": "Strokelight",
+      "context": "BOSS",
+      "config1": {
+        "generators": "slowDamage",
+        "drones": "lasers",
+        "extras": "all",
+        "modules": ["ANY(dmg)"],
+        "designs": "pve",
+        "gears": "npc",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-al1"
+          }
+        ],
+        "moduleSecondary": "pve",
+        "qfc": "npc"
+      },
+      "config2": {
+        "generators": "shieldedSpeed",
+        "drones": "shields16lasers4",
+        "extras": "all",
+        "modules": ["ANY(honour)", "DMG(npc)", "SPC(pen|hitchance)", "HP", "SHD"],
+        "designs": "pve",
+        "gears": "npc",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-r1"
+          }
+        ],
+        "moduleSecondary": "honour",
+        "qfc": "npc"
+      }
+    },
+    {
+      "id": "strokelight-speed",
+      "name": "Strokelight · speed",
+      "context": "BOSS",
+      "parent": "strokelight",
+      "config2": {
+        "generators": "shieldedSpeed",
+        "drones": "shields16lasers4",
+        "extras": "all",
+        "modules": ["SPC(speed)", "DMG(speed)", "SHD(speed)", "HP(speed)"],
+        "designs": "pve",
+        "gears": "npc",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-r1"
+          }
+        ],
+        "moduleSecondary": "speedFirst",
+        "qfc": "npc"
+      }
+    },
+    {
+      "id": "pvp-suicide-shielded",
+      "name": "PvP: suicide + shielded speed",
+      "context": "PVP",
+      "config1": {
+        "generators": "suicide",
+        "drones": "lasers",
+        "extras": "pvp",
+        "modules": ["DMG(pvp)", "SPC(pen)", "HP", "SHD"],
+        "designs": "pvp1",
+        "gears": "pvp",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-hp1"
+          }
+        ],
+        "moduleSecondary": "pvpSpeed",
+        "qfc": "pvp"
+      },
+      "config2": {
+        "generators": "shieldedSpeed",
+        "drones": "shields16lasers4",
+        "extras": "pvp",
+        "modules": ["DMG", "SHD", "HP", "SPC(speed)"],
+        "designs": "pvp2",
+        "gears": "pvp",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-hp1"
+          }
+        ],
+        "moduleSecondary": "pvpSpeed",
+        "qfc": "pvp"
+      }
+    },
+    {
+      "id": "pvp-speed",
+      "name": "PvP: full speed",
+      "context": "PVP",
+      "config1": {
+        "generators": "suicide",
+        "drones": "lasers",
+        "extras": "pvp",
+        "modules": ["DMG(pvp)", "SPC(speed)", "HP(speed)", "SHD(speed)"],
+        "designs": "pvp1",
+        "gears": "pvp",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-hp1"
+          }
+        ],
+        "moduleSecondary": "pvpFullSpeed",
+        "qfc": "pvp"
+      },
+      "config2": {
+        "generators": "shieldedSpeed",
+        "drones": "shields16lasers4",
+        "extras": "pvp",
+        "modules": ["SPC(speed)", "DMG(speed)", "SHD(speed)", "HP(speed)"],
+        "designs": "pvp2",
+        "gears": "pvp",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-hp1"
+          }
+        ],
+        "moduleSecondary": "speedFirst",
+        "qfc": "pvp"
+      }
+    },
+    {
+      "id": "pvp-tank",
+      "name": "PvP: tank",
+      "context": "PVP",
+      "config1": {
+        "generators": "shieldFill",
+        "drones": "shields16lasers4",
+        "extras": "pvp",
+        "modules": ["SPC(pen|evasion|hitchance)", "DMG", "HP", "SHD"],
+        "designs": "pvp1",
+        "gears": "pvp",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-hp1"
+          }
+        ],
+        "moduleSecondary": "pvp",
+        "qfc": "pvp"
+      },
+      "config2": {
+        "generators": "shieldFill",
+        "drones": "shields16lasers4",
+        "extras": "pvp",
+        "modules": ["SPC(pen|evasion|hitchance)", "DMG", "HP", "SHD"],
+        "designs": "pvp2",
+        "gears": "pvp",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-hp1"
+          }
+        ],
+        "moduleSecondary": "pvp",
+        "qfc": "pvp"
+      }
+    },
+    {
+      "id": "station-siege",
+      "name": "Station siege",
+      "context": "PVP",
+      "config1": {
+        "generators": "shieldedSpeed",
+        "drones": "shields16lasers4",
+        "extras": "pvp",
+        "modules": ["DMG", "HP", "SPC(pen)", "SHD"],
+        "designs": "siege",
+        "gears": "pvp",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-sm1"
+          }
+        ],
+        "moduleSecondary": null,
+        "qfc": "pvp"
+      },
+      "config2": {
+        "generators": "shieldedSpeed",
+        "drones": "shields16lasers4",
+        "extras": "pvp",
+        "modules": ["SHD", "HP", "DMG", "SPC(speed)"],
+        "designs": "siege",
+        "gears": "pvp",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-sm1"
+          }
+        ],
+        "moduleSecondary": null,
+        "qfc": "pvp"
+      }
+    },
+    {
+      "id": "station-siege-slow",
+      "name": "Station siege: slow damage + speed shield",
+      "context": "PVP",
+      "config1": {
+        "generators": "slowDamage",
+        "drones": "lasers",
+        "extras": "pvp",
+        "modules": ["DMG", "HP", "SPC(pen)", "SHD"],
+        "designs": "siege",
+        "gears": "pvp",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-sm1"
+          }
+        ],
+        "moduleSecondary": null,
+        "qfc": "pvp"
+      },
+      "config2": {
+        "generators": "shieldedSpeed",
+        "drones": "shields16lasers4",
+        "extras": "pvp",
+        "modules": ["SHD", "HP", "DMG", "SPC(speed)"],
+        "designs": "siege",
+        "gears": "pvp",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-sm1"
+          }
+        ],
+        "moduleSecondary": null,
+        "qfc": "pvp"
+      }
+    },
+    {
+      "id": "mimesis-mutiny",
+      "name": "Mimesis Mutiny",
+      "context": "MIMESIS",
+      "config1": {
+        "generators": "suicide",
+        "drones": "lasers",
+        "extras": "all",
+        "modules": ["ANY(dmg)"],
+        "designs": "pve",
+        "gears": "npc",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-al1"
+          }
+        ],
+        "moduleSecondary": "pve",
+        "qfc": "npc"
+      },
+      "config2": {
+        "generators": "suicide",
+        "drones": "shields16lasers4",
+        "extras": "all",
+        "modules": ["HP", "SHD", "DMG", "SPC(pen)"],
+        "designs": "pve",
+        "gears": "npc",
+        "protocols": [
+          {
+            "lootId": "equipment_aiprotocol_ai-r1"
+          }
+        ],
+        "moduleSecondary": "pve",
+        "qfc": "npc"
+      }
+    }
+  ]
+}

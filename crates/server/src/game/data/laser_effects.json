@@ -1,0 +1,200 @@
+{
+  "_source": "Each laser's damage a shot per context (the community wiki's), its set ladder on the ship",
+  "lasers": {
+    "equipment_weapon_laser_pr-l": {
+      "perShot": {
+        "NPC_OPEN": 250,
+        "NPC_BLACKLIGHT": 775,
+        "GATE": 250,
+        "BOSS": 250,
+        "PVP": 250
+      }
+    },
+    "equipment_weapon_laser_am-l": {
+      "base": 205,
+      "set": [[3, 25]],
+      "extraPct": {
+        "NPC_OPEN": 95,
+        "NPC_BLACKLIGHT": 95,
+        "GATE": 95
+      }
+    },
+    "equipment_weapon_laser_os-l": {
+      "base": 220,
+      "set": [
+        [1, 3],
+        [2, 6],
+        [3, 18],
+        [4, 21],
+        [5, 24],
+        [6, 27],
+        [7, 30],
+        [8, 33],
+        [9, 36],
+        [10, 39],
+        [11, 42],
+        [12, 45],
+        [13, 48],
+        [14, 50]
+      ]
+    },
+    "equipment_weapon_laser_lf-5-mf": {
+      "base": 452,
+      "set": [
+        [3, 10],
+        [4, 20],
+        [5, 28],
+        [6, 32],
+        [7, 36],
+        [8, 40],
+        [9, 42],
+        [10, 44],
+        [11, 46],
+        [12, 48],
+        [13, 49],
+        [14, 50]
+      ]
+    },
+    "equipment_weapon_laser_lf-5-al": {
+      "base": 245,
+      "set": [
+        [1, 3],
+        [2, 5],
+        [4, 8],
+        [5, 10],
+        [6, 12],
+        [9, 15],
+        [12, 20],
+        [16, 22],
+        [17, 24],
+        [18, 25]
+      ],
+      "setIn": ["PVP"]
+    },
+    "equipment_weapon_laser_lf-5": {
+      "base": 245
+    },
+    "equipment_weapon_laser_lf-4-md": {
+      "base": 230,
+      "perShot": {
+        "PVP": 235
+      }
+    },
+    "equipment_weapon_laser_lf-4-pd": {
+      "base": 230,
+      "perShot": {
+        "NPC_OPEN": 235,
+        "NPC_BLACKLIGHT": 235,
+        "GATE": 235,
+        "BOSS": 235
+      }
+    },
+    "equipment_weapon_laser_lf-4-hp": {
+      "base": 225
+    },
+    "equipment_weapon_laser_lf-4-unstable": {
+      "perShot": {
+        "NPC_OPEN": 174,
+        "NPC_BLACKLIGHT": 174,
+        "GATE": 174,
+        "BOSS": 174,
+        "PVP": 174
+      }
+    },
+    "equipment_weapon_laser_lf-4": {
+      "base": 200
+    },
+    "equipment_weapon_laser_caucasus": {
+      "base": 200,
+      "perShot": {
+        "NPC_OPEN": 250,
+        "NPC_BLACKLIGHT": 250,
+        "GATE": 250,
+        "BOSS": 250,
+        "PVP": 220
+      }
+    },
+    "equipment_weapon_laser_lf-3": {
+      "base": 175,
+      "extraPct": {
+        "NPC_OPEN": 15,
+        "NPC_BLACKLIGHT": 15,
+        "GATE": 15,
+        "BOSS": 15
+      }
+    },
+    "equipment_weapon_laser_lf-2": {
+      "base": 140
+    },
+    "equipment_weapon_laser_lf-1": {
+      "base": 65
+    },
+    "equipment_weapon_laser_mp-1": {
+      "perShot": {
+        "NPC_OPEN": 60,
+        "NPC_BLACKLIGHT": 60,
+        "GATE": 60,
+        "BOSS": 60,
+        "PVP": 70
+      }
+    },
+    "equipment_weapon_laser_sl-01": {
+      "perShot": {
+        "NPC_OPEN": 133,
+        "BOSS": 133
+      }
+    },
+    "equipment_weapon_laser_sl-02": {
+      "perShot": {
+        "NPC_OPEN": 157,
+        "BOSS": 157
+      }
+    },
+    "equipment_weapon_laser_sl-03": {
+      "perShot": {
+        "NPC_OPEN": 188,
+        "BOSS": 188
+      }
+    },
+    "equipment_weapon_laser_sll-01": {
+      "perShot": {
+        "NPC_OPEN": 130,
+        "BOSS": 130,
+        "PVP": 85
+      }
+    },
+    "equipment_weapon_laser_sll-02": {
+      "perShot": {
+        "NPC_OPEN": 145,
+        "BOSS": 145,
+        "PVP": 90
+      }
+    },
+    "equipment_weapon_laser_sll-03": {
+      "perShot": {
+        "NPC_OPEN": 185,
+        "BOSS": 185,
+        "PVP": 140
+      }
+    },
+    "equipment_weapon_laser_aa-1": {
+      "base": 180,
+      "perShot": {
+        "MIMESIS": 305
+      }
+    },
+    "equipment_weapon_laser_aap-1": {
+      "base": 225,
+      "perShot": {
+        "MIMESIS": 525
+      }
+    },
+    "equipment_weapon_laser_lf-p01": {
+      "base": 280
+    },
+    "equipment_weapon_laser_lf-px01": {
+      "base": 280,
+      "extraPct": 8
+    }
+  }
+}

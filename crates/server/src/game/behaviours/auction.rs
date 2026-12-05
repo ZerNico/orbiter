@@ -1,0 +1,310 @@
+//! Auto Auction: inside a slot's last minutes
+//! (as set), the lots set to bid on get a bid, one at a time: the max at once, or the smallest
+//! raise over the highest bid up to it. A lot we lead is left alone; outbid, it's bid on again.
+//! A refused lot waits until it changes. The list comes every 5 minutes, every 15 s near a
+//! window.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use orbiter_protocol::BaseKey;
+
+use crate::api::{AuctionSettings, AuctionSlot, Profile};
+use crate::game::bot::Orders;
+use crate::game::said::Said;
+use crate::game::world::{Lot, Ms, World, due, secs_left};
+
+/// A list or bid unanswered this long counts as lost.
+const ANSWER_TIMEOUT: Ms = 10_000;
+/// The list asked again this often near a window, and otherwise.
+const FAST_REFRESH: Ms = 15_000;
+const SLOW_REFRESH: Ms = 300_000;
+/// "Near" a window: this many seconds before it opens.
+const NEAR: i64 = 60;
+/// The smallest bid.
+const MIN_BID: i64 = 10_000;
+/// After a too-fast refusal, no bid for this long.
+const TOO_FAST_WAIT: Ms = 5000;
+
+#[derive(Debug, PartialEq, Clone)]
+pub enum AuctionOrder {
+    List,
+    Bid {
+        loot: String,
+        kind: String,
+        price: i64,
+    },
+}
+
+#[derive(Default)]
+pub struct AutoAuction {
+    list_asked: Option<(Ms, u32)>,
+    /// The bid waiting for its answer: the answers counted then, when, its lot.
+    bid: Option<(u32, Ms, String)>,
+    hold_for_list_after: Option<u32>,
+    refresh_now: bool,
+    too_fast_at: Option<Ms>,
+    /// Lots refused, as they were then (highest bid, by whom, ours); lots we lead.
+    refused: BTreeMap<String, (i64, i32, i64)>,
+    leading: BTreeSet<String>,
+    said: BTreeMap<String, Said>,
+}
+
+/// The slots: their settings, wire name and label.
+fn slots(s: &AuctionSettings) -> [(&AuctionSlot, &'static str, &'static str); 3] {
+    [
+        (&s.hourly, "hour", "hourly"),
+        (&s.daily, "day", "daily"),
+        (&s.weekly, "week", "weekly"),
+    ]
+}
+
+fn window(slot: &AuctionSlot) -> i64 {
+    i64::from(slot.before_min) * 60 + i64::from(slot.before_s)
+}
+
+impl AutoAuction {
+    pub fn tick(&mut self, world: &World, profile: &Profile, now: Ms, orders: &mut Orders) {
+        let s = &profile.behaviours.auction;
+        if !s.enabled {
+            self.refresh_now = true;
+            return;
+        }
+        // Seconds left in slot `i` (of [`slots`]), counted down from the last list.
+        let left = |i: usize| -> Option<i64> {
+            let at = world.auction.at?;
+            let left = world.auction.left[i];
+            (left >= 0).then(|| secs_left(left, at, now).max(0))
+        };
+        if self
+            .list_asked
+            .is_some_and(|(at, lists)| world.auction.lists > lists || now >= at + ANSWER_TIMEOUT)
+        {
+            self.list_asked = None;
+        }
+        if let Some((answers, sent, lot)) = self.bid.take() {
+            match world.auction.answer.filter(|&(seq, ..)| seq > answers) {
+                Some((_, true, _)) => {
+                    self.leading.insert(lot);
+                }
+                Some((_, false, key)) => {
+                    if is_too_fast(key) {
+                        self.too_fast_at = Some(now);
+                    } else {
+                        let state = (world.auction.lots.iter())
+                            .find(|l| key_of(l) == lot)
+                            .map_or((-1, -1, -1), state);
+                        self.refused.insert(lot.clone(), state);
+                        tracing::info!(
+                            "auction: bid on {lot} refused ({key:?}); skipping it until it changes"
+                        );
+                    }
+                }
+                None if now >= sent + ANSWER_TIMEOUT => {
+                    tracing::info!("auction: no answer to the bid on {lot}, asking for the list");
+                    self.refresh_now = true;
+                    self.hold_for_list_after = Some(world.auction.lists);
+                }
+                None => {
+                    self.bid = Some((answers, sent, lot));
+                    return;
+                }
+            }
+        }
+        let near = slots(s).iter().enumerate().any(|(i, (slot, ..))| {
+            slot.enabled && left(i).is_some_and(|l| l <= window(slot) + NEAR)
+        });
+        let interval = if near { FAST_REFRESH } else { SLOW_REFRESH };
+        let refresh = self.refresh_now || due(world.auction.at, interval, now);
+        if self.list_asked.is_none() && refresh {
+            orders.auction.push(AuctionOrder::List);
+            self.list_asked = Some((now, world.auction.lists));
+            self.refresh_now = false;
+        }
+        if !due(self.too_fast_at, TOO_FAST_WAIT, now) || world.auction.at.is_none() {
+            return;
+        }
+        if let Some(after) = self.hold_for_list_after {
+            if world.auction.lists <= after {
+                return;
+            }
+            self.hold_for_list_after = None;
+        }
+        for (i, (slot, kind, label)) in slots(s).into_iter().enumerate() {
+            let open = left(i).is_some_and(|l| l > 0 && l <= window(slot));
+            if !slot.enabled || !open {
+                continue;
+            }
+            if let Some((order, lot)) = self.pick(world, s, slot, kind, label) {
+                orders.auction.push(order);
+                let answers = world.auction.answer.map_or(0, |(seq, ..)| seq);
+                self.bid = Some((answers, now, lot));
+                return;
+            }
+        }
+    }
+
+    /// The first lot of the slot to bid on, and how much; with its key.
+    fn pick(
+        &mut self,
+        world: &World,
+        s: &AuctionSettings,
+        slot: &AuctionSlot,
+        kind: &str,
+        label: &str,
+    ) -> Option<(AuctionOrder, String)> {
+        let me = world.hero_id().unwrap_or(0);
+        let credits = world.hero.as_ref().map_or(-1, |h| h.credits);
+        for lot in world.auction.lots.iter().filter(|l| l.kind == kind) {
+            let Some(entry) = slot.items.get(&lot.loot).filter(|e| e.bid) else {
+                continue;
+            };
+            let key = key_of(lot);
+            let name = format!("{} ({label})", lot.loot);
+            let leads = (me != 0 && lot.highest > 0 && lot.highest_by == me)
+                || (lot.mine > 0 && lot.mine == lot.highest);
+            if leads {
+                self.leading.insert(key.clone());
+                self.say(&key, format!("skip {name}: you lead"));
+                continue;
+            }
+            if self.leading.remove(&key) {
+                tracing::info!("auction: outbid on {name}, bidding again");
+            }
+            if let Some(was) = self.refused.get(&key) {
+                if *was == state(lot) {
+                    continue;
+                }
+                self.refused.remove(&key);
+            }
+            let max = i64::from(entry.max_bid);
+            let price = if s.bid_max {
+                max
+            } else {
+                let step = i64::from(s.raise_step).max(MIN_BID);
+                max.min((lot.highest.max(0) + step).max(MIN_BID))
+            };
+            if price < MIN_BID {
+                self.say(
+                    &key,
+                    format!("skip {name}: max {max} is below the {MIN_BID} minimum"),
+                );
+                continue;
+            }
+            if price <= lot.highest {
+                self.say(
+                    &key,
+                    format!(
+                        "skip {name}: the highest bid {} reached your max {max}",
+                        lot.highest
+                    ),
+                );
+                continue;
+            }
+            // Only the raise over our own bid is charged.
+            let need = price - lot.mine.max(0);
+            if credits >= 0 && need > credits {
+                self.say(
+                    &key,
+                    format!("skip {name}: not enough credits (needs {need}, have {credits})"),
+                );
+                continue;
+            }
+            self.said.remove(&key);
+            tracing::info!("auction: bidding {price} on {name}");
+            let order = AuctionOrder::Bid {
+                loot: lot.loot.clone(),
+                kind: lot.kind.clone(),
+                price,
+            };
+            return Some((order, key));
+        }
+        None
+    }
+
+    /// Logs `what` about `key`, when that changed.
+    fn say(&mut self, key: &str, what: String) {
+        self.said
+            .entry(key.to_owned())
+            .or_default()
+            .say("auction", &what);
+    }
+}
+
+fn key_of(lot: &Lot) -> String {
+    format!("{}|{}", lot.kind, lot.loot)
+}
+
+fn state(lot: &Lot) -> (i64, i32, i64) {
+    (lot.highest, lot.highest_by, lot.mine)
+}
+
+fn is_too_fast(key: BaseKey) -> bool {
+    matches!(
+        key,
+        BaseKey::too_fast | BaseKey::auction_bid_toofast | BaseKey::auction_buy_toofast
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::AuctionLot;
+    use crate::game::testing::with_hero;
+    use orbiter_protocol::ShipInitializationCommand;
+
+    fn lot(loot: &str, highest: i64, by: i32, mine: i64) -> Lot {
+        Lot {
+            loot: loot.into(),
+            kind: "hour".into(),
+            group: "ships".into(),
+            highest,
+            highest_by: by,
+            mine,
+            buy_now: None,
+        }
+    }
+
+    #[test]
+    fn raises_inside_the_window_and_leaves_a_lot_it_leads() {
+        let mut world = with_hero(ShipInitializationCommand {
+            userId: 7,
+            credits: 1_000_000,
+            ..Default::default()
+        });
+        let mut profile = Profile::default();
+        let a = &mut profile.behaviours.auction;
+        (a.enabled, a.hourly.enabled) = (true, true);
+        let entry = AuctionLot {
+            bid: true,
+            max_bid: 100_000,
+            group: String::new(),
+        };
+        a.hourly.items.insert("ship_goliath".into(), entry);
+        let mut auction = AutoAuction::default();
+        let mut tick = |world: &World, now| {
+            let mut orders = Orders::default();
+            auction.tick(world, &profile, now, &mut orders);
+            orders.auction
+        };
+        assert_eq!(tick(&world, 0), vec![AuctionOrder::List]);
+        // 90 s left: not in the last minute yet.
+        world.auction.lots = vec![lot("ship_goliath", 50_000, 3, 0)];
+        world.auction.left = [90, 5000, 50_000];
+        (world.auction.at, world.auction.lists) = (Some(1000), 1);
+        assert_eq!(tick(&world, 2000), vec![]);
+        // 40 s later, inside: 50,000 + 10,000 (and the list again, as near a window).
+        let bid = |price| AuctionOrder::Bid {
+            loot: "ship_goliath".into(),
+            kind: "hour".into(),
+            price,
+        };
+        assert_eq!(tick(&world, 41_000), vec![AuctionOrder::List, bid(60_000)]);
+        // Accepted, and we lead: nothing more.
+        world.auction.answer = Some((1, true, BaseKey::default()));
+        world.auction.lots = vec![lot("ship_goliath", 60_000, 7, 60_000)];
+        assert_eq!(tick(&world, 42_000), vec![]);
+        // Outbid: again, over the new highest.
+        world.auction.lots = vec![lot("ship_goliath", 80_000, 3, 60_000)];
+        assert_eq!(tick(&world, 43_000), vec![bid(90_000)]);
+    }
+}

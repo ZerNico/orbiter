@@ -1,0 +1,14 @@
+{
+  "name": "@orbiter/desktop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "web": "pnpm -C ../web exec vite --port 5175 --strictPort",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

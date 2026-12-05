@@ -1,0 +1,3 @@
+{
+  "ignorePatterns": ["apps/web/src/generated/**", ".claude/**"]
+}

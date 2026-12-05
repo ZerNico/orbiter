@@ -1,0 +1,466 @@
+//! The hangar's news: ships and their fit, the inventory, N.O.V.A. captains and the assembly.
+
+use std::collections::BTreeMap;
+
+use orbiter_protocol::Message;
+
+use super::{Ms, World};
+
+/// The equipment answer for an action the server takes from the Unity client only.
+pub const UNITY_ONLY: &str = "Unity client only";
+
+impl World {
+    /// A template recipe's state, and how many are in the making.
+    fn note_recipe(
+        &mut self,
+        loot: &str,
+        status: Option<&orbiter_protocol::AnyAssemblyRecipeStatusModule>,
+    ) {
+        self.recipes.insert(loot.to_owned(), recipe(status));
+        self.recipe_builds
+            .insert(loot.to_owned(), recipe_build(status));
+    }
+
+    /// The ship flown, as the roster says.
+    pub fn flown_ship(&self) -> Option<i64> {
+        (self.hangar_ships.iter())
+            .find(|(_, _, active)| *active)
+            .map(|(id, _, _)| *id)
+    }
+
+    /// The equipment answer that came at `at` or after: whether it was done, and why not.
+    pub fn equip_answer_since(&self, at: Ms) -> Option<(bool, &str)> {
+        (self.equip_answer.as_ref())
+            .filter(|(t, _, _)| *t >= at)
+            .map(|(_, ok, why)| (*ok, why.as_str()))
+    }
+
+    /// [`World::apply`] for these messages.
+    pub(super) fn apply_hangar(&mut self, message: &Message, now: Ms) {
+        match message {
+            Message::CaptainRosterListCommand(roster) => {
+                self.nova.captains = (roster.captainList.iter().flatten())
+                    .map(|c| {
+                        let perks = (c.perkList.iter().flatten())
+                            .map(|p| Perk {
+                                kind: p.perkTypeId.clone(),
+                                bonus: p.perkModifier,
+                                id: p.perkId,
+                                level: p.level,
+                                max_level: p.levelMax,
+                            })
+                            .collect();
+                        let captain = Captain {
+                            name: c.captainName.clone(),
+                            energy: c.captainEnergy,
+                            max_energy: c.maxEnergy,
+                            perks,
+                        };
+                        (c.captainId, captain)
+                    })
+                    .collect();
+                self.nova.equipped = (roster.captainList.iter().flatten())
+                    .find(|c| c.isSelected)
+                    .map_or(0, |c| c.captainId);
+                tracing::info!(
+                    "nova: {} captains, equipped {}",
+                    self.nova.captains.len(),
+                    self.nova.equipped
+                );
+            }
+            // Equipped, or the one equipped taken off.
+            Message::CaptainUpdateActiveBackCommand(back) if back.result => {
+                let off = self.nova.equipped == back.captainId;
+                self.nova.equipped = if off { 0 } else { back.captainId };
+                // The energy said was the last captain's.
+                self.nova.energy = None;
+                self.nova.changes += 1;
+            }
+            Message::EnergyUpdateCommand(energy) => {
+                self.nova.energy = Some((energy.currentCaptainEnergy, energy.maxCaptainEnergy));
+            }
+            Message::UserInventoryModule(inventory) => {
+                self.inventory = (inventory.inventoryItemModules.iter().flatten())
+                    .map(|i| (i.itemId, Item::of(i)))
+                    .collect();
+                self.discounts = Some((
+                    inventory.activePremiumDiscount,
+                    inventory.activeRebateSubDiscount,
+                    inventory.activeHappyUpgradeDiscount,
+                ));
+            }
+            Message::InventoryItemUpdatedCommand(update) => {
+                if let Some(i) = &update.item {
+                    self.inventory.insert(i.itemId, Item::of(i));
+                }
+            }
+            Message::InventoryItemModifyCommand(modify) => {
+                if let Some(item) = self.inventory.get_mut(&modify.itemId) {
+                    item.amount = modify.quantity;
+                    item.hangar = modify.hangarId;
+                }
+            }
+            Message::InventoryItemRemovedCommand(removed) => {
+                self.inventory.remove(&removed.itemId);
+            }
+            Message::EquipReadyCommand(ready) => {
+                if self.equip_ready != ready.ready {
+                    tracing::info!(
+                        "equipment: {}",
+                        if ready.ready { "docked" } else { "undocked" }
+                    );
+                }
+                self.equip_ready = ready.ready;
+            }
+            Message::HangarShipsCommand(hangar) => {
+                // Its items (when it has them; the inventory, `UserInventoryModule`, has their
+                // rest): their rolls.
+                let items: Vec<_> = (hangar.items.iter().flatten())
+                    .flat_map(|pack| pack.items.iter().flatten())
+                    .collect();
+                if !items.is_empty() {
+                    self.station_modules = (items.iter())
+                        .filter(|i| i.lootType.ends_with("StationModuleType"))
+                        .map(|i| {
+                            let module = HangarModule {
+                                loot: i.lootId.clone(),
+                                hp: i.currentHitPoints,
+                                hp_max: i.maxHitPoints,
+                                repair_cost: i.moduleRepairCosts,
+                            };
+                            (i.itemid, module)
+                        })
+                        .collect();
+                    self.station_modules_at = Some(now);
+                    self.rolls = (items.into_iter())
+                        .map(|i| (i.itemid, rolls(&i.modifiers)))
+                        .collect();
+                }
+                self.hangar_ships = (hangar.ships.iter().flatten())
+                    .map(|s| (s.shipId, s.lootId.clone(), s.isActive))
+                    .collect();
+                self.drone_kinds = (hangar.drones.iter().flatten())
+                    .map(|d| (d.droneId, d.lootId.clone()))
+                    .collect();
+                self.pet_slots = (hangar.petView.as_ref())
+                    .map(|p| {
+                        [
+                            ("lasers", p.maxLaserSlots),
+                            ("generators", p.maxGeneratorSlots),
+                            ("gears", p.maxGearSlots),
+                            ("protocols", p.maxProtocolSlots),
+                            ("heat", p.maxHeatSlots),
+                        ]
+                        .into_iter()
+                        .filter_map(|(row, n)| Some((row, usize::try_from(n).ok()?)))
+                        .collect()
+                    })
+                    .unwrap_or_default();
+                self.hangar_ships_at = Some(now);
+            }
+            Message::HangarShipActivateShipCommand(answer) => {
+                let ok = answer.result == 1;
+                let loot = answer.currentShipLootId.clone();
+                tracing::info!(
+                    "hangar: ship activation {} (flying {loot})",
+                    if ok { "done" } else { "refused" }
+                );
+                if ok {
+                    for (_, ship, active) in &mut self.hangar_ships {
+                        *active = *ship == loot;
+                    }
+                }
+                self.ship_activated = Some((ok, loot, now));
+            }
+            Message::HangarShipEquipmentCommand(e) => {
+                let mut configs: [Fit; 2] = Default::default();
+                for c in e.shipConfigs.iter().flatten() {
+                    let Some(fit) = configs.get_mut(c.setId.wrapping_sub(1) as usize) else {
+                        continue;
+                    };
+                    for (row, list) in [
+                        ("lasers", &c.laser),
+                        ("heavy_guns", &c.rocket),
+                        ("cannons", &c.cannon),
+                        ("cannon_shields", &c.cannonShield),
+                        ("generators", &c.generators),
+                        ("extras", &c.extra),
+                        ("ship_upgrades", &c.upgrades),
+                        ("drives", &c.drive),
+                        ("lenses", &c.lens),
+                        ("QuantumFluidCore", &c.QuantumFluidCore),
+                    ] {
+                        fit.ship.insert(row, ids(list));
+                    }
+                }
+                for c in e.petConfigs.iter().flatten() {
+                    let Some(fit) = configs.get_mut(c.setId.wrapping_sub(1) as usize) else {
+                        continue;
+                    };
+                    for (row, list) in [
+                        ("lasers", &c.laser),
+                        ("generators", &c.generator),
+                        ("gears", &c.gear),
+                        ("protocols", &c.protocol),
+                        ("heat", &c.heat),
+                    ] {
+                        fit.pet.insert(row, ids(list));
+                    }
+                }
+                let mut drones = Vec::new();
+                for c in e.droneConfigs.iter().flatten() {
+                    let Some(fit) = configs.get_mut(c.setId.wrapping_sub(1) as usize) else {
+                        continue;
+                    };
+                    for d in c.setDroneEquipment.iter().flatten() {
+                        fit.drones.insert((d.droneId, "default"), ids(&d.defaults));
+                        fit.drones.insert((d.droneId, "design"), ids(&d.design));
+                        drones.push((d.position, d.droneId));
+                    }
+                }
+                drones.sort();
+                drones.dedup();
+                self.drones = drones.into_iter().map(|(_, id)| id).collect();
+                self.equipment = Some(Equipment {
+                    ship: e.shipId,
+                    hangar: e.hangarId,
+                    loot: e.lootId.clone(),
+                    active: e.currentConfigId,
+                    configs,
+                    extras: [e.extrasSlotsSize1, e.extrasSlotsSize2]
+                        .map(|n| usize::try_from(n).unwrap_or(0)),
+                    at: now,
+                });
+            }
+            Message::HangarShipRepairModuleCommand(answer) => {
+                tracing::info!(
+                    "hangar: station module {} repair {}",
+                    answer.itemId,
+                    if answer.resultId == 1 {
+                        "done"
+                    } else {
+                        "refused"
+                    }
+                );
+                if answer.resultId == 1
+                    && let Some(m) = self.station_modules.get_mut(&answer.itemId)
+                {
+                    m.hp = answer.currentHitPoints;
+                    m.hp_max = answer.maxHitPoints.max(m.hp_max);
+                }
+            }
+            // The server takes this action from the Unity client only (an equipment move).
+            Message::AllowUnityOnlyCommand(_) => {
+                self.equip_answer = Some((now, false, UNITY_ONLY.into()));
+            }
+            Message::HangarShipMoveItemsCommand(answer) => {
+                let why = reason(answer.errorMessage.as_deref());
+                self.equip_answer = Some((now, answer.result == 1, why));
+            }
+            Message::HangarShipClearConfigCommand(answer) => {
+                let why = reason(answer.errorMessage.as_deref());
+                self.equip_answer = Some((now, answer.resultId == 1, why));
+            }
+            Message::HangarShipLoadConfigCommand(answer) => {
+                let why = reason(answer.title.as_deref());
+                self.equip_answer = Some((now, answer.resultId == 1, why));
+            }
+            Message::HangarShipSaveConfigCommand(answer) => {
+                let why = reason(answer.title.as_deref());
+                self.equip_answer = Some((now, answer.resultId == 1, why));
+            }
+            Message::AssemblyRecipeContentModule(content) => {
+                // The whole list: upgrades not in it are over.
+                if !content.recipes.is_empty() {
+                    self.upgrades.clear();
+                }
+                for r in content.recipes.iter().flatten() {
+                    if r.targetItemId == 0 {
+                        self.note_recipe(&r.recipeLootId, r.status.as_deref());
+                    } else {
+                        let key = (r.recipeLootId.clone(), r.targetItemId);
+                        self.upgrades.insert(key, recipe(r.status.as_deref()));
+                    }
+                }
+                if !content.recipes.is_empty() {
+                    tracing::info!("assembly: {} recipes", self.recipes.len());
+                }
+            }
+            Message::AssemblyRecipeStatusUpdateCommand(update) => {
+                if update.targetItemId == 0 {
+                    self.note_recipe(&update.lootId, update.status.as_deref());
+                } else {
+                    let key = (update.lootId.clone(), update.targetItemId);
+                    self.upgrades.insert(key, recipe(update.status.as_deref()));
+                }
+            }
+            Message::AssemblyRecipeRemoveCommand(removed) => {
+                // Every one of that recipe, upgrades too.
+                for r in removed.recipes.iter().flatten() {
+                    self.recipes.remove(&r.lootId);
+                    self.recipe_builds.remove(&r.lootId);
+                    self.upgrades.retain(|(id, _), _| *id != r.lootId);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The N.O.V.A. captains, as the server last said.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Nova {
+    /// By id (`CaptainRosterListCommand`), the one equipped (0: none), and its energy now and at
+    /// most (`EnergyUpdateCommand`).
+    pub captains: BTreeMap<i32, Captain>,
+    pub equipped: i32,
+    pub energy: Option<(i32, i32)>,
+    /// How many captain changes the server confirmed.
+    pub changes: u32,
+}
+
+/// A config's fit: item ids by row (`slotSet` token), for the ship, the P.E.T. and each drone
+/// (its `default` row, by drone id).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Fit {
+    pub ship: BTreeMap<&'static str, Vec<i64>>,
+    pub pet: BTreeMap<&'static str, Vec<i64>>,
+    /// Per drone (by id) and row (`default`, `design`).
+    pub drones: BTreeMap<(i32, &'static str), Vec<i64>>,
+}
+
+/// A ship's equipment: configs 1 and 2, the active one, since when.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Equipment {
+    pub ship: i64,
+    pub hangar: i64,
+    pub loot: String,
+    pub active: i32,
+    pub configs: [Fit; 2],
+    /// Each config's extras slots (`extrasSlotsSize1/2`, the slot CPUs fitted counted); 0: not
+    /// known.
+    pub extras: [usize; 2],
+    pub at: Ms,
+}
+
+fn ids(list: &[i32]) -> Vec<i64> {
+    list.iter()
+        .map(|&i| i64::from(i))
+        .filter(|&i| i != 0)
+        .collect()
+}
+
+/// An item's rolls from its `modifiers` (`DAMAGE,20;HITCHANCE_ROCKET,-3`), each code
+/// by its full name (`XP` is `EXPERIENCE`).
+pub fn rolls(modifiers: &str) -> Vec<(String, i32)> {
+    (modifiers.split(';'))
+        .filter_map(|part| {
+            let (code, value) = part.split_once(',')?;
+            let code = match code.trim() {
+                "XP" => "EXPERIENCE",
+                code => code,
+            };
+            Some((code.to_owned(), value.trim().parse().ok()?))
+        })
+        .collect()
+}
+
+/// A refusal's reason, from its `BaseStackCommand`.
+fn reason(why: Option<&orbiter_protocol::BaseStackCommand>) -> String {
+    why.map(|w| {
+        if w.stringBasekey.is_empty() {
+            format!("{:?}", w.enumBaseKey)
+        } else {
+            w.stringBasekey.clone()
+        }
+    })
+    .unwrap_or_default()
+}
+
+/// A clan battle station module in the hangar: its hit points, most, and the credits to
+/// repair it.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct HangarModule {
+    pub loot: String,
+    pub hp: i32,
+    pub hp_max: i32,
+    pub repair_cost: f64,
+}
+
+impl HangarModule {
+    /// Destroyed: no hit points left.
+    pub fn destroyed(&self) -> bool {
+        self.hp_max > 0 && self.hp <= 0
+    }
+}
+
+/// An inventory item: what it is (`lootId`), how many, its upgrade level (0 for a new one) and
+/// the hangar it's fitted in (0: none).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Item {
+    pub loot: String,
+    pub amount: i64,
+    pub level: i32,
+    pub hangar: i64,
+}
+
+impl Item {
+    fn of(i: &orbiter_protocol::InventoryItemModule) -> Self {
+        Self {
+            loot: i.lootId.clone(),
+            amount: i.amount,
+            level: i.upgradeLevel,
+            hangar: i.hangarId,
+        }
+    }
+}
+
+/// What an assembly recipe is doing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Recipe {
+    Available,
+    Building,
+    Ready,
+    Unavailable,
+}
+
+/// How many of a recipe are in the making, and how often it was built.
+fn recipe_build(status: Option<&orbiter_protocol::AnyAssemblyRecipeStatusModule>) -> (i64, i32) {
+    use orbiter_protocol::AnyAssemblyRecipeStatusModule as S;
+    match status {
+        Some(S::AssemblyRecipeBuildStatusModule(b)) => (b.buildAmount, b.prevBuildCount),
+        Some(S::AssemblyRecipeReadyToCollectStatusModule(r)) => (r.buildAmount, r.prevBuildCount),
+        Some(S::AssemblyRecipeAvailableStatusModule(a)) => (0, a.currentBuildCount),
+        _ => (0, 0),
+    }
+}
+
+fn recipe(status: Option<&orbiter_protocol::AnyAssemblyRecipeStatusModule>) -> Recipe {
+    use orbiter_protocol::AnyAssemblyRecipeStatusModule as S;
+    match status {
+        Some(S::AssemblyRecipeBuildStatusModule(_)) => Recipe::Building,
+        Some(S::AssemblyRecipeReadyToCollectStatusModule(_)) => Recipe::Ready,
+        Some(S::AssemblyRecipeUnavailableStatusModule(_)) => Recipe::Unavailable,
+        _ => Recipe::Available,
+    }
+}
+
+/// A N.O.V.A. captain: its name, energy, and perks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Captain {
+    pub name: String,
+    pub energy: i32,
+    pub max_energy: i32,
+    pub perks: Vec<Perk>,
+}
+
+/// A captain's perk (`CaptainPerkCommand`): its type (like `perk_general_hp`), bonus, id, and
+/// level of how many.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Perk {
+    pub kind: String,
+    pub bonus: f32,
+    pub id: i32,
+    pub level: i32,
+    pub max_level: i32,
+}

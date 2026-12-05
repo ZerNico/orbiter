@@ -1,0 +1,24 @@
+{
+  "name": "orbiter",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c blue,magenta \"cargo run -p orbiter\" \"pnpm -C apps/web dev\"",
+    "dev:desktop": "pnpm -C apps/desktop dev",
+    "build": "pnpm -C apps/web build && cargo build --release -p orbiter",
+    "build:desktop": "pnpm -C apps/desktop build",
+    "fmt": "cargo fmt --all && oxfmt .",
+    "proto:update": "node scripts/proto-update.mjs",
+    "release": "node scripts/release.mjs",
+    "check": "pnpm check:rust && pnpm check:web",
+    "check:rust": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
+    "check:web": "oxfmt --check . && oxlint --type-aware --deny-warnings && pnpm -r typecheck && pnpm -C apps/web test"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.7",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
+    "oxlint-tsgolint": "^7.0.2009"
+  },
+  "packageManager": "pnpm@10.33.2"
+}

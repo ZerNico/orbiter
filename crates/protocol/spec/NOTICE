@@ -1,0 +1,3 @@
+`darkorbit-protocol-56efb18b.json` is the protocol spec of the DarkOrbit client DarkOrbit_Version1.1.119 (protocol hash
+56efb18becec3a2f2fb0412dfc20c2fb), read from the client's `GameAssembly.dll` and `global-metadata.dat` by
+`orbiter-protocol extract` (`crates/protocol-tool`). Regenerate with `pnpm proto:update`; see the README's Game protocol section.

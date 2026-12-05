@@ -1,0 +1,18 @@
+# docker compose up -d, then open http://<host>:7419 and log in with ORBITER_PASSWORD (see README.md).
+# Put it behind your reverse proxy for TLS; it sends the session cookie as Secure when the proxy
+# says the request came over https (X-Forwarded-Proto).
+services:
+  orbiter:
+    image: ghcr.io/zernico/orbiter:${ORBITER_VERSION:-latest}
+    # `docker compose up -d --build` builds it from this checkout instead.
+    build: .
+    ports:
+      - "7419:7419"
+    environment:
+      ORBITER_PASSWORD: ${ORBITER_PASSWORD:?set ORBITER_PASSWORD, for example in a .env file here}
+    volumes:
+      - orbiter-data:/data
+    restart: unless-stopped
+
+volumes:
+  orbiter-data:
