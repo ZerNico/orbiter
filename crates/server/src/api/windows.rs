@@ -77,7 +77,7 @@ pub struct ClanOutcome {
 }
 
 /// One of the In-Game Windows: the game's windows, read and worked from Orbiter.
-#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum GameWindow {

@@ -40,14 +40,7 @@ pub(super) fn equipment(page: &mut WindowPage, world: &World, now: Ms) {
         ..Kpi::new("Ship", dash(loot.as_deref().map(item_name)))
     });
     let Some(e) = &world.equipment else {
-        page.waiting = wait(
-            if world.equip_ready {
-                "Reading the fit…"
-            } else {
-                "Fit not read yet · dock to read it"
-            },
-            None,
-        );
+        page.waiting = wait("Reading the fit…", None);
         return;
     };
     page.age = age("read", e.at, now);
@@ -210,7 +203,7 @@ pub(super) fn hangar(page: &mut WindowPage, world: &World, now: Ms) {
     }
     let Some(at) = world.hangar_ships_at else {
         page.waiting = wait(
-            "No roster yet",
+            "Reading the roster…",
             Some(primary("Refresh roster", HangarAction::HangarList)),
         );
         return;
@@ -262,7 +255,7 @@ pub(super) fn warp(page: &mut WindowPage, world: &World, now: Ms) {
         .push(plain("Refresh", HangarAction::WarpRefresh));
     let Some(o) = world.seen.warp.as_ref() else {
         page.waiting = wait(
-            "No offer yet",
+            "Reading the offer…",
             Some(primary("Refresh", HangarAction::WarpRefresh)),
         );
         return;

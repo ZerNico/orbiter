@@ -22,7 +22,7 @@ fn clan_record<'a>(page: &mut WindowPage, world: &'a World, now: Ms) -> Option<&
                 wait("Asked; the server can take a minute", None)
             }
             _ => wait(
-                "The clan record hasn't been read yet",
+                "Reading the clan record…",
                 Some(primary("Refresh", ClanAction::Refresh)),
             ),
         };
@@ -385,7 +385,7 @@ pub(super) fn clan_bases(page: &mut WindowPage, world: &World, now: Ms) {
     page.actions.push(plain("Refresh", ClanAction::Stations));
     let Some(b) = &world.clan.bases else {
         page.waiting = wait(
-            "Stations not received yet",
+            "Reading the stations…",
             Some(primary("Refresh", ClanAction::Stations)),
         );
         return;
@@ -457,7 +457,7 @@ pub(super) fn clan_bases_log(page: &mut WindowPage, world: &World, now: Ms) {
         .push(plain("Refresh", ClanAction::Log { more: false }));
     let Some(log) = &world.clan.log else {
         page.waiting = wait(
-            "No page loaded yet",
+            "Reading the log…",
             Some(primary("Refresh", ClanAction::Log { more: false })),
         );
         return;
@@ -782,7 +782,7 @@ mod tests {
     fn the_bases_log_loads_its_pages_and_a_search_finds_clans() {
         let mut world = in_clan(&[]);
         let v = view(GameWindow::ClanBasesLogs, &world, None, &context(), 0);
-        assert_eq!(waiting(&v).as_deref(), Some("No page loaded yet"));
+        assert_eq!(waiting(&v).as_deref(), Some("Reading the log…"));
         let more = ClanAction::Log { more: true };
         assert_eq!(
             act_at(more.clone(), &mut world, 0),

@@ -21,7 +21,7 @@ pub(super) fn auction(page: &mut WindowPage, world: &World, now: Ms) {
         .push(plain("Query list", ShopAction::AuctionList));
     if world.auction.at.is_none() && world.auction.lots.is_empty() {
         page.waiting = wait(
-            "No list yet",
+            "Reading the list…",
             Some(primary("Query list", ShopAction::AuctionList)),
         );
         return;
@@ -281,8 +281,13 @@ pub(super) fn dark_shop(page: &mut WindowPage, world: &World) {
         }
     }
     if page.sections.is_empty() {
+        let listed = (crate::game::shop::TABS.iter()).all(|t| world.shop.tabs.contains_key(*t));
         page.waiting = wait(
-            "None in the shop lists loaded · the Shop page loads them",
+            if listed {
+                "No real-money items"
+            } else {
+                "Reading the shop lists…"
+            },
             None,
         );
     }

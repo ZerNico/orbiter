@@ -39,6 +39,7 @@ impl World {
     pub(super) fn apply_hangar(&mut self, message: &Message, now: Ms) {
         match message {
             Message::CaptainRosterListCommand(roster) => {
+                self.nova.roster_at = Some(now);
                 self.nova.captains = (roster.captainList.iter().flatten())
                     .map(|c| {
                         let perks = (c.perkList.iter().flatten())
@@ -323,6 +324,8 @@ pub struct Nova {
     /// By id (`CaptainRosterListCommand`), the one equipped (0: none), and its energy now and at
     /// most (`EnergyUpdateCommand`).
     pub captains: BTreeMap<i32, Captain>,
+    /// When the roster last came.
+    pub roster_at: Option<Ms>,
     pub equipped: i32,
     pub energy: Option<(i32, i32)>,
     /// How many captain changes the server confirmed.

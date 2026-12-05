@@ -1,7 +1,7 @@
 // An In-Game Window's page as the server builds it: a strip of key numbers, then sections of
 // cards, tiles, strips of slots or tables, each item with its one main button on the right,
 // the rest in its ⋯ menu, its inputs beside the button they go in, and why a button can't be
-// used beside it. Before the game has answered: skeletons and the one button that asks.
+// used beside it. While it's read: skeletons and the button that asks again.
 
 import { AlertDialog, createConfirm } from "@ui-sdk/react/alert-dialog";
 import { Button as BaseButton } from "@ui-sdk/react/button";
@@ -161,7 +161,7 @@ export function Segments({
   );
 }
 
-/** Not received yet: skeleton cards and the one button that asks; else a quiet dashed box. */
+/** Being read: skeleton cards and the button that asks again; else a quiet dashed box. */
 function Waiting({ page, runner }: { page: WindowPage; runner: Runner }) {
   const w = page.waiting!;
   if (!w.act) return <Empty text={w.text} />;
@@ -181,7 +181,7 @@ function Waiting({ page, runner }: { page: WindowPage; runner: Runner }) {
       </div>
       <div className="flex items-center justify-center gap-3 text-muted">
         <span>{w.text}</span>
-        <ActButton act={{ ...w.act, style: "primary" }} runner={runner} />
+        <ActButton act={{ ...w.act, style: "plain" }} runner={runner} />
       </div>
     </div>
   );
@@ -302,8 +302,10 @@ function SectionView({
               pick={(id) => {
                 setTab(id);
                 const t = section.tabs.find((x) => x.id === id);
-                // A hangar is switched in the game; a shop tab only shows until its list is asked.
-                if (t?.act && t.switch) void runner.run(t.act, {});
+                // A hangar is switched in the game; a shop tab with no list yet asks for it.
+                const unread = !section.items.some((i) => i.group === id);
+                if (t?.act && (t.switch || (unread && !runner.off(t.act))))
+                  void runner.run(t.act, {});
               }}
             />
           )}

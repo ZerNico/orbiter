@@ -30,7 +30,7 @@ pub(super) fn dispatch(page: &mut WindowPage, world: &World, now: Ms) {
         );
     let Some(at) = world.dispatch.list_at else {
         page.waiting = wait(
-            "No dispatch list yet",
+            "Reading the dispatch list…",
             Some(primary("Refresh", GatesAction::DispatchList)),
         );
         return;
@@ -132,7 +132,7 @@ pub(super) fn galaxy_gates(page: &mut WindowPage, world: &World, now: Ms) {
     page.actions.push(plain("Get info", GatesAction::GgInfo));
     if world.gg.info_at.is_none() && world.gg.gates.is_empty() {
         page.waiting = wait(
-            "No gates yet",
+            "Reading the gates…",
             Some(primary("Get info", GatesAction::GgInfo)),
         );
         return;
@@ -228,7 +228,7 @@ pub(super) fn gate_dispatch(page: &mut WindowPage, world: &World, now: Ms) {
     page.actions.push(plain("Refresh", GatesAction::GateList));
     if world.dispatch.gates_at.is_none() && world.dispatch.gates.is_empty() {
         page.waiting = wait(
-            "No gate list yet",
+            "Reading the gate list…",
             Some(primary("Refresh", GatesAction::GateList)),
         );
         return;
