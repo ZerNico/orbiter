@@ -36,4 +36,9 @@ notice: string | null,
 /**
  * Tabs in the header over every section's items, by their `group` (Config 1 / 2).
  */
-tabs: Array<Tab>, kpis: Array<Kpi>, sections: Array<Section>, foot: string | null, };
+tabs: Array<Tab>, 
+/**
+ * A select in the header beside the tabs (the Equipment page's ship): the one `on` shown,
+ * each one's `act` run on picking it.
+ */
+pick: Array<Tab>, kpis: Array<Kpi>, sections: Array<Section>, foot: string | null, };

@@ -38,6 +38,7 @@ import type { WindowView } from "../generated/WindowView";
 import { ConfirmBody, ConfirmContent, DialogHeader } from "../ui/dialog";
 import {
   backdrop,
+  inputBase,
   popupItem,
   sectionLabel,
   selectPopup,
@@ -60,6 +61,7 @@ import {
 import { attempt } from "../ui/attempt";
 import { since } from "../ui/format";
 import { useCall } from "../ui/call";
+import { Picker } from "../ui/select";
 
 export const gameWindows = createDialogController<{ id?: string; window?: GameWindow }>();
 
@@ -565,6 +567,19 @@ function Page({
         )}
         {page?.chip && <Tag chip={page.chip} />}
         <span className="flex-1" />
+        {page && page.pick.length > 0 && (
+          <Picker
+            label="Ship"
+            value={page.pick.find((t) => t.on)?.id ?? null}
+            options={page.pick.map((t) => t.id)}
+            name={(id) => page.pick.find((t) => t.id === id)?.label ?? id}
+            className={`${inputBase} h-[26px] w-40 text-[11.5px]`}
+            onChange={(id) => {
+              const act = page.pick.find((t) => t.id === id)?.act;
+              if (act && !runner.off(act)) void runner.run(act, {});
+            }}
+          />
+        )}
         {page && page.tabs.length > 0 && (
           <Segments tabs={page.tabs} value={pageTab ?? ""} pick={setTab} label="Tab" />
         )}

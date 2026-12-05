@@ -315,6 +315,8 @@ struct Live {
     rotation_status: Option<RotationView>,
     /// The schedule's hour waiting for a gate run or the module (said once).
     deferred: Option<Option<Brush>>,
+    /// What was asked for by hand and isn't done, from a connection gone to the next one.
+    carried: game::world::Carried,
 }
 
 impl Live {
@@ -330,9 +332,24 @@ impl Live {
         self.rotation_status = None;
         self.bot = None;
         // A Dock & switch asked for goes with the bot.
+        self.carried.dock_switch = None;
         if let Some(c) = &self.connection {
             c.events.world().dock_switch = None;
         }
+    }
+
+    /// The connection goes; the next one (another map's server, or the same joined again) goes
+    /// on with what was asked for by hand.
+    fn drop_connection(&mut self) {
+        if let Some(c) = self.connection.take() {
+            self.carried = c.events.world().carried();
+        }
+    }
+
+    /// The connection goes, offline: nothing asked for by hand outlives it.
+    fn close_connection(&mut self) {
+        self.connection = None;
+        self.carried = game::world::Carried::default();
     }
 }
 
@@ -1265,7 +1282,7 @@ impl Fleet {
             return;
         }
         tracing::warn!(account = %id, "stuck: joining again");
-        state.live_mut(id).connection = None;
+        state.live_mut(id).drop_connection();
         self.reconnect(
             &mut state,
             id,
@@ -1554,7 +1571,7 @@ impl Fleet {
                 .and_then(|c| c.events.world().hero.as_ref().map(|h| h.faction))
                 .unwrap_or(0);
             live.status = Status::Connecting;
-            live.connection = None;
+            live.drop_connection();
             live.game = None;
             live.faction = faction;
             let task = self.sign_in_task(&state, id, Some(map), Duration::ZERO);
@@ -1593,7 +1610,7 @@ impl Fleet {
         let held = state.holds.get(id).map(|h| h.why.say().to_owned());
         let live = state.live_mut(id);
         live.status = Status::Offline;
-        live.connection = None;
+        live.close_connection();
         live.game = None;
         live.problem = held.or_else(|| (!logged_out).then(|| problem.to_string()));
         // Offline, the bot stops.
@@ -1613,7 +1630,7 @@ impl Fleet {
         if live.refusals >= MAX_RECONNECT_REFUSALS {
             tracing::warn!(account = %id, "the login was refused {MAX_RECONNECT_REFUSALS} times");
             live.status = Status::Offline;
-            live.connection = None;
+            live.close_connection();
             live.game = None;
             live.task = None;
             live.lost_since = None;
@@ -1645,7 +1662,7 @@ impl Fleet {
             (delay + Duration::from_millis(random)).saturating_sub(Duration::from_millis(jitter));
         tracing::info!(account = %id, "joining again in {} ms", delay.as_millis());
         live.status = Status::Connecting;
-        live.connection = None;
+        live.drop_connection();
         live.game = None;
         live.problem = Some(problem);
         let task = self.sign_in_task(state, id, None, delay);
@@ -3971,6 +3988,69 @@ mod tests {
         assert_eq!(account.session.unwrap().map_id, 5);
         // The new connection goes on with the account's clock, so the bot's times stay in order.
         assert_eq!(connection(&fleet).1, clock);
+        fleet
+            .call(Call::DisconnectAccount { id: id.clone() })
+            .unwrap();
+        fleet.call(Call::DisconnectAccount { id }).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_dock_switch_and_a_stay_at_the_dock_go_on_after_a_map_change_or_reconnect() {
+        use game::manual::ByHand;
+        use game::world::DockSwitch;
+        let dir = TestDir::new();
+        let fleet = fleet_at(&dir).await;
+        let id = create(&fleet, password(Some("pw"), AccountOptions::default()));
+        fleet.call(Call::StartAccount { id: id.clone() }).unwrap();
+        assert_eq!(settled(&fleet, &id).await.status, AccountStatus::Running);
+        let events = |fleet: &Fleet| {
+            let state = fleet.state.lock().unwrap();
+            let c = state.live[&id].connection.as_ref().unwrap();
+            (c.number, Arc::clone(&c.events))
+        };
+        let (number, first) = events(&fleet);
+        let now = first.now();
+        let switch = DockSwitch {
+            ship: 7,
+            loot: "ship_vengeance".into(),
+            since: now,
+        };
+        let stay = ByHand::Dock {
+            asked: now,
+            until: None,
+        };
+        {
+            let mut world = first.world();
+            world.dock_switch = Some(switch.clone());
+            world.by_hand = Some(stay);
+        }
+
+        // Through a gate: another server, a new connection and world, the same asks.
+        fleet.game_ended(&id, number, Problem::ServerChange(5));
+        assert_eq!(settled(&fleet, &id).await.status, AccountStatus::Running);
+        let (number, second) = events(&fleet);
+        assert!(!Arc::ptr_eq(&first, &second));
+        assert_eq!(second.world().dock_switch, Some(switch.clone()));
+        assert_eq!(second.world().by_hand, Some(stay));
+
+        // Lost in the middle: kept while joining again.
+        fleet.game_ended(&id, number, Problem::Closed);
+        {
+            let state = fleet.state.lock().unwrap();
+            let live = &state.live[&id];
+            assert!(live.connection.is_none());
+            assert_eq!(live.carried.dock_switch, Some(switch));
+            assert_eq!(live.carried.dock_stay, Some(stay));
+        }
+
+        // The bot stopped: the switch goes with it; the stay (stopped bots dock too) stays.
+        fleet.call(Call::StopAccount { id: id.clone() }).unwrap();
+        {
+            let state = fleet.state.lock().unwrap();
+            let live = &state.live[&id];
+            assert_eq!(live.carried.dock_switch, None);
+            assert_eq!(live.carried.dock_stay, Some(stay));
+        }
         fleet
             .call(Call::DisconnectAccount { id: id.clone() })
             .unwrap();

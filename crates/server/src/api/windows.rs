@@ -170,6 +170,9 @@ pub struct WindowPage {
     pub notice: Option<String>,
     /// Tabs in the header over every section's items, by their `group` (Config 1 / 2).
     pub tabs: Vec<Tab>,
+    /// A select in the header beside the tabs (the Equipment page's ship): the one `on` shown,
+    /// each one's `act` run on picking it.
+    pub pick: Vec<Tab>,
     pub kpis: Vec<Kpi>,
     pub sections: Vec<Section>,
     pub foot: Option<String>,
@@ -727,8 +730,13 @@ pub enum HangarAction {
 )]
 #[ts(export)]
 pub enum EquipmentAction {
-    /// The roster and the flown ship's fit asked for, anywhere.
+    /// The roster and the shown ship's fit asked for, anywhere.
     EquipmentRefresh,
+    /// Another ship of the account shown (and changed), read from the roster.
+    EquipmentShip {
+        #[ts(type = "number")]
+        ship: i64,
+    },
     /// An item onto (`equip`) or off a row of config 1 or 2: the ship's, the P.E.T.'s, or a
     /// drone's (`drone`, else 0). Docked only.
     EquipmentMove {

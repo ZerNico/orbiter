@@ -74,6 +74,8 @@ pub struct Seen {
     pub fit_asked: Option<Ms>,
     pub fit_viewed: Option<Ms>,
     pub fit_changed: Option<Ms>,
+    /// The ship the Equipment page shows, picked there; none: the flown one.
+    pub fit_ship: Option<i64>,
     /// The game's own settings and keymap for the account.
     pub settings: game_settings::GameSettings,
 }
@@ -282,22 +284,23 @@ pub fn badges(world: &World, game: Option<&GameView>, now: Ms) -> Vec<(GameWindo
 }
 
 /// The orders that read the ship's fit for the Equipment page as it shows (`now`), as Auto
-/// Loadout's look sends them, wherever the ship is: the roster and the flown ship's fit when the
+/// Loadout's look sends them, wherever the ship is: the roster and the shown ship's fit when the
 /// page opens (not shown for 5 s), and while none came at most every 10 s; the fit again after
 /// a change, from 700 ms after it every 2 s until a newer one came.
 pub fn fetch_fit(world: &mut World, now: Ms) -> Option<Orders> {
-    let seen = &mut world.seen;
-    let opened = due(seen.fit_viewed.replace(now), 5000, now);
-    let changed = (seen.fit_changed)
-        .is_some_and(|c| world.equipment.as_ref().is_some_and(|e| e.at < c) && now >= c + 700);
+    let opened = due(world.seen.fit_viewed.replace(now), 5000, now);
+    let fit = equipment::shown(world).map(|e| e.at);
+    let seen = &world.seen;
+    let changed =
+        (seen.fit_changed).is_some_and(|c| fit.is_some_and(|at| at < c) && now >= c + 700);
     let mut orders = Orders::default();
-    if opened || world.equipment.is_none() && due(seen.fit_asked, 10_000, now) {
+    if opened || fit.is_none() && due(seen.fit_asked, 10_000, now) {
         equipment::ask_fit(world, now, &mut orders);
     } else if changed && due(seen.fit_asked, 2000, now) {
-        seen.fit_asked = Some(now);
+        world.seen.fit_asked = Some(now);
         orders
             .equip
-            .extend(world.flown_ship().map(EquipOrder::Fetch));
+            .extend(equipment::shown_ship(world).map(EquipOrder::Fetch));
     } else {
         return None;
     }

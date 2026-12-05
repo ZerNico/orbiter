@@ -365,6 +365,7 @@ impl Fleet {
             proxy: account.route(),
         };
         let number = self.connections.fetch_add(1, Ordering::Relaxed);
+        live.drop_connection();
         let (send, outgoing) = mpsc::unbounded_channel();
         // The game window's journal starts with the connection, once NaNaClient is set up.
         let viewer = (self.desktop && !self.nana.lock().unwrap().path.is_empty()).then(|| {
@@ -423,6 +424,8 @@ impl Fleet {
                     }),
             ),
         });
+        // What was asked for by hand goes on, on the new map's server.
+        (events.world()).carry_on(std::mem::take(&mut live.carried));
         let task_events = Arc::clone(&events);
         let task = tokio::spawn(tracing::Instrument::instrument(
             async move {
