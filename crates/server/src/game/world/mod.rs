@@ -374,6 +374,8 @@ pub struct World {
     pub group_kept: bool,
     /// The fleet's group board, as the fleet last gave it (see [`crate::game::behaviours::group::Board`]).
     pub board: crate::game::behaviours::group::Board,
+    /// The fleet's group the hero is in, as the fleet last gave it.
+    pub pact: Option<crate::game::behaviours::group::PactRole>,
     /// The group invites to and from the hero.
     pub invites: Invites,
     /// The item bar's items (CPUs, ammo, abilities…) by their id, as the server keeps them

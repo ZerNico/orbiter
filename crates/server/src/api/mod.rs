@@ -164,6 +164,31 @@ pub enum Call {
         id: String,
         action: GroupAction,
     },
+    /// An in-game group of these accounts (one game server's), the first leading: it invites
+    /// the others, and they take its invite.
+    FormGroup {
+        ids: Vec<String>,
+    },
+    /// The group the account leads kept together (formed again when one drops out), or not.
+    KeepGroup {
+        id: String,
+        keep: bool,
+    },
+    /// Another of the fleet's accounts into the group `id` leads: invited, and it takes it.
+    AddToGroup {
+        id: String,
+        account: String,
+    },
+    /// Everyone out of the group `id` leads: the others kicked, the fleet's accounts leaving.
+    DisbandGroup {
+        id: String,
+    },
+    /// A kept player's name looked up now: the fleet's accounts, the ships in view, then the
+    /// website. The name stays as it was if none knows it.
+    RefreshPlayerName {
+        profile: String,
+        player: u32,
+    },
     /// Flies the hero to a place on its map.
     MoveHero {
         id: String,
@@ -424,6 +449,13 @@ pub enum Reply {
     MoveHero {},
     MapAction {},
     Group {},
+    FormGroup {},
+    KeepGroup {},
+    AddToGroup {},
+    DisbandGroup {},
+    RefreshPlayerName {
+        name: String,
+    },
     RefreshClan {},
     /// The template captured, by name.
     CaptureLoadout {

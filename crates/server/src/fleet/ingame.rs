@@ -32,17 +32,19 @@ impl Fleet {
         use game::behaviours::group::GroupOrder;
         state.find(&id)?;
         let connection = state.connection(&id)?;
-        let order = match action {
+        let order = match action.clone() {
             GroupAction::Leave => GroupOrder::Leave,
             GroupAction::Kick { member } => GroupOrder::Kick(member),
             GroupAction::Lead { member } => GroupOrder::Lead(member),
             GroupAction::Invite { name } => GroupOrder::InviteName(name),
+            GroupAction::InviteId { player } => GroupOrder::InviteId(player),
             GroupAction::Accept { inviter } => GroupOrder::Accept(inviter),
             GroupAction::Decline { inviter } => GroupOrder::Decline(inviter),
         };
         connection
             .events
             .send_all([game::bot::group_message(order)]);
+        self.pact_follows(state, &id, &action)?;
         Ok(Reply::Group {})
     }
 

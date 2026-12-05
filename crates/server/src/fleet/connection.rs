@@ -44,6 +44,8 @@ pub(super) struct BotGame {
     pub(super) connection: u64,
     /// The group board, as this account sees it.
     pub(super) board: game::behaviours::group::Board,
+    /// Its part in a fleet's group.
+    pub(super) pact: Option<game::behaviours::group::PactRole>,
 }
 
 /// How often the UI hears about a moving hero; more than this isn't worth a repaint.
@@ -513,6 +515,9 @@ impl Fleet {
                             world.board = std::mem::take(&mut play.board);
                             play.events.touch();
                         }
+                        if world.pact != play.pact {
+                            world.pact = play.pact.take();
+                        }
                     }
                     let connection = play.connection;
                     let events = Arc::clone(&play.events);
@@ -643,15 +648,16 @@ impl Fleet {
         self.upserted(&state, id);
     }
 
-    /// A paused account in the game whose profile's PvP Helper attacks with the bot paused gets
-    /// a bot task to do it (see [`game::bot::pvp_helper_paused_tick`]).
+    /// A paused account in the game whose profile's PvP Helper attacks with the bot paused, or
+    /// that is in a fleet's group, gets a bot task to do it (see
+    /// [`game::bot::pvp_helper_paused_tick`], [`game::bot::manual_tick`]).
     pub(super) fn watch_paused(self: &Arc<Self>, state: &mut State) {
         let ids: Vec<String> = (state.accounts.iter())
             .filter(|a| {
                 (state.profiles.get(&a.profile)).is_some_and(|p| {
                     let h = &p.behaviours.pvp_helper;
                     h.enabled && h.attack_with_bot_paused
-                })
+                }) || state.pact_role(&a.id).is_some()
             })
             .map(|a| a.id.clone())
             .collect();
@@ -674,6 +680,8 @@ impl Fleet {
         let wall = unix_ms();
         state.lapse_instead(id, wall);
         let board = state.post(id, post);
+        self.settle_pact(&mut state, id);
+        let pact = state.pact_role(id);
         let state = &*state;
         let live = state.live.get(id)?;
         let logging_out = live.status == Status::LoggingOut;
@@ -732,7 +740,8 @@ impl Fleet {
         let helper = &profile.behaviours.pvp_helper;
         let ticks_stopped = manual
             || (events_paused.enabled && events_paused.run_while_paused)
-            || (helper.enabled && helper.attack_with_bot_paused);
+            || (helper.enabled && helper.attack_with_bot_paused)
+            || pact.is_some();
         if stopped && !ticks_stopped {
             return None;
         }
@@ -753,6 +762,7 @@ impl Fleet {
             running: live.running,
             connection: number,
             board,
+            pact,
         })
     }
 

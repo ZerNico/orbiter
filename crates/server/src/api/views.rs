@@ -620,7 +620,7 @@ pub enum MapAction {
 }
 
 /// What to do about the group: leave it; kick a member or make it the leader (leading); invite
-/// a player by name; take or turn down an invite.
+/// a player by name or user id; take or turn down an invite.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[serde(tag = "type", rename_all = "camelCase")]
 #[ts(export)]
@@ -629,6 +629,7 @@ pub enum GroupAction {
     Kick { member: i32 },
     Lead { member: i32 },
     Invite { name: String },
+    InviteId { player: i32 },
     Accept { inviter: i32 },
     Decline { inviter: i32 },
 }
@@ -644,6 +645,25 @@ pub struct GroupView {
     pub max_size: i32,
     pub open: bool,
     pub members: Vec<MemberView>,
+}
+
+/// A group the fleet forms from the account that leads it: these players invited by user id, the
+/// fleet's own accounts among them taking the invite by themselves. `keep`: formed again whenever
+/// one drops out (a reconnect, a kick); else once, until all are in or it lapses.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Pact {
+    pub members: Vec<PactMember>,
+    pub keep: bool,
+}
+
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PactMember {
+    pub id: i32,
+    pub name: String,
 }
 
 /// A group member: its map's name (empty: not known), and logged out or not.

@@ -1,21 +1,35 @@
-// The Players page (Group & Social › Players, kept per profile): tags with a colour, the players
-// kept and their tags, and adding them by name, by id or from those in view. Names not in view are
-// looked up by the Username Updater task, as are players kept without a name.
+// The Players page (Group & Social › Players, kept per profile): adding players by name, id or
+// link with their tags in one go (or from those in view and the fleet's own accounts), the tags
+// with what each is used for, and the players kept, tagged and removed one by one or picked
+// together. Names not in view are looked up by the Username Updater task, as are players kept
+// without a name.
 
 import { Input } from "@ui-sdk/react/input";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuContent,
+  MenuItemIndicator,
+  MenuTrigger,
+} from "@ui-sdk/react/menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
+import { CheckIcon, PlusIcon, RefreshCwIcon, TagIcon, XIcon } from "lucide-react";
 import { useState } from "react";
+import { call, useAccounts } from "../client";
 import type { GameView } from "../generated/GameView";
 import type { PlayerInfo } from "../generated/PlayerInfo";
 import type { PlayerLookup } from "../generated/PlayerLookup";
 import type { PlayerTag } from "../generated/PlayerTag";
 import type { Profile } from "../generated/Profile";
-import { Button } from "../ui/button";
-import { Checkbox as Tick } from "../ui/checkbox";
-import { inputBase, popup } from "../ui/styles";
-import { type Save, Section, SubLabel } from "./fields";
-import { Pill } from "../ui/pill";
+import { inGame, userId } from "../pages/ingame-groups";
+import { attempt } from "../ui/attempt";
+import { Button, buttonClass } from "../ui/button";
+import { BareCheckbox } from "../ui/checkbox";
 import { withItem } from "../ui/list";
+import { Pill } from "../ui/pill";
+import { inputBase, popup, popupItem } from "../ui/styles";
+import { type Save, Section, SubLabel } from "./fields";
+import { dropTag, tagUses } from "./player-tags";
 
 /** The tag colours. */
 const PALETTE = [
@@ -45,139 +59,79 @@ function TagBadge({ tag }: { tag: PlayerTag }) {
 }
 
 export function PlayersPage({
+  name,
   profile,
   game,
   save,
 }: {
+  name: string;
   profile: Profile;
   game: GameView | undefined;
   save: Save;
 }) {
-  const tags = profile.playerTags;
+  const tags = profile.playerTags.toSorted((a, b) => a.name.localeCompare(b.name));
   const players = profile.players;
+  const uses = tagUses(profile);
   const [filter, setFilter] = useState<string | null>(null);
+  const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const setPlayers = (change: (players: Players) => Players) =>
     save((p) => ({ ...p, players: change(p.players) }));
-  const setPlayer = (id: number, change: Partial<PlayerInfo>) =>
-    setPlayers((all) => {
-      const player = all[id];
-      return player ? { ...all, [id]: { ...player, ...change } } : all;
-    });
-  const add = (id: number, username: string) =>
-    setPlayers((all) => (all[id] ? all : { ...all, [id]: { username, clan: "", tags: [] } }));
-  const remove = (id: number) =>
+  /** The players `ids` with `tag` on or off. */
+  const setTag = (ids: number[], tag: string, on: boolean) =>
     setPlayers((all) =>
-      Object.fromEntries(Object.entries(all).filter(([key]) => key !== String(id))),
+      Object.fromEntries(
+        Object.entries(all).map(([id, p]) => [
+          id,
+          p && ids.includes(Number(id)) ? { ...p, tags: withItem(p.tags, tag, on) } : p,
+        ]),
+      ),
     );
+  const remove = (ids: number[]) => {
+    setPlayers((all) =>
+      Object.fromEntries(Object.entries(all).filter(([id]) => !ids.includes(Number(id)))),
+    );
+    setPicked(new Set([...picked].filter((id) => !ids.includes(id))));
+  };
+  const refresh = (id: number) =>
+    attempt("Couldn't refresh the name", () =>
+      call({ type: "RefreshPlayerName", profile: name, player: id }),
+    );
+  /** Kept with `tags` added; one without a name gets it looked up at once. */
+  const add = (id: number, username: string, withTags: string[]) => {
+    setPlayers((all) => {
+      const had = all[id];
+      const tagsNow = withTags.reduce((t, tag) => withItem(t, tag, true), had?.tags ?? []);
+      return {
+        ...all,
+        [id]: { username: had?.username || username, clan: had?.clan ?? "", tags: tagsNow },
+      };
+    });
+    if (!username && !players[id]?.username) void refresh(id);
+  };
   const rows = Object.entries(players)
     .filter((entry): entry is [string, PlayerInfo] => entry[1] !== undefined)
-    .filter(([, p]) => filter === null || p.tags.includes(filter));
+    .filter(([, p]) => filter === null || p.tags.includes(filter))
+    .map(([id, p]) => [Number(id), p] as const);
   const count = (tag: string) => Object.values(players).filter((p) => p?.tags.includes(tag)).length;
-  const nearby = Object.values(game?.ships ?? {}).filter((s) => s.kind !== "npc" && !players[s.id]);
+  const shownPicked = rows.filter(([id]) => picked.has(id)).map(([id]) => id);
+  const allPicked =
+    shownPicked.length === 0 ? false : shownPicked.length === rows.length ? true : "mixed";
   return (
     <>
-      <Section title="Tags">
-        <div className="flex flex-wrap items-center gap-2">
-          <Pill pressed={filter === null} onPick={() => setFilter(null)}>
-            All ({Object.keys(players).length})
-          </Pill>
-          {tags
-            .toSorted((a, b) => a.name.localeCompare(b.name))
-            .map((tag) => (
-              <Pill key={tag.name} pressed={filter === tag.name} onPick={() => setFilter(tag.name)}>
-                <span className="size-2.5 rounded-sm" style={{ backgroundColor: tag.color }} />
-                {tag.name} ({count(tag.name)})
-              </Pill>
-            ))}
-          <TagEditor
-            tags={tags}
-            onSave={(tag) => save((p) => ({ ...p, playerTags: [...p.playerTags, tag] }))}
-          />
-          {filter !== null && (
-            <Button
-              variant="danger"
-              onClick={() =>
-                save((p) => ({
-                  ...p,
-                  playerTags: p.playerTags.filter((t) => t.name !== filter),
-                  players: Object.fromEntries(
-                    Object.entries(p.players).map(([id, player]) => [
-                      id,
-                      player && { ...player, tags: player.tags.filter((t) => t !== filter) },
-                    ]),
-                  ),
-                  running: {
-                    ...p.running,
-                    enemyTag: p.running.enemyTag === filter ? null : p.running.enemyTag,
-                  },
-                  group: {
-                    ...p.group,
-                    acceptTag: p.group.acceptTag === filter ? null : p.group.acceptTag,
-                    inviteTag: p.group.inviteTag === filter ? null : p.group.inviteTag,
-                  },
-                }))
-              }
-            >
-              Delete tag
-            </Button>
-          )}
-        </div>
-      </Section>
-      <Section title="Players">
-        {rows.length === 0 ? (
-          <p className="text-xs text-muted">No players kept yet.</p>
-        ) : (
-          <table className="w-full text-left">
-            <thead className="text-xs text-muted">
-              <tr className="border-b border-line">
-                <th className="py-1.5 font-medium">Username</th>
-                <th className="py-1.5 font-medium">ID</th>
-                <th className="py-1.5 font-medium">Tags</th>
-                <th className="py-1.5 font-medium">Clan</th>
-                <th className="w-40" />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(([id, player]) => (
-                <tr key={id} className="border-b border-line/60">
-                  <td className="py-1 pr-2">{player.username || "–"}</td>
-                  <td className="py-1 pr-2 text-muted tabular-nums">{id}</td>
-                  <td className="py-1 pr-2">
-                    <PlayerTags
-                      tags={tags}
-                      chosen={player.tags}
-                      onChange={(chosen) => setPlayer(Number(id), { tags: chosen })}
-                    />
-                  </td>
-                  <td className="py-1 pr-2 text-muted">{player.clan}</td>
-                  <td className="flex py-1">
-                    <Button
-                      variant="ghost"
-                      disabled={player.username === ""}
-                      onClick={() => setPlayer(Number(id), { username: "" })}
-                    >
-                      Refresh name
-                    </Button>
-                    <Button variant="ghost" onClick={() => remove(Number(id))}>
-                      Remove
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </Section>
       <Section title="Add player">
         <AddPlayer
+          tags={tags}
           players={players}
           lookups={profile.playerLookups}
-          inView={nearby}
+          ships={Object.values(game?.ships ?? {}).filter((s) => s.kind !== "npc")}
           onAdd={add}
-          onQueue={(name) =>
+          onQueue={(lookup, withTags) =>
             save((p) => ({
               ...p,
-              playerLookups: [...p.playerLookups, { name, attempts: 0, error: null }],
+              playerLookups: [
+                ...p.playerLookups,
+                { name: lookup, tags: withTags, attempts: 0, error: null },
+              ],
             }))
           }
         />
@@ -191,6 +145,7 @@ export function PlayersPage({
                 </span>
                 <Button
                   variant="ghost"
+                  size="icon-sm"
                   aria-label={`Stop looking up ${l.name}`}
                   onClick={() =>
                     save((p) => ({
@@ -199,25 +154,203 @@ export function PlayersPage({
                     }))
                   }
                 >
-                  ×
+                  <XIcon aria-hidden="true" />
                 </Button>
               </div>
             ))}
           </div>
         )}
-        {nearby.length > 0 && (
-          <div className="flex flex-col gap-1">
-            <SubLabel>In view, not added</SubLabel>
-            {nearby.map((ship) => (
-              <div key={ship.id} className="flex items-center gap-3">
-                <span className="w-48 truncate">{ship.name}</span>
-                <Button onClick={() => add(ship.id, ship.name)}>Add</Button>
-              </div>
-            ))}
+      </Section>
+      <Section title="Tags">
+        <div className="flex flex-wrap items-center gap-2">
+          <Pill pressed={filter === null} onPick={() => setFilter(null)}>
+            All ({Object.keys(players).length})
+          </Pill>
+          {tags.map((tag) => (
+            <Pill
+              key={tag.name}
+              pressed={filter === tag.name}
+              title={uses.get(tag.name)?.join(", ")}
+              onPick={() => setFilter(tag.name)}
+            >
+              <span className="size-2.5 rounded-sm" style={{ backgroundColor: tag.color }} />
+              {tag.name} ({count(tag.name)})
+              {uses.has(tag.name) && (
+                <span className="text-[11px] text-muted">· {uses.get(tag.name)?.join(", ")}</span>
+              )}
+            </Pill>
+          ))}
+          <TagEditor
+            tags={tags}
+            onSave={(tag) => save((p) => ({ ...p, playerTags: [...p.playerTags, tag] }))}
+          />
+          {filter !== null && (
+            <Button
+              variant="danger"
+              onClick={() => {
+                save((p) => dropTag(p, filter));
+                setFilter(null);
+              }}
+            >
+              Delete tag
+            </Button>
+          )}
+        </div>
+      </Section>
+      <Section title="Players">
+        {shownPicked.length > 0 && (
+          <div className="flex items-center gap-2 rounded-md border border-line bg-surface px-2.5 py-1.5">
+            <span className="text-xs text-muted">{shownPicked.length} picked</span>
+            <TagMenu
+              tags={tags}
+              label="Tags"
+              has={(tag) => shownPicked.every((id) => players[id]?.tags.includes(tag) ?? false)}
+              onToggle={(tag, on) => setTag(shownPicked, tag, on)}
+            />
+            <Button variant="danger" onClick={() => remove(shownPicked)}>
+              Remove
+            </Button>
+            <span className="flex-1" />
+            <Button variant="ghost" onClick={() => setPicked(new Set())}>
+              Clear
+            </Button>
           </div>
+        )}
+        {rows.length === 0 ? (
+          <p className="text-xs text-muted">
+            {filter === null ? "No players kept yet." : `No player has ${filter}.`}
+          </p>
+        ) : (
+          <table className="w-full text-left">
+            <thead className="text-xs text-muted">
+              <tr className="border-b border-line">
+                <th className="w-7 py-1.5">
+                  <BareCheckbox
+                    label="Pick all"
+                    checked={allPicked}
+                    onChange={(on) =>
+                      setPicked(on ? new Set([...picked, ...rows.map(([id]) => id)]) : new Set())
+                    }
+                  />
+                </th>
+                <th className="py-1.5 font-medium">Username</th>
+                <th className="py-1.5 font-medium">ID</th>
+                <th className="py-1.5 font-medium">Tags</th>
+                <th className="py-1.5 font-medium">Clan</th>
+                <th className="w-16" />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(([id, player]) => (
+                <tr
+                  key={id}
+                  className={`group/row border-b border-line/60 ${picked.has(id) ? "bg-accent/8" : ""}`}
+                >
+                  <td className="py-1">
+                    <BareCheckbox
+                      label={`Pick ${player.username || id}`}
+                      checked={picked.has(id)}
+                      onChange={(on) => {
+                        const next = new Set(picked);
+                        if (on) next.add(id);
+                        else next.delete(id);
+                        setPicked(next);
+                      }}
+                    />
+                  </td>
+                  <td className="py-1 pr-2">
+                    {player.username || <span className="text-muted">looking up…</span>}
+                  </td>
+                  <td className="py-1 pr-2 text-muted tabular-nums">{id}</td>
+                  <td className="py-1 pr-2">
+                    <span className="flex flex-wrap items-center gap-1">
+                      {tags
+                        .filter((t) => player.tags.includes(t.name))
+                        .map((t) => (
+                          <TagBadge key={t.name} tag={t} />
+                        ))}
+                      <TagMenu
+                        tags={tags}
+                        has={(tag) => player.tags.includes(tag)}
+                        onToggle={(tag, on) => setTag([id], tag, on)}
+                      />
+                    </span>
+                  </td>
+                  <td className="py-1 pr-2 text-muted">{player.clan}</td>
+                  <td className="py-1">
+                    <span className="flex justify-end">
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Refresh name"
+                        title="Refresh name"
+                        onClick={() => void refresh(id)}
+                      >
+                        <RefreshCwIcon aria-hidden="true" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Remove"
+                        title="Remove"
+                        onClick={() => remove([id])}
+                      >
+                        <XIcon aria-hidden="true" />
+                      </Button>
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
       </Section>
     </>
+  );
+}
+
+/** A menu ticking tags on and off; `label` on its button, else a small tag icon. */
+function TagMenu({
+  tags,
+  label,
+  has,
+  onToggle,
+}: {
+  tags: PlayerTag[];
+  label?: string;
+  has: (tag: string) => boolean;
+  onToggle: (tag: string, on: boolean) => void;
+}) {
+  return (
+    <Menu>
+      <MenuTrigger
+        aria-label={label ?? "Tags"}
+        title="Tags"
+        className={label ? buttonClass() : buttonClass("ghost", "icon-xs")}
+      >
+        {label ?? <TagIcon aria-hidden="true" />}
+      </MenuTrigger>
+      <MenuContent align="start" className={`${popup} max-h-(--available-height) overflow-y-auto`}>
+        {tags.length === 0 && <p className="px-2 py-1 text-xs text-muted">No tags yet</p>}
+        {tags.map((tag) => (
+          <MenuCheckboxItem
+            key={tag.name}
+            value={tag.name}
+            checked={has(tag.name)}
+            onCheckedChange={(on) => onToggle(tag.name, on)}
+            className={popupItem}
+          >
+            <MenuItemIndicator
+              keepMounted
+              className="grid size-3.5 place-items-center data-unchecked:invisible"
+            >
+              <CheckIcon aria-hidden="true" />
+            </MenuItemIndicator>
+            <TagBadge tag={tag} />
+          </MenuCheckboxItem>
+        ))}
+      </MenuContent>
+    </Menu>
   );
 }
 
@@ -266,46 +399,12 @@ function TagEditor({ tags, onSave }: { tags: PlayerTag[]; onSave: (tag: PlayerTa
   );
 }
 
-function PlayerTags({
-  tags,
-  chosen,
-  onChange,
-}: {
-  tags: PlayerTag[];
-  chosen: string[];
-  onChange: (chosen: string[]) => void;
-}) {
-  const shown = tags.filter((t) => chosen.includes(t.name));
-  return (
-    <Popover>
-      <PopoverTrigger className="flex min-h-7 flex-wrap items-center gap-1 rounded-md px-1 text-left hover:bg-hover">
-        {shown.length > 0 ? (
-          shown.map((t) => <TagBadge key={t.name} tag={t} />)
-        ) : (
-          <span className="text-muted">–</span>
-        )}
-      </PopoverTrigger>
-      <PopoverContent className={`${popup} flex flex-col gap-1.5 p-2`}>
-        {tags.length === 0 && <span className="text-xs text-muted">No tags yet.</span>}
-        {tags.map((tag) => (
-          <Tick
-            key={tag.name}
-            checked={chosen.includes(tag.name)}
-            onChange={(on) => onChange(withItem(chosen, tag.name, on))}
-          >
-            <TagBadge tag={tag} />
-          </Tick>
-        ))}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 function describeLookup(l: PlayerLookup) {
-  if (l.error !== null) return `${l.name} - not found after ${l.attempts} tries: ${l.error}`;
+  const tags = l.tags.length > 0 ? ` (${l.tags.join(", ")})` : "";
+  if (l.error !== null) return `${l.name}${tags}: not found after ${l.attempts} tries: ${l.error}`;
   return l.attempts > 0
-    ? `${l.name} - looking up (${l.attempts}/5 tries failed)`
-    : `${l.name} - looking up`;
+    ? `${l.name}${tags}: looking up (${l.attempts}/5 tries failed)`
+    : `${l.name}${tags}: looking up`;
 }
 
 /** A base62 id (`0-9`, `A-Z`, `a-z`), as profile links carry it; null past 2^31 - 1. */
@@ -341,81 +440,144 @@ function parseUserId(typed: string): number | null {
   return null;
 }
 
+/** One box for a name, id or profile link, the tags to give, and one-click adds of the players in
+ * view and the fleet's accounts in the game. */
 function AddPlayer({
+  tags,
   players,
   lookups,
-  inView,
+  ships,
   onAdd,
   onQueue,
 }: {
+  tags: PlayerTag[];
   players: Players;
   lookups: PlayerLookup[];
-  inView: { id: number; name: string }[];
-  onAdd: (id: number, username: string) => void;
-  onQueue: (name: string) => void;
+  ships: { id: number; name: string }[];
+  onAdd: (id: number, username: string, tags: string[]) => void;
+  onQueue: (name: string, tags: string[]) => void;
 }) {
-  const [name, setName] = useState("");
-  const [id, setId] = useState("");
+  const accounts = useAccounts();
+  const [typed, setTyped] = useState("");
+  const [give, setGive] = useState<string[]>([]);
   const [status, setStatus] = useState("");
-  const byName = () => {
-    const wanted = name.trim();
-    const seen =
-      inView.find((s) => s.name.toLowerCase() === wanted.toLowerCase()) ??
-      Object.entries(players)
-        .filter(([, p]) => p?.username.toLowerCase() === wanted.toLowerCase())
-        .map(([key, p]) => ({ id: Number(key), name: p?.username ?? wanted }))[0];
-    if (seen) {
-      onAdd(seen.id, seen.name);
-      setStatus(`Added "${seen.name}" (id=${seen.id})`);
-    } else if (lookups.some((l) => l.name.toLowerCase() === wanted.toLowerCase())) {
-      setStatus(`"${wanted}" is already being looked up`);
-    } else {
-      onQueue(wanted);
-      setStatus(`Queued "${wanted}" (not in view, resolving in background)`);
-    }
-    setName("");
-  };
-  const byId = () => {
-    const user = parseUserId(id);
-    if (user === null) {
-      setStatus("Enter a numeric id or a profile URL");
+  const known = (id: number) => players[id] !== undefined;
+  const inView = ships.filter((s) => !known(s.id));
+  const fleet = accounts
+    .filter(inGame)
+    .map((a) => ({ id: userId(a), name: a.name }))
+    .filter((a) => Number.isFinite(a.id) && !known(a.id));
+  const added = (who: string) =>
+    setStatus(give.length > 0 ? `Added ${who} as ${give.join(", ")}` : `Added ${who}`);
+
+  function submit() {
+    const text = typed.trim();
+    if (!text) return;
+    const id = parseUserId(text);
+    if (id !== null) {
+      onAdd(id, "", give);
+      added(`id ${id}`);
+    } else if (/^https?:\/\//i.test(text)) {
+      setStatus("No user id in that link");
       return;
+    } else {
+      const lower = text.toLowerCase();
+      const seen =
+        ships.find((s) => s.name.toLowerCase() === lower) ??
+        Object.entries(players)
+          .filter(([, p]) => p?.username.toLowerCase() === lower)
+          .map(([key, p]) => ({ id: Number(key), name: p?.username ?? text }))[0];
+      if (seen) {
+        onAdd(seen.id, seen.name, give);
+        added(seen.name);
+      } else if (lookups.some((l) => l.name.toLowerCase() === lower)) {
+        setStatus(`${text} is already being looked up`);
+        return;
+      } else {
+        onQueue(text, give);
+        setStatus(`Looking up ${text}`);
+      }
     }
-    onAdd(user, "");
-    setStatus(`Added id=${user} (name resolves in background)`);
-    setId("");
-  };
+    setTyped("");
+  }
+
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
-        <div className="w-56">
-          <Input
-            aria-label="Username"
-            placeholder="Username"
-            value={name}
-            onValueChange={setName}
-            className={`${inputBase} h-7 w-full`}
-          />
-        </div>
-        <Button disabled={name.trim() === ""} onClick={byName}>
-          Add by name
+      <form
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <Input
+          aria-label="Name, id or profile link"
+          placeholder="Name, id or profile link"
+          value={typed}
+          onValueChange={setTyped}
+          className={`${inputBase} h-7 w-64`}
+        />
+        {tags.map((tag) => (
+          <Pill
+            key={tag.name}
+            pressed={give.includes(tag.name)}
+            onPick={() => setGive(withItem(give, tag.name, !give.includes(tag.name)))}
+          >
+            <span className="size-2.5 rounded-sm" style={{ backgroundColor: tag.color }} />
+            {tag.name}
+          </Pill>
+        ))}
+        <Button type="submit" variant="primary" disabled={typed.trim() === ""}>
+          <PlusIcon aria-hidden="true" />
+          Add
         </Button>
-      </div>
-      <div className="flex items-center gap-2">
-        <div className="w-56">
-          <Input
-            aria-label="User id or profile URL"
-            placeholder="User id or profile URL"
-            value={id}
-            onValueChange={setId}
-            className={`${inputBase} h-7 w-full`}
-          />
-        </div>
-        <Button disabled={id.trim() === ""} onClick={byId}>
-          Add by ID
-        </Button>
-      </div>
+      </form>
+      <QuickAdd
+        label="In view"
+        players={inView}
+        onAdd={(p) => {
+          onAdd(p.id, p.name, give);
+          added(p.name);
+        }}
+      />
+      <QuickAdd
+        label="Your accounts"
+        players={fleet}
+        onAdd={(p) => {
+          onAdd(p.id, "", give);
+          added(p.name);
+        }}
+      />
       {status && <span className="text-xs text-muted">{status}</span>}
+    </div>
+  );
+}
+
+/** Players added with a click, with the tags picked above. */
+function QuickAdd({
+  label,
+  players,
+  onAdd,
+}: {
+  label: string;
+  players: { id: number; name: string }[];
+  onAdd: (player: { id: number; name: string }) => void;
+}) {
+  if (players.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="w-24 text-xs text-muted">{label}</span>
+      {players.map((p) => (
+        <button
+          key={p.id}
+          type="button"
+          onClick={() => onAdd(p)}
+          className="inline-flex h-6 items-center gap-1 rounded-full border border-line px-2 text-xs hover:bg-hover"
+        >
+          <PlusIcon aria-hidden="true" className="size-3 text-muted" />
+          {p.name}
+        </button>
+      ))}
     </div>
   );
 }

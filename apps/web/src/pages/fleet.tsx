@@ -46,6 +46,12 @@ import {
   SelectBox,
 } from "./fleet-bulk";
 import { AccountGroupsDialog } from "./fleet-groups";
+import { IngameGroups } from "./fleet-ingame";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/react/segmented-control";
 import { attempt } from "../ui/attempt";
 import { SearchField } from "../ui/search-field";
 import { num, uptime } from "../ui/format";
@@ -63,6 +69,7 @@ export function FleetPage() {
   const [folded, setFolded] = useStored<string[]>("orbiter.fleet.folded", []);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [groupsOpen, setGroupsOpen] = useState(false);
+  const [view, setView] = useStored<"accounts" | "ingame">("orbiter.fleet.view", "accounts");
   const [drag, setDrag] = useState<Drag | null>(null);
 
   const chip = FLEET_FILTERS.find((f) => f.key === status);
@@ -192,125 +199,147 @@ export function FleetPage() {
                 {chips}
               </div>
               <div className="flex items-center gap-1.5 px-4 pt-2.5 pb-2 sm:pl-5">
-                <SearchField
-                  label="Filter accounts"
-                  value={query}
-                  onValueChange={setQuery}
-                  className="min-w-0 flex-1 sm:w-50 sm:flex-none"
-                />
-                <span className="flex-1 max-sm:hidden" />
-                <ColumnsMenu columns={columns} setColumns={setColumns} />
-                <Button variant="ghost" onClick={() => setGroupsOpen(true)}>
-                  Groups…
-                </Button>
+                <SegmentedControl
+                  aria-label="View"
+                  value={view}
+                  onValueChange={(v) => setView(v === "ingame" ? "ingame" : "accounts")}
+                  className="relative isolate inline-grid shrink-0 grid-cols-2 rounded-md border border-line bg-bg p-0.5"
+                >
+                  <SegmentedControlIndicator className="absolute top-(--segmented-control-indicator-top) left-(--segmented-control-indicator-left) -z-10 h-(--segmented-control-indicator-height) w-(--segmented-control-indicator-width) rounded-[5px] bg-active transition-[left,width] duration-150 not-data-visible:hidden data-[activation-direction=none]:transition-none" />
+                  <SegmentedControlItem value="accounts" className={segment}>
+                    Accounts
+                  </SegmentedControlItem>
+                  <SegmentedControlItem value="ingame" className={segment}>
+                    In-game groups
+                  </SegmentedControlItem>
+                </SegmentedControl>
+                {view === "accounts" && (
+                  <>
+                    <SearchField
+                      label="Filter accounts"
+                      value={query}
+                      onValueChange={setQuery}
+                      className="min-w-0 flex-1 sm:w-50 sm:flex-none"
+                    />
+                    <span className="flex-1 max-sm:hidden" />
+                    <ColumnsMenu columns={columns} setColumns={setColumns} />
+                    <Button variant="ghost" onClick={() => setGroupsOpen(true)}>
+                      Groups…
+                    </Button>
+                  </>
+                )}
               </div>
 
-              <table className="w-full border-separate border-spacing-0">
-                <thead>
-                  <tr className="text-left text-xs text-muted">
-                    <th className={`${th} w-9 pr-0 pl-4 sm:pl-5`}>
-                      <SelectBox
-                        label="Select all"
-                        checked={tri(shown, picked)}
-                        onChange={(on) => pick(ids(shown), on)}
-                      />
-                    </th>
-                    <th className={`${th} w-4 px-0 max-sm:hidden`}>
-                      <span className="sr-only">Order</span>
-                    </th>
-                    <th className={th}>Name</th>
-                    <th className={`${th} max-sm:w-full`}>Status</th>
-                    {cols.map((c) => (
-                      <th
-                        key={c.key}
-                        className={`${th} ${c.right ? "text-right" : ""} ${c.hide ?? ""}`}
-                      >
-                        {c.label}
+              {view === "ingame" ? (
+                <IngameGroups accounts={accounts} />
+              ) : (
+                <table className="w-full border-separate border-spacing-0">
+                  <thead>
+                    <tr className="text-left text-xs text-muted">
+                      <th className={`${th} w-9 pr-0 pl-4 sm:pl-5`}>
+                        <SelectBox
+                          label="Select all"
+                          checked={tri(shown, picked)}
+                          onChange={(on) => pick(ids(shown), on)}
+                        />
                       </th>
-                    ))}
-                    <th className={`${th} w-[5.75rem] pr-3.5`}>
-                      <span className="sr-only">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                {sections.map(({ group, accounts: members }) => {
-                  const key = group?.id ?? "none";
-                  const closed = folded.includes(key) && groups.length > 0;
-                  return (
-                    <tbody key={key}>
-                      {groups.length > 0 && (
-                        <tr
-                          className="bg-panel/60"
-                          onDragOver={(e) => {
-                            if (drag) e.preventDefault();
-                          }}
-                          onDrop={(e) => {
-                            e.preventDefault();
-                            dropInto(group);
-                          }}
+                      <th className={`${th} w-4 px-0 max-sm:hidden`}>
+                        <span className="sr-only">Order</span>
+                      </th>
+                      <th className={th}>Name</th>
+                      <th className={`${th} max-sm:w-full`}>Status</th>
+                      {cols.map((c) => (
+                        <th
+                          key={c.key}
+                          className={`${th} ${c.right ? "text-right" : ""} ${c.hide ?? ""}`}
                         >
-                          <td className={`${td} h-8.5 pr-0 pl-4 sm:pl-5`}>
-                            <SelectBox
-                              label={`Select ${group?.name ?? "Ungrouped"}`}
-                              checked={tri(members, picked)}
-                              onChange={(on) => pick(ids(members), on)}
-                            />
-                          </td>
-                          <td className={`${td} h-8.5 px-0 max-sm:hidden`} />
-                          <td colSpan={3 + cols.length} className={`${td} h-8.5`}>
-                            <button
-                              type="button"
-                              aria-expanded={!closed}
-                              onClick={() => setFolded(toggle(folded, key))}
-                              className="flex items-center gap-2 text-xs"
-                            >
-                              <ChevronDownIcon
-                                aria-hidden="true"
-                                className={`size-3.5 text-muted transition-transform ${closed ? "-rotate-90" : ""}`}
-                              />
-                              <Swatch colour={group?.colour} />
-                              <span className={`font-semibold ${group ? "" : "text-muted"}`}>
-                                {group?.name ?? "Ungrouped"}
-                              </span>
-                              <span className="text-muted">{summary(members)}</span>
-                            </button>
-                          </td>
-                        </tr>
-                      )}
-                      {!closed &&
-                        members.map((a) => (
-                          <Row
-                            key={a.id}
-                            account={a}
-                            cols={cols}
-                            picked={picked.has(a.id)}
-                            onPick={(on) => pick([a.id], on)}
-                            onOpen={() =>
-                              void navigate({ to: "/accounts/$id", params: { id: a.id } })
-                            }
-                            drag={drag}
-                            setDrag={setDrag}
-                            onDrop={(below) => drop(a, below)}
-                          />
-                        ))}
-                    </tbody>
-                  );
-                })}
-                {shown.length === 0 && (
-                  <tbody>
-                    <tr>
-                      <td colSpan={5 + cols.length} className="py-10 text-center text-muted">
-                        No accounts match
-                      </td>
+                          {c.label}
+                        </th>
+                      ))}
+                      <th className={`${th} w-[5.75rem] pr-3.5`}>
+                        <span className="sr-only">Actions</span>
+                      </th>
                     </tr>
-                  </tbody>
-                )}
-              </table>
+                  </thead>
+                  {sections.map(({ group, accounts: members }) => {
+                    const key = group?.id ?? "none";
+                    const closed = folded.includes(key) && groups.length > 0;
+                    return (
+                      <tbody key={key}>
+                        {groups.length > 0 && (
+                          <tr
+                            className="bg-panel/60"
+                            onDragOver={(e) => {
+                              if (drag) e.preventDefault();
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              dropInto(group);
+                            }}
+                          >
+                            <td className={`${td} h-8.5 pr-0 pl-4 sm:pl-5`}>
+                              <SelectBox
+                                label={`Select ${group?.name ?? "Ungrouped"}`}
+                                checked={tri(members, picked)}
+                                onChange={(on) => pick(ids(members), on)}
+                              />
+                            </td>
+                            <td className={`${td} h-8.5 px-0 max-sm:hidden`} />
+                            <td colSpan={3 + cols.length} className={`${td} h-8.5`}>
+                              <button
+                                type="button"
+                                aria-expanded={!closed}
+                                onClick={() => setFolded(toggle(folded, key))}
+                                className="flex items-center gap-2 text-xs"
+                              >
+                                <ChevronDownIcon
+                                  aria-hidden="true"
+                                  className={`size-3.5 text-muted transition-transform ${closed ? "-rotate-90" : ""}`}
+                                />
+                                <Swatch colour={group?.colour} />
+                                <span className={`font-semibold ${group ? "" : "text-muted"}`}>
+                                  {group?.name ?? "Ungrouped"}
+                                </span>
+                                <span className="text-muted">{summary(members)}</span>
+                              </button>
+                            </td>
+                          </tr>
+                        )}
+                        {!closed &&
+                          members.map((a) => (
+                            <Row
+                              key={a.id}
+                              account={a}
+                              cols={cols}
+                              picked={picked.has(a.id)}
+                              onPick={(on) => pick([a.id], on)}
+                              onOpen={() =>
+                                void navigate({ to: "/accounts/$id", params: { id: a.id } })
+                              }
+                              drag={drag}
+                              setDrag={setDrag}
+                              onDrop={(below) => drop(a, below)}
+                            />
+                          ))}
+                      </tbody>
+                    );
+                  })}
+                  {shown.length === 0 && (
+                    <tbody>
+                      <tr>
+                        <td colSpan={5 + cols.length} className="py-10 text-center text-muted">
+                          No accounts match
+                        </td>
+                      </tr>
+                    </tbody>
+                  )}
+                </table>
+              )}
               {selected.length > 0 && <div aria-hidden="true" className="h-16" />}
             </>
           )}
         </div>
-        {selected.length > 0 && (
+        {selected.length > 0 && view === "accounts" && (
           <div className="pointer-events-none absolute inset-x-2 bottom-3.5 flex justify-center">
             <BulkBar selected={selected} onClear={() => setPicked(new Set())} />
           </div>
@@ -740,6 +769,8 @@ function sum(accounts: AccountView[], of: (a: AccountView) => number | undefined
   return accounts.reduce((total, a) => total + (live(a) ? (of(a) ?? 0) : 0), 0);
 }
 
+const segment =
+  "h-6 rounded-[5px] px-2.5 text-xs text-muted outline-none hover:text-fg data-checked:text-fg";
 const th = "h-8 border-b border-line px-2.5 font-medium whitespace-nowrap";
 const td = "h-10 border-b border-line px-2.5 group-hover/row:bg-hover";
 

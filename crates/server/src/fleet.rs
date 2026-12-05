@@ -18,9 +18,9 @@ use crate::api::{
     AccountGroup, AccountInput, AccountOptions, AccountRotation, AccountStatus, AccountView,
     ApiError, BoardEntry, Brush, Call, ClanOutcome, FleetEvent, FleetNpc, FleetShip, GameDetails,
     GameSummary, GameView, GateAvailability, HangarView, LoadoutTemplate, LoginInput, LoginView,
-    ModuleKind, NamedProfile, NamedRotationPlan, NamedSchedule, Profile, ProxyInput, QuestView,
-    Recovery, Reply, RotationPlan, RotationView, Schedule, Server, SessionView, ShipCommand,
-    ShipKind, StatsSummary, StatsView,
+    ModuleKind, NamedProfile, NamedRotationPlan, NamedSchedule, Pact, Profile, ProxyInput,
+    QuestView, Recovery, Reply, RotationPlan, RotationView, Schedule, Server, SessionView,
+    ShipCommand, ShipKind, StatsSummary, StatsView,
 };
 use crate::captcha::{self, Captcha, ManualSolver};
 use crate::clock::unix_ms;
@@ -39,6 +39,7 @@ mod connection;
 mod files;
 mod ingame;
 mod loadouts;
+mod pacts;
 mod profiles;
 mod schedules;
 mod sign_in;
@@ -168,6 +169,8 @@ struct State {
     /// The group board: what each account running a group gate last said, when, and its game
     /// server (see [`game::behaviours::group::Board`]). In memory only.
     board: HashMap<String, Posted>,
+    /// When each group to be formed once was asked for, by its leader's account. In memory only.
+    pact_since: HashMap<String, Instant>,
     /// NaNaClient open, by account.
     windows: HashMap<String, Window>,
 }
@@ -400,6 +403,9 @@ struct Account {
     /// The last session of a password login, reused until it expires so it logs in less often.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     session: Option<SavedSession>,
+    /// The in-game group it forms or keeps together, leading it (see `pacts`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pact: Option<Pact>,
 }
 
 impl Account {
@@ -447,8 +453,12 @@ impl Fleet {
         manual: Option<Arc<dyn ManualSolver>>,
         desktop: bool,
     ) -> io::Result<Self> {
-        let file: AccountsFile =
+        let mut file: AccountsFile =
             (data.read_json(FILE)?).unwrap_or(AccountsFile { accounts: vec![] });
+        // A group to be formed once doesn't outlast the app; one kept together does.
+        for account in &mut file.accounts {
+            account.pact = account.pact.take().filter(|p| p.keep);
+        }
         let loadouts = (data.read_json::<LoadoutsFile>(LOADOUTS_FILE)?)
             .map(|f| f.loadouts)
             .unwrap_or_default();
@@ -510,6 +520,7 @@ impl Fleet {
                 gates,
                 usernames: HashMap::new(),
                 board: HashMap::new(),
+                pact_since: HashMap::new(),
                 windows: HashMap::new(),
             }),
             events: broadcast::channel(256).0,
@@ -873,6 +884,10 @@ impl Fleet {
             Call::ParseCondition { text } => self.parse_condition(text),
             Call::DeathReplays { id } => self.death_replays(&mut state, id),
             Call::Group { id, action } => self.group(&mut state, id, action),
+            Call::FormGroup { ids } => self.form_group(&mut state, &ids),
+            Call::KeepGroup { id, keep } => self.keep_group(&mut state, &id, keep),
+            Call::AddToGroup { id, account } => self.add_to_group(&mut state, &id, &account),
+            Call::DisbandGroup { id } => self.disband_group(&mut state, &id),
             Call::RefreshClan { id } => self.refresh_clan(&mut state, id),
             Call::VisitQuestGiver { id } => self.visit_quest_giver(&mut state, id),
             Call::AcceptQuest { id, quest, urgent } => {
@@ -923,7 +938,10 @@ impl Fleet {
             | Call::ExportAccounts { .. }
             | Call::ReadBackup { .. }
             | Call::ImportAccounts { .. }
-            | Call::ApplyToClan { .. } => Err(ApiError::new("Not a call for the fleet's lock")),
+            | Call::ApplyToClan { .. }
+            | Call::RefreshPlayerName { .. } => {
+                Err(ApiError::new("Not a call for the fleet's lock"))
+            }
             // The socket's own, so `ws::handle` answers it.
             Call::Subscribe { .. } => Err(ApiError::new("Not a call for the fleet")),
             Call::EventPages { id } => self.event_pages(&mut state, id),
@@ -1771,6 +1789,42 @@ impl Fleet {
         }
     }
 
+    /// A kept player's name now: from the fleet's accounts or the ships they see, else the
+    /// website, asked with the session of an account in the game (the profile's first). The
+    /// name stays as it was when none knows it.
+    pub async fn refresh_player_name(&self, profile: &str, player: u32) -> Result<Reply, ApiError> {
+        let (known, dosid) = {
+            let state = self.state.lock().unwrap();
+            if !state.profile(profile)?.players.contains_key(&player) {
+                return Err(ApiError::new("The player isn't kept any more"));
+            }
+            let dosid = (state.accounts.iter())
+                .filter(|a| state.status_of(&a.id) == Status::Online)
+                .filter_map(|a| Some((a.profile != profile, saved_dosid(a)?)))
+                .min_by_key(|(other, _)| *other)
+                .map(|(_, dosid)| dosid);
+            (state.known_names().remove(&player), dosid)
+        };
+        let name = match known {
+            Some(name) => name,
+            None => {
+                let dosid = dosid
+                    .ok_or_else(|| ApiError::new("No account in the game to ask the website"))?;
+                (tokio::time::timeout(WEB_CALL_TIMEOUT, usernames::user_name(&dosid, player)).await)
+                    .unwrap_or_else(|_| Err("timed out".into()))
+                    .map_err(|why| ApiError::new(format!("The website didn't say: {why}")))?
+            }
+        };
+        let mut state = self.state.lock().unwrap();
+        let mut profiles = state.profiles.clone();
+        let kept = (profiles.get_mut(profile)).and_then(|p| p.players.get_mut(&player));
+        if let Some(kept) = kept {
+            kept.username.clone_from(&name);
+        }
+        self.save_profiles(&mut state, profiles)?;
+        Ok(Reply::RefreshPlayerName { name })
+    }
+
     /// Username Updater's step for profile `name`, if it's on, an account on it is in the game
     /// with a session, and it's due: the account's id, its session and what to ask the website.
     fn username_step(&self, name: &str) -> Option<(String, Dosid, Ask)> {
@@ -1783,17 +1837,12 @@ impl Fleet {
         let (account, dosid) = (state.accounts.iter())
             .filter(|a| a.profile == name && state.status_of(&a.id) == Status::Online)
             .find_map(|a| Some((a.id.clone(), saved_dosid(a)?)))?;
+        // The fleet's accounts and the players any of them sees need no call.
+        let in_view = state.known_names();
         let updater = state.usernames.entry(name.to_owned()).or_default();
         if !updater.due(profile, Instant::now()) {
             return None;
         }
-        // The players any account sees need no call.
-        let in_view: BTreeMap<u32, String> = (state.live.values())
-            .filter_map(|l| l.game.as_ref())
-            .flat_map(|g| g.ships.values())
-            .filter(|s| s.kind != ShipKind::Npc && !s.name.is_empty())
-            .filter_map(|s| Some((u32::try_from(s.id).ok()?, s.name.clone())))
-            .collect();
         let mut changed = profile.clone();
         let (ask, said) = updater.step(&mut changed, &in_view);
         if let Some(said) = said {
@@ -2036,6 +2085,21 @@ impl State {
         Ok(())
     }
 
+    /// The names known without the website, by user id: the players the accounts see, and the
+    /// accounts' own heroes.
+    fn known_names(&self) -> BTreeMap<u32, String> {
+        let games = || self.live.values().filter_map(|l| l.game.as_ref());
+        let seen = (games().flat_map(|g| g.ships.values()))
+            .filter(|s| s.kind != ShipKind::Npc && !s.name.is_empty())
+            .filter_map(|s| Some((u32::try_from(s.id).ok()?, s.name.clone())));
+        let heroes = (self.accounts.iter()).filter_map(|a| {
+            let name = self.live.get(&a.id)?.game.as_ref()?.hero_name.clone();
+            let id = u32::try_from(self.user_id(&a.id)?).ok()?;
+            (!name.is_empty()).then_some((id, name))
+        });
+        seen.chain(heroes).collect()
+    }
+
     fn find(&self, id: &str) -> Result<&Account, ApiError> {
         self.accounts
             .iter()
@@ -2134,6 +2198,7 @@ impl State {
             watching: self.windows.contains_key(&account.id),
             group: account.group.clone(),
             module: self.flown_module(account),
+            pact: account.pact.clone(),
         };
         AccountUpdate {
             view,
@@ -2276,6 +2341,7 @@ fn account_from(
         profile: input.profile,
         rotation: saved.map(|a| a.rotation.clone()).unwrap_or_default(),
         session: saved.filter(|_| same_login).and_then(|a| a.session.clone()),
+        pact: saved.and_then(|a| a.pact.clone()),
     })
 }
 
@@ -4017,6 +4083,107 @@ mod tests {
             Reply::Bulk { report } => report,
             _ => unreachable!(),
         }
+    }
+
+    #[tokio::test]
+    async fn a_fleet_group_is_formed_handed_on_and_only_kept_ones_outlast_the_app() {
+        use crate::api::{GroupAction, PactMember};
+        use crate::game::behaviours::group::PactRole;
+        let dir = TestDir::new();
+        let fleet = fleet_at(&dir).await;
+        let ids: Vec<String> = ["A", "B", "C"]
+            .into_iter()
+            .map(|name| {
+                let mut account = password(Some("pw"), AccountOptions::default());
+                account.name = name.into();
+                create(&fleet, account)
+            })
+            .collect();
+        let online = |fleet: &Fleet| {
+            let mut state = fleet.state.lock().unwrap();
+            for (user, id) in (10..).zip(&ids) {
+                let live = state.live_mut(id);
+                live.status = Status::Online;
+                let session = GameSession {
+                    instance_id: 0,
+                    mini_client: true,
+                    user_id: user.to_string(),
+                    session_id: "s".into(),
+                    map_id: 1,
+                    map_server: String::new(),
+                    hangars: Vec::new(),
+                };
+                live.session = Some(("de2".into(), session));
+            }
+        };
+        online(&fleet);
+        fleet.call(Call::FormGroup { ids: ids.clone() }).unwrap();
+        let role = |fleet: &Fleet, id: &str| fleet.state.lock().unwrap().pact_role(id);
+        let b_role = PactRole {
+            leader: 10,
+            members: vec![11, 12],
+        };
+        assert_eq!(role(&fleet, &ids[1]), Some(b_role));
+        let pact = view(&fleet, &ids[0]).pact.unwrap();
+        assert!(!pact.keep);
+        assert_eq!(
+            pact.members.iter().map(|m| m.id).collect::<Vec<_>>(),
+            [11, 12]
+        );
+        // B leaves: out of it. The lead to C: the pact goes with it, A a member.
+        let follow = |action: GroupAction, id: &str| {
+            let mut state = fleet.state.lock().unwrap();
+            fleet.pact_follows(&mut state, id, &action).unwrap();
+        };
+        follow(GroupAction::Leave, &ids[1]);
+        assert_eq!(role(&fleet, &ids[1]), None);
+        follow(GroupAction::Lead { member: 12 }, &ids[0]);
+        assert_eq!(view(&fleet, &ids[0]).pact, None);
+        let pact = view(&fleet, &ids[2]).pact.unwrap();
+        assert_eq!(
+            pact.members,
+            [PactMember {
+                id: 10,
+                name: String::new()
+            }]
+        );
+        // Formed once, it lapses; kept, it doesn't, and outlasts the app.
+        {
+            let mut state = fleet.state.lock().unwrap();
+            let long_ago = Instant::now()
+                .checked_sub(Duration::from_secs(121))
+                .unwrap();
+            state.pact_since.insert(ids[2].clone(), long_ago);
+            fleet.settle_pact(&mut state, &ids[2]);
+        }
+        assert_eq!(view(&fleet, &ids[2]).pact, None);
+        fleet
+            .call(Call::AddToGroup {
+                id: ids[0].clone(),
+                account: ids[1].clone(),
+            })
+            .unwrap();
+        fleet
+            .call(Call::AddToGroup {
+                id: ids[2].clone(),
+                account: ids[1].clone(),
+            })
+            .unwrap();
+        // In one group at a time.
+        assert_eq!(view(&fleet, &ids[0]).pact, None);
+        fleet
+            .call(Call::KeepGroup {
+                id: ids[2].clone(),
+                keep: true,
+            })
+            .unwrap();
+        drop(fleet);
+        let fleet = fleet_at(&dir).await;
+        online(&fleet);
+        assert_eq!(view(&fleet, &ids[0]).pact, None);
+        let kept = view(&fleet, &ids[2]).pact.unwrap();
+        assert!(kept.keep);
+        assert_eq!(role(&fleet, &ids[1]).map(|r| r.leader), Some(12));
     }
 
     #[tokio::test]

@@ -271,6 +271,7 @@ mod tests {
             watching: false,
             group: None,
             module: ModuleKind::default(),
+            pact: None,
         };
         let details = game.is_some().then(details);
         Arc::new(AccountUpdate {
