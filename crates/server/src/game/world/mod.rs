@@ -29,7 +29,8 @@ pub use events::{
     VoyagersWindow, WorldBoss,
 };
 pub use hangar::{
-    Captain, DockSwitch, Equipment, Fit, HangarModule, Item, Nova, Perk, Recipe, UNITY_ONLY, rolls,
+    Captain, Carried, DockSwitch, Equipment, Fit, HangarModule, Item, Nova, Perk, Recipe,
+    UNITY_ONLY, rolls,
 };
 pub use hero::{Captcha, Death, MenuItem, ReviveOption};
 pub use map::{ORE_NAMES, OUT_OF_RANGE, OWNERSHIP, Portal, Station, Zone, ore_name};
@@ -1888,6 +1889,33 @@ mod tests {
     /// Where a ship is, whatever its flight.
     fn ship(id: i32, x: i32, y: i32) -> (i32, i32, i32) {
         (id, x, y)
+    }
+
+    #[test]
+    fn a_new_world_goes_on_with_the_dock_switch_and_stay_but_not_a_flight() {
+        use crate::game::manual::ByHand;
+        let mut old = World {
+            dock_switch: Some(DockSwitch {
+                ship: 7,
+                loot: "ship_vengeance".into(),
+                since: 1000,
+            }),
+            by_hand: Some(ByHand::Dock {
+                asked: 1000,
+                until: Some(61_000),
+            }),
+            ..Default::default()
+        };
+        let mut new = World::default();
+        new.carry_on(old.carried());
+        assert_eq!(new.dock_switch, old.dock_switch);
+        assert_eq!(new.by_hand, old.by_hand);
+        // A flight by hand ends with its map.
+        old.by_hand = Some(ByHand::Move((10, 10)));
+        old.dock_switch = None;
+        let mut new = World::default();
+        new.carry_on(old.carried());
+        assert_eq!((new.dock_switch, new.by_hand), (None, None));
     }
 
     fn ships(view: GameView) -> Vec<(i32, i32, i32)> {

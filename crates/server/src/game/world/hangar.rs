@@ -28,6 +28,24 @@ impl World {
             .map(|(id, _, _)| *id)
     }
 
+    /// What was asked for by hand that a new connection goes on with: every map change is a new
+    /// game server and connection, so a Dock & switch or a stay at the dock outlives this world.
+    pub fn carried(&self) -> Carried {
+        Carried {
+            dock_switch: self.dock_switch.clone(),
+            dock_stay: (self.by_hand)
+                .filter(|b| matches!(b, crate::game::manual::ByHand::Dock { .. })),
+        }
+    }
+
+    /// A new connection's world goes on with what the last one carried.
+    pub fn carry_on(&mut self, carried: Carried) {
+        self.dock_switch = carried.dock_switch;
+        if let Some(stay) = carried.dock_stay {
+            self.by_hand = Some(stay);
+        }
+    }
+
     /// The hangar the ship of this loot id is in, if only one has it.
     pub fn hangar_of(&self, loot: &str) -> Option<i64> {
         let mut with = (self.hangars.iter()).filter(|(_, ship)| ship.eq_ignore_ascii_case(loot));
@@ -501,4 +519,12 @@ pub struct DockSwitch {
     pub ship: i64,
     pub loot: String,
     pub since: Ms,
+}
+
+/// What was asked for by hand and isn't done yet, carried from one connection to the next (see
+/// [`World::carried`]): a Dock & switch, and a stay at the dock (only ever a `ByHand::Dock`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Carried {
+    pub dock_switch: Option<DockSwitch>,
+    pub dock_stay: Option<crate::game::manual::ByHand>,
 }

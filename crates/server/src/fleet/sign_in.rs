@@ -304,6 +304,7 @@ impl Fleet {
                     return;
                 }
                 live.status = Status::Offline;
+                live.close_connection();
                 live.stop_bot();
                 live.problem = Some(match (&account.login, &error) {
                     (Login::Sid { .. }, LoginError::Expired) => {
