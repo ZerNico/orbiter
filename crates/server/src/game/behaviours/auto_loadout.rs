@@ -1567,8 +1567,10 @@ pub struct AutoLoadout {
     run: Option<Run>,
     dock_since: Option<Ms>,
     said: Said,
-    /// Docked on this connection, the roster and fit asked for (so a fit can be captured).
+    /// On this connection, the roster and fit asked for (so a fit can be captured), and since
+    /// when.
     looked: (bool, bool),
+    looked_at: Option<Ms>,
 }
 
 impl AutoLoadout {
@@ -1577,15 +1579,18 @@ impl AutoLoadout {
         self.run = None;
         self.dock_since = None;
         self.looked = (false, false);
+        self.looked_at = None;
     }
 
-    /// Docked: the roster and the flown ship's fit asked for once, to know them.
-    fn look(&mut self, world: &World, orders: &mut Orders) {
-        if !world.equip_ready {
+    /// The roster and the flown ship's fit asked for once, to know them: the game answers
+    /// anywhere, only changing the fit needs the dock.
+    fn look(&mut self, world: &World, now: Ms, orders: &mut Orders) {
+        if world.hero.is_none() {
             return;
         }
         if !self.looked.0 {
             self.looked.0 = true;
+            self.looked_at = Some(now);
             orders.equip.push(EquipOrder::List);
         } else if !self.looked.1
             && let Some(ship) = world.flown_ship()
@@ -1593,6 +1598,24 @@ impl AutoLoadout {
             self.looked.1 = true;
             orders.equip.push(EquipOrder::Fetch(ship));
         }
+    }
+
+    /// Whether the flown ship wears `plan` already, by the roster and fit read since looking;
+    /// None while they're awaited (at most [`FETCH_WAIT`], then it's taken as not worn).
+    fn worn(&self, plan: Plan, world: &World, now: Ms) -> Option<bool> {
+        let since = self.looked_at?;
+        let fresh = |at: Option<Ms>| at.is_some_and(|at| at >= since);
+        let eq = (world.equipment.as_ref())
+            .filter(|e| e.at >= since && fresh(world.hangar_ships_at))
+            .filter(|e| world.flown_ship() == Some(e.ship));
+        let Some(eq) = eq else {
+            return (now >= since + FETCH_WAIT).then_some(false);
+        };
+        if plan.template.hull.as_ref().is_some_and(|h| *h != eq.loot) {
+            return Some(false);
+        }
+        let (want, _) = plan.resolve(world, eq);
+        Some(steps(&want, world, eq, false).is_empty())
     }
 
     /// Applied, the hangar's items changed since last seen: a template that would now take
@@ -1664,7 +1687,7 @@ impl AutoLoadout {
             return self.stand_down(gate_exit);
         }
         if self.run.is_none() {
-            self.look(world, orders);
+            self.look(world, now, orders);
         }
         let (named, swap) = s.binding(profile.module);
         let Some(template) = template else {
@@ -1741,6 +1764,23 @@ impl AutoLoadout {
                 self.say("the dock was lost: trying again in a minute".into());
                 self.retry = Some((run.key, now + DOCK_LOST_RETRY));
                 return true;
+            }
+            // The fit read where the ship is: worn already, no trip to the dock; not answered
+            // yet, a little wait for it.
+            if self.run.is_none() {
+                match self.worn(plan, world, now) {
+                    Some(true) => {
+                        tracing::info!(
+                            "auto loadout: ship {} already wears '{}'",
+                            ship.unwrap_or_default(),
+                            template.name
+                        );
+                        self.applied = ship.map(|ship| (key, ship));
+                        return true;
+                    }
+                    None => return true,
+                    Some(false) => {}
+                }
             }
             if !s.fly_to_dock {
                 self.say(format!("'{}' is due: waiting for a dock", template.name));
@@ -3899,5 +3939,78 @@ mod tests {
         assert_eq!(tick(&mut al, &world, &profile), (true, true));
         world.map_id = Some(1);
         assert!(!tick(&mut al, &world, &profile).1);
+    }
+
+    #[test]
+    fn the_fit_is_read_in_space_and_the_dock_flown_to_only_to_change_it() {
+        use orbiter_protocol::{Message, ShipInitializationCommand};
+        let (mut world, mut eq) = leonov(&[(1, LF4, 0)]);
+        world.apply(
+            &Message::ShipInitializationCommand(ShipInitializationCommand {
+                userId: 1,
+                mapId: 1,
+                ..Default::default()
+            }),
+            0,
+        );
+        let mut profile = Profile::default();
+        let s = &mut profile.behaviours.auto_loadout;
+        let fit = LoadoutTemplate {
+            name: "one laser".into(),
+            configs: [
+                vec![best(
+                    LoadoutPlace::Ship,
+                    "lasers",
+                    LoadoutStat::Damage,
+                    LoadoutCount::Exactly { n: 1 },
+                )],
+                vec![],
+            ],
+            ..LoadoutTemplate::default()
+        };
+        (s.enabled, s.template, s.settle_s) = (true, Some(fit.name.clone()), 0);
+        let mut exit = GateExit::default();
+        let mut tick = |al: &mut AutoLoadout, world: &World, now| {
+            let mut orders = Orders::default();
+            let free = al.tick(
+                &mut Travel::new(1),
+                &mut exit,
+                world,
+                &profile,
+                "p",
+                Some(&fit),
+                &Atlas::known(),
+                now,
+                &mut orders,
+            );
+            (free, orders.equip)
+        };
+        // Undocked: the roster asked for, then the fit, the module flying meanwhile.
+        let mut al = AutoLoadout::default();
+        assert_eq!(tick(&mut al, &world, 1000), (true, vec![EquipOrder::List]));
+        (world.hangar_ships, world.hangar_ships_at) =
+            (vec![(100, "ship_leonov".into(), true)], Some(1100));
+        assert_eq!(
+            tick(&mut al, &world, 1200),
+            (true, vec![EquipOrder::Fetch(100)])
+        );
+        // Worn already: no trip to the dock.
+        for config in &mut eq.configs {
+            config.ship.insert("lasers", vec![1]);
+        }
+        eq.at = 1300;
+        world.equipment = Some(eq.clone());
+        assert!(tick(&mut al, &world, 1400).0);
+        assert!(al.applied.is_some());
+        // Not worn: off to the dock.
+        let mut al = AutoLoadout::default();
+        tick(&mut al, &world, 2000);
+        for config in &mut eq.configs {
+            config.ship.insert("lasers", vec![]);
+        }
+        eq.at = 2100;
+        world.hangar_ships_at = Some(2050);
+        world.equipment = Some(eq);
+        assert!(!tick(&mut al, &world, 2200).0);
     }
 }
