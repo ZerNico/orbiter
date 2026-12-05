@@ -94,7 +94,7 @@ export function Info({ k }: { k: InfoKey }) {
         </TooltipTrigger>
         <TooltipContent
           collisionPadding={8}
-          className="max-w-[min(20rem,calc(100vw-1rem))] rounded-lg border border-line bg-surface px-2.5 py-2 text-xs leading-relaxed font-normal tracking-normal text-fg normal-case shadow-xl"
+          className="max-h-(--available-height) max-w-[min(20rem,calc(100vw-1rem))] overflow-y-auto rounded-lg border border-line bg-surface px-2.5 py-2 text-xs leading-relaxed font-normal tracking-normal text-fg normal-case shadow-xl"
         >
           {INFO[k]}
         </TooltipContent>
