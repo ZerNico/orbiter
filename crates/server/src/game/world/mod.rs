@@ -1382,10 +1382,11 @@ impl World {
         (w / 2, h / 2)
     }
 
-    /// The map's width and height ([`atlas::sized`]): large with portals or stations beyond
-    /// the normal size.
+    /// The map's width and height ([`atlas::sized`]): large with portals or stations well beyond
+    /// the normal size. A home station's turrets reach a little past the edge (3-1's to y 13293).
     pub fn size(&self) -> (i32, i32) {
-        let beyond = |x: i32, y: i32| x > NORMAL_MAP.0 || y > NORMAL_MAP.1;
+        const SLACK: i32 = 2000;
+        let beyond = |x: i32, y: i32| x > NORMAL_MAP.0 + SLACK || y > NORMAL_MAP.1 + SLACK;
         let large = self.portals.values().any(|p| beyond(p.x, p.y))
             || self.stations.values().any(|s| beyond(s.x, s.y));
         atlas::sized(large)
@@ -2717,6 +2718,26 @@ mod tests {
         world.apply(&add, 200);
         let b = &world.entities["b"];
         assert_eq!((b.in_sight, b.retries, b.refused_at_cargo), (true, 1, 400));
+    }
+
+    #[test]
+    fn a_home_stations_turrets_past_the_edge_keep_the_map_normal_sized() {
+        let mut world = World::default();
+        let asset = |id, x, y| {
+            Message::AssetCreateCommand(AssetCreateCommand {
+                assetId: id,
+                posX: x,
+                posY: y,
+                ..Default::default()
+            })
+        };
+        // 3-1's turrets around the VRU station in the corner.
+        world.apply(&asset(1, 18843, 13293), 0);
+        world.apply(&asset(2, 20793, 11343), 0);
+        assert_eq!(world.size(), NORMAL_MAP);
+        // A large map's station far beyond.
+        world.apply(&asset(3, 38000, 24000), 0);
+        assert_eq!(world.size(), (NORMAL_MAP.0 * 2, NORMAL_MAP.1 * 2));
     }
 
     #[test]
