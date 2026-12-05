@@ -3141,7 +3141,6 @@ mod tests {
             &Message::HangarShipsCommand(HangarShipsCommand {
                 items: vec![Some(Box::new(InventoryItemPack {
                     items: vec![item(7, "equipment_weapon_laser_lf-1")],
-                    ..Default::default()
                 }))],
                 ..Default::default()
             }),

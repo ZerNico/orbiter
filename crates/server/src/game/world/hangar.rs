@@ -123,7 +123,7 @@ impl World {
                 for i in &items {
                     self.inventory.entry(i.itemid).or_insert_with(|| Item {
                         loot: i.lootId.clone(),
-                        amount: i64::from(i.itemCount),
+                        amount: i.itemCount,
                         level: i.level,
                         hangar: i.hangarId,
                     });
