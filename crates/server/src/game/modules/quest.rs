@@ -518,6 +518,15 @@ fn auto_map(
         .or_else(|| best(&|m| spotted.iter().any(|b| spots(b, m))))
 }
 
+/// Cargo boxes by the NPC table: with no NPC marked to kill there (a fresh profile's), any NPC,
+/// as every one drops them.
+fn for_table(mut t: Targets, profile: &Profile) -> Targets {
+    if t.from_table && !profile.npc_killer.npcs.values().any(|r| r.kill) {
+        t.kill_any = true;
+    }
+    t
+}
+
 /// The rows Kill & Collect works the quest with: the quest's NPCs killed (only those, unless
 /// the table's wanted too); any NPC (the starter gate's, say) with `kill_any`.
 fn quest_rows(t: Targets, respect_npc_table: bool) -> RowFn {
@@ -1087,7 +1096,7 @@ impl Module for QuestModule {
         }
         let respect = page(&self.host, profile).respect_npc_table;
         if self.farmed != Some(respect) {
-            let t = &self.targets;
+            let t = &for_table(self.targets.clone(), profile);
             let rows = quest_rows(t.clone(), respect);
             self.farm.host(Some(rows), Some(quest_boxes(t.clone())));
             self.farmed = Some(respect);
@@ -1236,9 +1245,22 @@ mod tests {
         )]);
         let t = targets(&q);
         assert!(t.kill.contains("lordakia") && t.boxes.contains(CARGO));
-        // Cargo boxes: the table's NPCs.
+        // Cargo boxes: the table's NPCs, any with none marked to kill.
         let q = quest(vec![condition(1, C::CARGO, &[], vec![])]);
         assert!(targets(&q).from_table);
+        let mut profile = Profile::default();
+        profile
+            .npc_killer
+            .npcs
+            .insert("-=[ Streuner ]=-".into(), NpcRow::default());
+        assert!(for_table(targets(&q), &profile).kill_any);
+        profile
+            .npc_killer
+            .npcs
+            .get_mut("-=[ Streuner ]=-")
+            .unwrap()
+            .kill = true;
+        assert!(!for_table(targets(&q), &profile).kill_any);
         // Players to kill: not this module's.
         let q = quest(vec![condition(1, C::KILL_PLAYERS, &[], vec![])]);
         assert!(!workable(&q));
