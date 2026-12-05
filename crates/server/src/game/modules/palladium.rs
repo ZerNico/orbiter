@@ -45,7 +45,8 @@ pub enum Role {
 pub fn hangars(world: &World, profile: &Profile) -> Option<(i64, i64)> {
     let p = &profile.palladium;
     let mine = |list: &[i32]| {
-        (list.iter().map(|&h| i64::from(h))).find(|h| *h > 0 && world.hangars.contains(h))
+        (list.iter().map(|&h| i64::from(h)))
+            .find(|h| *h > 0 && world.hangars.iter().any(|(id, _)| id == h))
     };
     let (sell, collect) = (mine(&p.sell_hangars)?, mine(&p.collect_hangars)?);
     (sell != collect).then_some((sell, collect))
@@ -328,7 +329,7 @@ mod tests {
             0,
         );
         world.hangar = Some(hangar);
-        world.hangars = vec![1, 2, 3];
+        world.hangars = [1, 2, 3].map(|h| (h, String::new())).into();
         world
     }
 
@@ -412,7 +413,7 @@ mod tests {
         );
         // One ship (no hangar mode): nothing to hold.
         let mut single = world(93, 100, 1);
-        single.hangars = vec![1];
+        single.hangars = vec![(1, String::new())];
         assert_eq!(holds(&single), None);
     }
 

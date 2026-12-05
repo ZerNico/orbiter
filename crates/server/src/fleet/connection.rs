@@ -381,7 +381,9 @@ impl Fleet {
             connection: number,
             world: Mutex::new(game::world::World {
                 hangar: session.active_hangar(),
-                hangars: session.hangars.iter().map(|h| h.id).collect(),
+                hangars: (session.hangars.iter())
+                    .map(|h| (h.id, h.ship.clone()))
+                    .collect(),
                 hangar_blocked_until: switch_blocked.map(|until| {
                     until.saturating_duration_since(started).as_millis() as game::world::Ms
                 }),
@@ -774,6 +776,7 @@ impl Fleet {
         live.game = Some(view);
         live.details = Some(details);
         self.watch_honor(&mut state, id);
+        self.watch_hangar(&mut state, id);
         self.upserted(&state, id);
     }
 }

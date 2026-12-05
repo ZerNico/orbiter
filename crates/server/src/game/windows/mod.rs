@@ -144,6 +144,8 @@ pub fn panel_state(world: &World, id: &str) -> PanelState {
 pub struct Context<'a> {
     pub connection: &'a str,
     pub logging_out: bool,
+    /// The bot runs.
+    pub running: bool,
 }
 
 /// A window as the world has it; `game` is the account's last view (its quests named).
@@ -174,7 +176,7 @@ pub fn view(
         W::Equipment => equipment(p, world, now),
         W::GalaxyGates => galaxy_gates(p, world, now),
         W::GateDispatch => gate_dispatch(p, world, now),
-        W::Hangar => hangar(p, world, now),
+        W::Hangar => hangar(p, world, context, now),
         W::HeroItems => hero_items(p, world),
         W::Inventory => inventory(p, world),
         W::Logout => logout(p, world, context),
@@ -301,7 +303,7 @@ pub fn act_at(
         A::Assembly(a) => assembly::act(a, world, &mut orders)?,
         A::Shop(a) => shop::act(a, world, &mut orders)?,
         A::Gates(a) => gates::act(a, world, &mut orders)?,
-        A::Hangar(a) => hangar::act(a, world, &mut orders)?,
+        A::Hangar(a) => hangar::act(a, world, now, &mut orders)?,
         A::Nova(a) => nova::act(a, world, &mut orders)?,
         A::Pet(a) => pet::act(a, &mut orders),
         A::Skylab(a) => skylab::act(a, world, &mut orders)?,
@@ -330,6 +332,7 @@ mod testing {
         Context {
             connection: "CONNECTED",
             logging_out: false,
+            running: true,
         }
     }
 

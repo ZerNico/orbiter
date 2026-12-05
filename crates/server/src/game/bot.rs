@@ -45,6 +45,7 @@ use super::behaviours::captcha::CaptchaSolver;
 use super::behaviours::crowd::CrowdAvoidance;
 use super::behaviours::custom_events::{CustomEvents, Reach};
 use super::behaviours::dispatch::{Dispatch, DispatchOrder};
+use super::behaviours::dock_switch::DockSwitch;
 use super::behaviours::event_config::{EventConfigChanger, RotationHold};
 use super::behaviours::gate_dispatch::{GateDispatch, GateOrder};
 use super::behaviours::gg_spinner::GgOrder;
@@ -579,6 +580,7 @@ pub struct Crew {
     pub assembly: AutoAssembly,
     pub upgrade: AutoUpgrade,
     pub auto_loadout: AutoLoadout,
+    pub dock_switch: DockSwitch,
     pub quest_giver: QuestGiver,
     pub urgent: UrgentQuest,
     pub rotation: Rotation,
@@ -654,6 +656,7 @@ impl Crew {
             assembly: AutoAssembly::default(),
             upgrade: AutoUpgrade::default(),
             auto_loadout: AutoLoadout::default(),
+            dock_switch: DockSwitch::default(),
             quest_giver: QuestGiver::by_hand(),
             urgent: UrgentQuest::new(seed.rotate_left(13)),
             rotation: Rotation::default(),
@@ -835,6 +838,11 @@ pub fn tick(
         &mut orders,
     ) {
         world.doing = Some("Auto Loadout");
+        Some(profile.configs.run)
+    } else if !in_gate
+        && !(crew.dock_switch).tick(&mut crew.travel, world, profile, atlas, now, &mut orders)
+    {
+        world.doing = Some("Dock & switch");
         Some(profile.configs.run)
     } else if !in_gate
         && !(crew.quest_giver).tick(&mut crew.travel, world, profile, atlas, now, &mut orders)

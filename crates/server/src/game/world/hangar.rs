@@ -28,6 +28,15 @@ impl World {
             .map(|(id, _, _)| *id)
     }
 
+    /// The hangar the ship of this loot id is in, if only one has it.
+    pub fn hangar_of(&self, loot: &str) -> Option<i64> {
+        let mut with = (self.hangars.iter()).filter(|(_, ship)| ship.eq_ignore_ascii_case(loot));
+        match (with.next(), with.next()) {
+            (Some((id, _)), None) => Some(*id),
+            _ => None,
+        }
+    }
+
     /// The equipment answer that came at `at` or after: whether it was done, and why not.
     pub fn equip_answer_since(&self, at: Ms) -> Option<(bool, &str)> {
         (self.equip_answer.as_ref())
@@ -178,6 +187,10 @@ impl World {
                 if ok {
                     for (_, ship, active) in &mut self.hangar_ships {
                         *active = *ship == loot;
+                    }
+                    // Its hangar is the active one now.
+                    if let Some(hangar) = self.hangar_of(&loot) {
+                        self.hangar = Some(hangar);
                     }
                 }
                 self.ship_activated = Some((ok, loot, now));
@@ -473,4 +486,12 @@ pub struct Perk {
     pub id: i32,
     pub level: i32,
     pub max_level: i32,
+}
+
+/// A ship to switch to at the dock: its id and loot id, and since when it's asked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DockSwitch {
+    pub ship: i64,
+    pub loot: String,
+    pub since: Ms,
 }

@@ -326,6 +326,10 @@ impl Live {
         self.running = false;
         self.rotation_status = None;
         self.bot = None;
+        // A Dock & switch asked for goes with the bot.
+        if let Some(c) = &self.connection {
+            c.events.world().dock_switch = None;
+        }
     }
 }
 
@@ -1268,6 +1272,30 @@ impl Fleet {
         if state.status_of(id) == Status::Offline {
             self.connect(state, id, hold.resume);
         }
+    }
+
+    /// The active hangar as the game moved it (a ship activated docked, by hand too): the
+    /// session's, so a logout switch to the hangar left isn't taken for done.
+    fn watch_hangar(&self, state: &mut State, id: &str) {
+        let Some(hangar) = (state.live.get(id))
+            .and_then(|l| l.connection.as_ref())
+            .and_then(|c| c.events.world().hangar)
+        else {
+            return;
+        };
+        let Some((_, session)) = state.live_mut(id).session.as_mut() else {
+            return;
+        };
+        if session.active_hangar() == Some(hangar)
+            || !session.hangars.iter().any(|h| h.id == hangar)
+        {
+            return;
+        }
+        for h in &mut session.hangars {
+            h.active = h.id == hangar;
+        }
+        tracing::info!(account = %id, "now on hangar {hangar}, switched docked");
+        state.switch_failed.remove(id);
     }
 
     /// Misc › Disconnect if honor lost: the honor fell below zero (a first non-zero value the

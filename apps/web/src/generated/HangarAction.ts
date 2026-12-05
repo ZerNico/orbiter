@@ -3,4 +3,4 @@
 /**
  * The hangar and the ship warp.
  */
-export type HangarAction = { "type": "hangarList" } | { "type": "hangarActivate", ship: number, } | { "type": "warpRefresh" } | { "type": "warp", ship: number, };
+export type HangarAction = { "type": "hangarList" } | { "type": "hangarActivate", ship: number, } | { "type": "hangarDockSwitch", ship: number, } | { "type": "warpRefresh" } | { "type": "warp", ship: number, };
