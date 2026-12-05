@@ -1,5 +1,6 @@
-//! The auto-repair CPU, used every tick apart from the module
-//! and the safety: when the hull isn't full and nothing else repairs it, the CPU is switched on.
+//! The repair bot, switched on every tick apart from the module and the safety: when the hull isn't
+//! full and nothing repairs it, the auto-repair CPU is switched on, or without one the repair
+//! bot's own button pressed.
 //! Pure, like the module: the world and the time in, orders out.
 
 use crate::game::bot::Orders;
@@ -7,6 +8,8 @@ use crate::game::world::{Ms, World, due};
 
 /// The auto-repair CPU's item.
 pub const AUTO_REPAIR_CPU: &str = "equipment_extra_cpu_nc-rrb-x";
+/// The repair bot's button on the action bar, available with one fitted.
+pub const REPAIR_BOT: &str = "equipment_extra_repbot_rep";
 /// At most this often…
 const REPAIR_COOLDOWN: Ms = 3000;
 /// …and not while under fire with the hull changed this recently.
@@ -21,30 +24,32 @@ pub struct AutoRepair {
 }
 
 impl AutoRepair {
-    /// One tick: switch the CPU on, if it's there and needed.
+    /// One tick: switch the CPU, else the repair bot, on, if there and needed.
     pub fn tick(&mut self, world: &World, now: Ms, orders: &mut Orders) {
         let Some(hero) = &world.hero else { return };
         if self.hp.is_some_and(|hp| hp != hero.hitpoints) {
             self.hp_changed_at = Some(now);
         }
         self.hp = Some(hero.hitpoints);
-        let Some(cpu) = world.menu.get(AUTO_REPAIR_CPU) else {
+        let usable = |item| (world.menu.get(item)).filter(|i| i.available && !i.blocked);
+        let Some((item, cpu)) = [AUTO_REPAIR_CPU, REPAIR_BOT]
+            .into_iter()
+            .find_map(|item| Some((item, usable(item)?)))
+        else {
             return;
         };
-        let on = cpu.selected && cpu.available && !cpu.blocked;
+        let on = cpu.selected;
         let changing = !due(self.hp_changed_at, HP_CHANGE_COOLDOWN, now);
         let attacked = world.under_fire();
         if hero.hitpoints >= hero.hitpoints_max
             || on
             || hero.repair_bot
             || (changing && attacked)
-            || !cpu.available
-            || cpu.blocked
             || !due(self.used_at, REPAIR_COOLDOWN, now)
         {
             return;
         }
-        orders.use_items.push(AUTO_REPAIR_CPU.to_owned());
+        orders.use_items.push(item.to_owned());
         self.used_at = Some(now);
     }
 }
@@ -94,5 +99,27 @@ mod tests {
         world.menu.get_mut(AUTO_REPAIR_CPU).unwrap().selected = false;
         world.hero.as_mut().unwrap().repair_bot = true;
         assert!(!uses(&mut repair, &world, 9000));
+    }
+
+    #[test]
+    fn without_the_cpu_the_repair_bots_button_is_pressed() {
+        let mut repair = AutoRepair::default();
+        let mut world = world(500);
+        world.menu.remove(AUTO_REPAIR_CPU);
+        assert!(!uses(&mut repair, &world, 0));
+        world.apply(
+            &Message::MenuItemStatusCommand(MenuItemStatusCommand {
+                menuItemId: REPAIR_BOT.into(),
+                available: true,
+                ..Default::default()
+            }),
+            0,
+        );
+        let mut orders = Orders::default();
+        repair.tick(&world, 0, &mut orders);
+        assert_eq!(orders.use_items, [REPAIR_BOT]);
+        // Repairing already: nothing to do.
+        world.menu.get_mut(REPAIR_BOT).unwrap().selected = true;
+        assert!(!uses(&mut repair, &world, 6000));
     }
 }
