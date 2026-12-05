@@ -665,7 +665,11 @@ impl TrainBuilder {
                     .and_then(|m| m.trim().parse::<i16>().ok())
                     .and_then(|t| orbiter_protocol::AssetType::from_i16(t).ok())
                     .map(|t| format!("{t:?}").to_lowercase());
-                let map = condition_map(q, c).map_or(here, |m| faction_map(m, faction));
+                // A home station's asset (its hangar, say) without a map named: on the home map.
+                let home_asset = kind.as_deref().is_some_and(|k| k.ends_with("_home"));
+                let map = condition_map(q, c)
+                    .map(|m| faction_map(m, faction))
+                    .unwrap_or(if home_asset { home } else { here });
                 let Some(kind) = kind else {
                     self.say(format!(
                         "Quest {} wants map asset {:?}, which is not a type this can look up - \
@@ -1802,6 +1806,23 @@ mod tests {
         let mut p = Profile::default();
         p.train_builder.levels_0_7.enabled = true;
         p
+    }
+
+    #[test]
+    fn a_home_station_asset_without_a_map_is_visited_on_the_home_map() {
+        let mut train = TrainBuilder::new(1);
+        let mut w = world(3);
+        w.map_id = Some(2);
+        // Quest 20008's last step: the home hangar (asset type 48), no map named.
+        let q = quest(
+            20008,
+            vec![condition(1, C::VISIT_MAP_ASSET, &["48"], vec![])],
+        );
+        w.quests.insert(q.id, q);
+        assert_eq!(
+            train.plan(&w, &profile_0_7(), 0),
+            Plan::Fly { map: 1, to: None }
+        );
     }
 
     #[test]
