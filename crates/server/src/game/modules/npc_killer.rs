@@ -1082,8 +1082,8 @@ impl NpcKiller {
             self.stuck_since = None;
         }
         // Fired at in range, the attack never starting (the hero in a peace area, no laser
-        // fitted): given up after a while, as a stuck one.
-        if locked {
+        // fitted): given up after a while, as a stuck one. Not in a gate, its NPCs all to kill.
+        if locked || self.gate {
             self.unanswered_since = None;
         } else if self.fired_at.is_some() && away <= FIRE_RANGE {
             let since = *self.unanswered_since.get_or_insert(now);
