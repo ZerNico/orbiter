@@ -17,6 +17,9 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "category": "Game",
+    "shortDescription": "A DarkOrbit bot for many accounts at once",
+    "longDescription": "A DarkOrbit bot with a web UI, for many accounts at once.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
