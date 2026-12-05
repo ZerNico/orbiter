@@ -2,7 +2,7 @@
 //! (as set), the lots set to bid on get a bid, one at a time: the max at once, or the smallest
 //! raise over the highest bid up to it. A lot we lead is left alone; outbid, it's bid on again.
 //! A refused lot waits until it changes. The list comes every 5 minutes, every 15 s near a
-//! window.
+//! window or once a round is over (for its results).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -110,9 +110,11 @@ impl AutoAuction {
                 }
             }
         }
-        let near = slots(s).iter().enumerate().any(|(i, (slot, ..))| {
-            slot.enabled && left(i).is_some_and(|l| l <= window(slot) + NEAR)
-        });
+        // Near a window, or a round over (its results come with the next list).
+        let near = world.auction.round_ended(now)
+            || slots(s).iter().enumerate().any(|(i, (slot, ..))| {
+                slot.enabled && left(i).is_some_and(|l| l <= window(slot) + NEAR)
+            });
         let interval = if near { FAST_REFRESH } else { SLOW_REFRESH };
         let refresh = self.refresh_now || due(world.auction.at, interval, now);
         if self.list_asked.is_none() && refresh {
@@ -306,5 +308,29 @@ mod tests {
         // Outbid: again, over the new highest.
         world.auction.lots = vec![lot("ship_goliath", 80_000, 3, 60_000)];
         assert_eq!(tick(&world, 43_000), vec![bid(90_000)]);
+    }
+
+    #[test]
+    fn lists_again_once_a_round_is_over_for_its_results() {
+        let mut world = World::default();
+        let mut profile = Profile::default();
+        // On, but no slot to bid on.
+        profile.behaviours.auction.enabled = true;
+        let mut auction = AutoAuction::default();
+        let mut tick = |world: &World, now| {
+            let mut orders = Orders::default();
+            auction.tick(world, &profile, now, &mut orders);
+            orders.auction
+        };
+        world.auction.left = [100, 5000, 50_000];
+        (world.auction.at, world.auction.lists) = (Some(0), 1);
+        // Mid-round: the 5-minute list only.
+        assert_eq!(tick(&world, 60_000), vec![]);
+        // The hour ran out: the list, once; its answer resets the countdown.
+        assert_eq!(tick(&world, 101_000), vec![AuctionOrder::List]);
+        assert_eq!(tick(&world, 102_000), vec![]);
+        world.auction.left = [3600, 4900, 49_900];
+        (world.auction.at, world.auction.lists) = (Some(103_000), 2);
+        assert_eq!(tick(&world, 120_000), vec![]);
     }
 }

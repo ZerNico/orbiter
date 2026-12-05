@@ -110,6 +110,54 @@ pub(super) fn auction(page: &mut WindowPage, world: &World, now: Ms) {
         })
         .collect();
     page.sections.push(section);
+    page.sections.push(results(world));
+}
+
+/// The last rounds' results, a tab per slot: the item, the winner and the price; ours marked.
+fn results(world: &World) -> Section {
+    let me = world.hero_id().filter(|&id| id != 0);
+    let mut won = 0;
+    let rows = (world.auction.results.iter())
+        .map(|r| {
+            let mine = me == Some(r.winner_id);
+            let winner = if r.winner.is_empty() {
+                Cell::text("–")
+            } else if mine {
+                won += 1;
+                Cell::text(&r.winner).tone(Tone::Ok)
+            } else {
+                Cell::text(&r.winner)
+            };
+            let mut it = Item::new(format!("{}|{}", r.loot, r.kind), item_name(&r.loot))
+                .cells(vec![
+                    Cell::text(item_name(&r.loot)).of(&r.loot),
+                    winner,
+                    Cell::text(thousands(r.price)).mono(),
+                ])
+                .group(r.kind.clone());
+            if mine {
+                it = it.tone(Tone::Ok).chip("Won", Tone::Ok);
+            }
+            it
+        })
+        .collect();
+    let mut section = Section::new(
+        "Last results",
+        table(&[("Item", false), ("Winner", false), ("Price", true)]),
+        rows,
+        "No results in this list",
+    )
+    .count(format!("Won {won}"));
+    section.tabs = (["hour", "day", "week"].iter().enumerate())
+        .map(|(i, kind)| Tab {
+            id: (*kind).into(),
+            label: format!("Last {kind}"),
+            on: i == 0,
+            act: None,
+            switch: false,
+        })
+        .collect();
+    section
 }
 
 pub(super) fn boosters(page: &mut WindowPage, world: &World, now: Ms) {
@@ -423,5 +471,77 @@ mod tests {
         world.shop.open = "booster".into();
         let orders = act(toggle(), &mut world).unwrap();
         assert_eq!(orders.shop.len(), 1);
+    }
+
+    #[test]
+    fn the_last_results_show_per_slot_with_ours_marked() {
+        use crate::api::{AuctionResultView, GameWindow};
+        use crate::game::testing::with_hero;
+        use crate::game::windows::{fetch_auction, testing::*, view};
+        use orbiter_protocol::{AuctionHistoryCommand, AuctionListCommand};
+        let mut world = with_hero(orbiter_protocol::ShipInitializationCommand {
+            userId: 7,
+            ..Default::default()
+        });
+        // No list yet: the page asks for one, then not again within 15 s.
+        let list = |w: &mut World, now| fetch_auction(w, now).map(|o| o.auction);
+        assert_eq!(list(&mut world, 0), Some(vec![AuctionOrder::List]));
+        assert_eq!(list(&mut world, 1000), None);
+        let result = |loot: &str, kind: &str, price, by, name: &str| {
+            Some(Box::new(AuctionHistoryCommand {
+                lootId: loot.into(),
+                r#type: kind.into(),
+                group: "ships".into(),
+                currendBid: price,
+                winnerId: by,
+                winnerName: name.into(),
+                ..Default::default()
+            }))
+        };
+        world.apply(
+            &Message::AuctionListCommand(AuctionListCommand {
+                historyList: vec![
+                    result("ship_goliath", "hour", 1_250_000, 7, "pilot"),
+                    result("ship_vengeance", "day", 9_000_000, 3, "rival"),
+                ],
+                hourSubSec: 100,
+                daySubSec: 5000,
+                weekSubSec: 50_000,
+                ..Default::default()
+            }),
+            2000,
+        );
+        let v = view(GameWindow::Auction, &world, None, &context(), 3000);
+        let won = item(&v, "ship_goliath|hour");
+        assert_eq!(won.chip.as_ref().map(|c| c.text.as_str()), Some("Won"));
+        let cells =
+            |i: &crate::api::Item| i.cells.iter().map(|c| c.text.clone()).collect::<Vec<_>>();
+        assert_eq!(cells(won), ["GOLIATH", "pilot", "1,250,000"]);
+        let lost = item(&v, "ship_vengeance|day");
+        assert_eq!(
+            (lost.chip.is_none(), lost.group.as_deref()),
+            (true, Some("day"))
+        );
+        let section = v
+            .page
+            .sections
+            .iter()
+            .find(|s| s.title == "Last results")
+            .unwrap();
+        assert_eq!(section.count.as_deref(), Some("Won 1"));
+        assert_eq!(
+            world.details(3000).auction_results[0],
+            AuctionResultView {
+                loot: "ship_goliath".into(),
+                kind: "hour".into(),
+                group: "ships".into(),
+                winner: "pilot".into(),
+                price: 1_250_000,
+                mine: true,
+            }
+        );
+        // Mid-round: no list; the hour over: the list, for its results.
+        assert_eq!(list(&mut world, 60_000), None);
+        assert_eq!(list(&mut world, 102_000), Some(vec![AuctionOrder::List]));
     }
 }

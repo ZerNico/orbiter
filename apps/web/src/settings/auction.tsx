@@ -1,10 +1,12 @@
-// Auto Auction: the bid mode, and per slot when to bid and the lots.
+// Auto Auction: the bid mode, and per slot when to bid and the lots, with their last results.
 
 import type { AuctionLot } from "../generated/AuctionLot";
 import type { AuctionLotView } from "../generated/AuctionLotView";
+import type { AuctionResultView } from "../generated/AuctionResultView";
 import type { AuctionSettings } from "../generated/AuctionSettings";
 import type { AuctionSlot } from "../generated/AuctionSlot";
 import { BareCheckbox } from "../ui/checkbox";
+import { compact } from "../ui/format";
 import { GameIcon, itemIcon } from "../ui/game-icon";
 import { Cell, Checkbox, Choice, Info, NumberField, type Setter } from "./fields";
 
@@ -18,10 +20,12 @@ const AUCTION_SLOTS = [
 export function Auction({
   value: a,
   lots,
+  results,
   set,
 }: {
   value: AuctionSettings;
   lots: AuctionLotView[] | undefined;
+  results: AuctionResultView[] | undefined;
   set: Setter<AuctionSettings>;
 }) {
   return (
@@ -49,6 +53,7 @@ export function Auction({
           label={label}
           slot={a[key]}
           lots={(lots ?? []).filter((l) => l.kind === kind)}
+          results={(results ?? []).filter((r) => r.kind === kind)}
           set={(change) => set((now) => ({ [key]: { ...now[key], ...change(now[key]) } }))}
         />
       ))}
@@ -60,15 +65,20 @@ function AuctionSlotFields({
   label,
   slot,
   lots,
+  results,
   set,
 }: {
   label: string;
   slot: AuctionSlot;
   lots: AuctionLotView[];
+  results: AuctionResultView[];
   set: (change: (now: AuctionSlot) => Partial<AuctionSlot>) => void;
 }) {
-  // The lots listed now, then the ones saved that aren't.
-  const listed = [...new Map(lots.map((l) => [l.loot, l.group])).entries()];
+  // The lots listed now or in the last results, then the ones saved that aren't.
+  const listed = [
+    ...new Map([...lots, ...results].map((l) => [l.loot, l.group] as const)).entries(),
+  ];
+  const last = new Map(results.map((r) => [r.loot, r]));
   const saved = Object.entries(slot.items)
     .filter(([loot]) => !listed.some(([l]) => l === loot))
     .map(([loot, e]) => [loot, e.group] as [string, string])
@@ -117,6 +127,7 @@ function AuctionSlotFields({
                 Item <Info k="behaviours.auction.slot.items" />
               </th>
               <th className="py-1.5 font-medium">Category</th>
+              <th className="py-1.5 font-medium">Last</th>
               <th className="py-1.5 font-medium">Max bid</th>
               <th className="py-1.5 font-medium">Bid</th>
             </tr>
@@ -124,6 +135,7 @@ function AuctionSlotFields({
           <tbody>
             {[...listed, ...saved].map(([loot, group]) => {
               const e = slot.items[loot] ?? { bid: false, maxBid: 10000, group };
+              const r = last.get(loot);
               return (
                 <tr key={loot} className="border-b border-line/60">
                   <td className="py-1 pr-2">
@@ -133,6 +145,11 @@ function AuctionSlotFields({
                     </span>
                   </td>
                   <td className="py-1 pr-2 text-muted">{group}</td>
+                  <td
+                    className={`py-1 pr-2 whitespace-nowrap ${r?.mine ? "text-ok" : "text-muted"}`}
+                  >
+                    {r ? `${compact(r.price)} · ${r.mine ? "you" : r.winner || "–"}` : "–"}
+                  </td>
                   <td className="py-1 pr-2">
                     <Cell
                       label={`${loot} max bid`}

@@ -307,6 +307,8 @@ pub struct GameDetails {
     pub captains: Vec<CaptainView>,
     /// The auction's lots, as the last list had them.
     pub auctions: Vec<AuctionLotView>,
+    /// The last rounds' results, as the last list had them.
+    pub auction_results: Vec<AuctionResultView>,
     /// The galaxy gates being built: parts built of how many, lives on the map; and the free
     /// spins (extra energy).
     pub gg_gates: Vec<GgGateView>,
@@ -697,6 +699,21 @@ pub struct AuctionLotView {
     pub loot: String,
     pub kind: String,
     pub group: String,
+}
+
+/// A lot won in a past round: its item, slot (`hour`, `day`, `week`), category, winner, the
+/// winning bid, and whether the account won it.
+#[derive(Serialize, TS, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AuctionResultView {
+    pub loot: String,
+    pub kind: String,
+    pub group: String,
+    pub winner: String,
+    #[ts(type = "number")]
+    pub price: i64,
+    pub mine: bool,
 }
 
 /// A N.O.V.A. captain: its perks labelled, like `HP +5.0%`; its energy; equipped or not.

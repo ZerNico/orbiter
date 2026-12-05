@@ -119,11 +119,15 @@ impl Fleet {
             Some(c) => {
                 let now = c.events.now();
                 let mut world = c.events.world();
-                // The Equipment page reads the fit itself, docked, as Auto Loadout does.
-                if window == GameWindow::Equipment
-                    && world.hero.is_some()
+                // The Equipment page reads the fit itself, docked, as Auto Loadout does; the
+                // Auction page the list, when it has none or a round is over.
+                if world.hero.is_some()
                     && !context.logging_out
-                    && let Some(orders) = game::windows::fetch_fit(&mut world, now)
+                    && let Some(orders) = match window {
+                        GameWindow::Equipment => game::windows::fetch_fit(&mut world, now),
+                        GameWindow::Auction => game::windows::fetch_auction(&mut world, now),
+                        _ => None,
+                    }
                 {
                     let profile = (state.find(&id).ok())
                         .map(|a| state.flown(a).1)

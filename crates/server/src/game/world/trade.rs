@@ -9,7 +9,7 @@ use orbiter_protocol::{
     GalaxyGateBuilderSetupGateCommandErrorCode, Message,
 };
 
-use super::{Ms, World};
+use super::{Ms, World, secs_left};
 
 impl World {
     /// [`World::apply`] for these messages.
@@ -35,12 +35,23 @@ impl World {
                     .collect();
                 self.auction.left =
                     [list.hourSubSec, list.daySubSec, list.weekSubSec].map(i64::from);
+                self.auction.results = (list.historyList.iter().flatten())
+                    .map(|h| AuctionResult {
+                        loot: h.lootId.clone(),
+                        kind: h.r#type.clone(),
+                        group: h.group.clone(),
+                        price: h.currendBid,
+                        winner_id: h.winnerId,
+                        winner: h.winnerName.clone(),
+                    })
+                    .collect();
                 self.auction.at = Some(now);
                 self.auction.lists += 1;
                 tracing::info!(
-                    "auction: {} lots, {} bids of ours",
+                    "auction: {} lots, {} bids of ours, {} results",
                     list.auctionList.len(),
-                    list.myBidList.len()
+                    list.myBidList.len(),
+                    list.historyList.len()
                 );
             }
             // The lot bid on, as it is now, without waiting for a list.
@@ -233,6 +244,32 @@ pub struct Auction {
     pub lists: u32,
     /// The last bid's answer, counted: accepted, or refused and why (a `BaseKey`).
     pub answer: Option<(u32, bool, BaseKey)>,
+    /// The last rounds' results, as the list had them (`historyList`).
+    pub results: Vec<AuctionResult>,
+}
+
+impl Auction {
+    /// A slot's round ran out since the last list (its countdown reached 0): the list has the
+    /// old lots and not yet that round's results.
+    pub fn round_ended(&self, now: Ms) -> bool {
+        self.at.is_some_and(|at| {
+            self.left
+                .iter()
+                .any(|&s| s >= 0 && secs_left(s, at, now) <= 0)
+        })
+    }
+}
+
+/// A lot won in a past round: its item, slot (`hour`, `day`, `week`), category, the winning
+/// bid and the winner.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AuctionResult {
+    pub loot: String,
+    pub kind: String,
+    pub group: String,
+    pub price: i64,
+    pub winner_id: i32,
+    pub winner: String,
 }
 
 /// The galaxy gate builder (`GalaxyGateBuilderInfoCommand` and the like).

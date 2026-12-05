@@ -37,8 +37,8 @@ pub use pet::Pet;
 pub use quests::{Quest, QuestCondition, QuestSlim, Urgent};
 pub use social::{Clan, Group, Invites, Member};
 pub use trade::{
-    Auction, Dispatch, Gg, GgGate, Lot, Retriever, Skylab, SkylabDetails, SkylabModuleState,
-    SkylabOre, SkylabReceipt, gg_gate,
+    Auction, AuctionResult, Dispatch, Gg, GgGate, Lot, Retriever, Skylab, SkylabDetails,
+    SkylabModuleState, SkylabOre, SkylabReceipt, gg_gate,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -51,8 +51,9 @@ use orbiter_protocol::{
 use super::atlas::{self, GG_MAPS, Gate, NORMAL_MAP};
 use super::geometry::{Nearest, bearing, distance};
 use crate::api::{
-    AuctionLotView, CaptainView, DispatchGateView, GameDetails, GameView, GgGateView, GroupView,
-    InviteView, MapEntity, MapPoint, MapPortal, MapShip, MapStation, MapZone, MemberView, ShipKind,
+    AuctionLotView, AuctionResultView, CaptainView, DispatchGateView, GameDetails, GameView,
+    GgGateView, GroupView, InviteView, MapEntity, MapPoint, MapPortal, MapShip, MapStation,
+    MapZone, MemberView, ShipKind,
 };
 use crate::clock::central_european;
 use crate::game::company::BL_MAPS;
@@ -1794,6 +1795,16 @@ impl World {
                     loot: l.loot.clone(),
                     kind: l.kind.clone(),
                     group: l.group.clone(),
+                })
+                .collect(),
+            auction_results: (self.auction.results.iter())
+                .map(|r| AuctionResultView {
+                    loot: r.loot.clone(),
+                    kind: r.kind.clone(),
+                    group: r.group.clone(),
+                    winner: r.winner.clone(),
+                    price: r.price,
+                    mine: r.winner_id != 0 && self.hero_id() == Some(r.winner_id),
                 })
                 .collect(),
             captains: (self.nova.captains.iter())

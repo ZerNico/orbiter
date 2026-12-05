@@ -27,6 +27,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use orbiter_protocol::Message;
 
+use super::behaviours::auction::AuctionOrder;
 use super::behaviours::auto_loadout::EquipOrder;
 use super::bot::Orders;
 use super::fmt::left;
@@ -64,6 +65,8 @@ pub struct Seen {
     pub warped: Option<(String, Ms)>,
     /// When the Equipment page last asked for the ship's fit.
     pub fit_asked: Option<Ms>,
+    /// When the Auction page last asked for the list.
+    pub auction_asked: Option<Ms>,
     /// The game's own settings and keymap for the account.
     pub settings: game_settings::GameSettings,
 }
@@ -279,6 +282,19 @@ pub fn fetch_fit(world: &mut World, now: Ms) -> Option<Orders> {
         Some((ship, _, _)) => orders.equip.push(EquipOrder::Fetch(*ship)),
         None => orders.equip.push(EquipOrder::List),
     }
+    Some(orders)
+}
+
+/// The order that lists the auction for its page: before any list, and once a round is over
+/// (its results come with the list). At most every 15 s.
+pub fn fetch_auction(world: &mut World, now: Ms) -> Option<Orders> {
+    let stale = world.auction.at.is_none() || world.auction.round_ended(now);
+    if !stale || !due(world.seen.auction_asked, 15_000, now) {
+        return None;
+    }
+    world.seen.auction_asked = Some(now);
+    let mut orders = Orders::default();
+    orders.auction.push(AuctionOrder::List);
     Some(orders)
 }
 

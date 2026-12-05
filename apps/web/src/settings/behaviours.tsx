@@ -157,7 +157,14 @@ export function BehavioursPage({
       about: "Bids on in-game auction lots shortly before their slot ends, up to your max per lot",
       on: b.auction.enabled,
       turn: (enabled) => edit("auction")({ enabled }),
-      settings: <Auction value={b.auction} lots={details?.auctions} set={edit("auction")} />,
+      settings: (
+        <Auction
+          value={b.auction}
+          lots={details?.auctions}
+          results={details?.auctionResults}
+          set={edit("auction")}
+        />
+      ),
     },
     {
       name: "Auto CPU selector",
