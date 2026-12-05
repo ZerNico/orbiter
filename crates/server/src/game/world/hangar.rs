@@ -118,6 +118,16 @@ impl World {
                 let items: Vec<_> = (hangar.items.iter().flatten())
                     .flat_map(|pack| pack.items.iter().flatten())
                     .collect();
+                // Items the inventory doesn't know yet (gear just given, as a new account's
+                // starter gear): planning a fit right after must see them.
+                for i in &items {
+                    self.inventory.entry(i.itemid).or_insert_with(|| Item {
+                        loot: i.lootId.clone(),
+                        amount: i64::from(i.itemCount),
+                        level: i.level,
+                        hangar: i.hangarId,
+                    });
+                }
                 if !items.is_empty() {
                     self.station_modules = (items.iter())
                         .filter(|i| i.lootType.ends_with("StationModuleType"))

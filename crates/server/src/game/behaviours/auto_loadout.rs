@@ -116,6 +116,21 @@ const SLOT_CPUS: [(&str, usize); 4] = [
 ];
 /// Named on the extras row: the best slot CPU owned.
 const SLOT_CPU_ANY: &str = "equipment_extra_cpu_sle-*";
+/// Extras that come in tiers, the best first: an item named takes the best of its family owned,
+/// when none of it is fitted.
+const TIERS: [&[&str]; 2] = [
+    &[
+        "equipment_extra_repbot_rep-4",
+        "equipment_extra_repbot_rep-3",
+        "equipment_extra_repbot_rep-2",
+        "equipment_extra_repbot_rep-1",
+    ],
+    &[
+        "equipment_extra_cpu_ajp-01",
+        "equipment_extra_cpu_jp-02",
+        "equipment_extra_cpu_jp-01",
+    ],
+];
 
 fn slot_cpu(loot: &str) -> Option<usize> {
     SLOT_CPUS.iter().find(|(l, _)| *l == loot).map(|(_, n)| *n)
@@ -1234,6 +1249,11 @@ fn extras(
                     continue;
                 }
                 list
+            } else if let Some(tier) = TIERS.iter().find(|t| t.contains(&item.loot.as_str())) {
+                if tier.iter().any(|l| has(l)) {
+                    continue;
+                }
+                tier.to_vec()
             } else if has(&item.loot) {
                 continue;
             } else {
@@ -3078,6 +3098,56 @@ mod tests {
         eq.configs[0].ship.insert("extras", vec![1, 3]);
         let (want, _) = resolve(&t, false, OPEN, &world, &eq);
         assert_eq!(want[&(0, On::Ship, "extras")], vec![1, 3]);
+    }
+
+    #[test]
+    fn a_tiered_extra_named_takes_the_best_of_its_family_owned_when_none_is_fitted() {
+        let (world, mut eq) = owning(&[
+            (1, "equipment_extra_repbot_rep-2"),
+            (2, "equipment_extra_repbot_rep-1"),
+            (3, &cpu("jp-01")),
+            (4, &cpu("arol-x")),
+        ]);
+        eq.extras = [3, 0];
+        // The stock presets name the REP-4 and AJP-01; a new account owns a REP-2 and a JP-01.
+        let t = extras_row(vec![
+            plain("equipment_extra_repbot_rep-4"),
+            plain(&cpu("ajp-01")),
+            plain(&cpu("arol-x")),
+        ]);
+        let (want, _) = resolve(&t, false, OPEN, &world, &eq);
+        assert_eq!(want[&(0, On::Ship, "extras")], vec![1, 3, 4]);
+        // One of the family fitted: no second.
+        eq.configs[0].ship.insert("extras", vec![2]);
+        let (want, _) = resolve(&t, false, OPEN, &world, &eq);
+        assert_eq!(want[&(0, On::Ship, "extras")], vec![2, 3, 4]);
+    }
+
+    #[test]
+    fn the_hangar_list_adds_items_the_inventory_doesnt_know_yet() {
+        use orbiter_protocol::{
+            HangarShipEquipmentInventoryItem, HangarShipsCommand, InventoryItemPack, Message,
+        };
+        let mut world = World::default();
+        let item = |id, loot: &str| {
+            Some(Box::new(HangarShipEquipmentInventoryItem {
+                itemid: id,
+                lootId: loot.into(),
+                itemCount: 1,
+                ..Default::default()
+            }))
+        };
+        world.apply(
+            &Message::HangarShipsCommand(HangarShipsCommand {
+                items: vec![Some(Box::new(InventoryItemPack {
+                    items: vec![item(7, "equipment_weapon_laser_lf-1")],
+                    ..Default::default()
+                }))],
+                ..Default::default()
+            }),
+            0,
+        );
+        assert_eq!(world.inventory[&7].loot, "equipment_weapon_laser_lf-1");
     }
 
     #[test]
