@@ -5,10 +5,16 @@
 //! - a flight to a place (a click on the map, the menu's Attack and Collect): the destination the
 //!   movement's ticks follow around what the pathfinder avoids. Not in the module's place: any
 //!   other move the bot asks for replaces it, as does a stop; another map drops it.
+//! - a stay at the dock to change the fit (the Equipment page's Fly to dock): off to the home
+//!   station's equippable zone as Auto Loadout flies there, in the module's place, then held
+//!   there a minute from docking or from the last change; given up when not docked in time.
 
+use super::atlas::Atlas;
+use super::behaviours::auto_loadout::head_to_dock;
 use super::bot::Orders;
-use super::travel::{GATE_REACH, jump_when_ready};
+use super::travel::{GATE_REACH, Travel, jump_when_ready};
 use super::world::{Ms, World};
+use crate::api::Profile;
 use crate::game::geometry::distance;
 
 /// The map menu offers no jump this soon after the login ("Jump blocked (…s)").
@@ -21,6 +27,23 @@ pub enum ByHand {
     Jump(i32),
     /// Fly here.
     Move((i32, i32)),
+    /// Fly to the dock and stay, to change the fit: asked at, held until (once docked).
+    Dock { asked: Ms, until: Option<Ms> },
+}
+
+/// Docked, the stay at the dock lasts this long, from docking or the last change.
+pub const DOCK_HOLD: Ms = 60_000;
+/// Not docked this long after asking: the stay is given up.
+const DOCK_REACH: Ms = 240_000;
+
+impl ByHand {
+    /// A stay at the dock asked for now, or (docked) held on from now.
+    pub fn dock(now: Ms, docked: bool) -> Self {
+        Self::Dock {
+            asked: now,
+            until: docked.then_some(now + DOCK_HOLD),
+        }
+    }
 }
 
 /// Close enough to the end of the way.
@@ -84,6 +107,43 @@ impl Manual {
         true
     }
 
+    /// One tick: `true` while a stay at the dock asked for by hand has the ship: off to the
+    /// equippable zone, then still there until the hold's over (the bot moves nothing).
+    pub fn dock(
+        travel: &mut Travel,
+        world: &mut World,
+        profile: &Profile,
+        atlas: &Atlas,
+        now: Ms,
+        orders: &mut Orders,
+    ) -> bool {
+        let Some(ByHand::Dock { asked, until }) = world.by_hand else {
+            return false;
+        };
+        let Some(hero) = world.hero.as_ref() else {
+            world.by_hand = None;
+            return false;
+        };
+        let faction = hero.faction;
+        let until = match until {
+            Some(until) => Some(until),
+            None if world.equip_ready => Some(now + DOCK_HOLD),
+            None if now >= asked + DOCK_REACH => {
+                tracing::info!("equipment: not docked in time, the stay is given up");
+                world.by_hand = None;
+                return false;
+            }
+            None => None,
+        };
+        if until.is_some_and(|until| now >= until) {
+            world.by_hand = None;
+            return false;
+        }
+        world.by_hand = Some(ByHand::Dock { asked, until });
+        head_to_dock(travel, world, profile, atlas, faction, now, orders);
+        true
+    }
+
     /// After the bot's tick: the flight asked for by hand goes on unless the bot asked for
     /// another move, a stop or a jump, which replace it.
     pub fn follow(world: &mut World, now: Ms, orders: &mut Orders) {
@@ -105,6 +165,70 @@ mod tests {
     use crate::game::testing::{gate, with_hero};
     use crate::game::travel::JUMP_GAP;
     use orbiter_protocol::{HeroMoveCommand, Message, ShipInitializationCommand};
+
+    #[test]
+    fn a_stay_at_the_dock_flies_there_holds_a_minute_docked_and_gives_up_undocked() {
+        use crate::api::ZoneShape;
+        use crate::game::world::Zone;
+        // On 1-1 (the MMO's home map), the equippable zone at 2000, 2000.
+        let mut world = with_hero(ShipInitializationCommand {
+            mapId: 1,
+            factionId: 1,
+            x: 9000,
+            y: 6000,
+            speed: 300,
+            ..Default::default()
+        });
+        world.zones.insert(
+            "dock".into(),
+            Zone {
+                kind: "equippable_zone".into(),
+                shape: ZoneShape::Circle {
+                    x: 2000,
+                    y: 2000,
+                    radius: 500,
+                },
+                active: true,
+                inverted: false,
+            },
+        );
+        let profile = Profile::default();
+        let mut travel = Travel::new(1);
+        let mut tick = |world: &mut World, now| {
+            let mut orders = Orders::default();
+            let busy = Manual::dock(
+                &mut travel,
+                world,
+                &profile,
+                &Atlas::known(),
+                now,
+                &mut orders,
+            );
+            (busy, orders.move_to)
+        };
+        assert_eq!(tick(&mut world, 0), (false, None));
+        world.by_hand = Some(ByHand::dock(1000, false));
+        assert_eq!(tick(&mut world, 1000), (true, Some((2000, 2000))));
+        // Docked: held a minute, then the module goes on.
+        world.equip_ready = true;
+        assert!(tick(&mut world, 5000).0);
+        assert!(matches!(
+            world.by_hand,
+            Some(ByHand::Dock {
+                until: Some(65_000),
+                ..
+            })
+        ));
+        assert!(tick(&mut world, 64_000).0);
+        assert!(!tick(&mut world, 65_000).0);
+        assert_eq!(world.by_hand, None);
+        // Never docked: given up.
+        world.equip_ready = false;
+        world.by_hand = Some(ByHand::dock(100_000, false));
+        assert!(tick(&mut world, 200_000).0);
+        assert!(!tick(&mut world, 340_000).0);
+        assert_eq!(world.by_hand, None);
+    }
 
     #[test]
     fn flies_to_the_gate_jumps_and_ends_when_it_is_gone() {
@@ -180,8 +304,13 @@ mod tests {
         let mut been = Vec::new();
         let mut now = 1000;
         for _ in 0..50 {
-            let sent =
-                crate::game::bot::manual_tick(&mut crew, world, profile, (now, Default::default()));
+            let sent = crate::game::bot::manual_tick(
+                &mut crew,
+                world,
+                profile,
+                &Atlas::default(),
+                (now, Default::default()),
+            );
             if world.by_hand.is_none() {
                 assert!(sent.is_empty(), "{sent:?}");
                 assert_eq!(world.doing, None);

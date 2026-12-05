@@ -826,6 +826,10 @@ pub fn tick(
         // Off to sell ores, in the run config as travelling.
         world.doing = Some("Ore Seller");
         Some(profile.configs.run)
+    } else if Manual::dock(&mut crew.travel, world, profile, atlas, now, &mut orders) {
+        // Asked for by hand to change the fit: Auto Loadout waits meanwhile.
+        world.doing = Some("Docking");
+        Some(profile.configs.run)
     } else if !(crew.auto_loadout).tick(
         &mut crew.travel,
         &mut crew.gate_exit,
@@ -1045,7 +1049,7 @@ fn temporal(doing: Option<&'static str>) -> Option<&'static str> {
     match doing? {
         "Anti-push: fleeing" => Some("Anti-push"),
         doing @ ("Captcha" | "Jumping" | "PvP Defense" | "Ore Seller" | "Auto Loadout"
-        | "Urgent quest") => Some(doing),
+        | "Docking" | "Urgent quest") => Some(doing),
         _ => None,
     }
 }
@@ -1127,11 +1131,13 @@ pub fn paused_tick(
     send(orders, world, profile, now)
 }
 
-/// One tick with the bot stopped: only what was asked for on the map by hand (a jump, a flight).
+/// One tick with the bot stopped: only what was asked for by hand (a jump, a flight, a stay at
+/// the dock).
 pub fn manual_tick(
     crew: &mut Crew,
     world: &mut World,
     profile: &Profile,
+    atlas: &Atlas,
     (now, local): (Ms, chrono::NaiveDateTime),
 ) -> Vec<Message> {
     let mut orders = Orders::default();
@@ -1143,7 +1149,9 @@ pub fn manual_tick(
         world.doing = Some("Jumping");
     } else if Manual::fly(world, now, &mut orders) {
         world.doing = Some("Moving");
-    } else if matches!(world.doing, Some("Jumping" | "Moving")) {
+    } else if Manual::dock(&mut crew.travel, world, profile, atlas, now, &mut orders) {
+        world.doing = Some("Docking");
+    } else if matches!(world.doing, Some("Jumping" | "Moving" | "Docking")) {
         world.doing = None;
     }
     send(orders, world, profile, now)
@@ -1854,7 +1862,13 @@ mod logout_tests {
         );
         let (mut crew, mut profile) = (Crew::new(1), Profile::default());
         profile.group.accept_invites = true;
-        let sent = manual_tick(&mut crew, &mut world, &profile, (100, Default::default()));
+        let sent = manual_tick(
+            &mut crew,
+            &mut world,
+            &profile,
+            &Atlas::default(),
+            (100, Default::default()),
+        );
         assert!(sent.iter().any(|m| matches!(
             m,
             Message::InvitationAcceptRequest(InvitationAcceptRequest { inviterId: 20 })
@@ -2078,7 +2092,13 @@ mod clan_credits_tests {
         let mut profile = tests::profile(&[(tests::ANN, "Ann")]);
         profile.tasks.clan_credits.send_time = "0:00".into();
         let mut crew = Crew::new(1);
-        let sent = manual_tick(&mut crew, &mut world, &profile, (1000, Default::default()));
+        let sent = manual_tick(
+            &mut crew,
+            &mut world,
+            &profile,
+            &Atlas::default(),
+            (1000, Default::default()),
+        );
         assert!(
             sent.iter()
                 .any(|m| matches!(m, Message::PayoutClanRequest(_)))

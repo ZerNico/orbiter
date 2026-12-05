@@ -514,6 +514,7 @@ pub enum WindowAction {
     Shop(ShopAction),
     Gates(GatesAction),
     Hangar(HangarAction),
+    Equipment(EquipmentAction),
     Nova(NovaAction),
     Pet(PetAction),
     Skylab(SkylabAction),
@@ -538,6 +539,7 @@ window_actions!(
     Shop(ShopAction),
     Gates(GatesAction),
     Hangar(HangarAction),
+    Equipment(EquipmentAction),
     Nova(NovaAction),
     Pet(PetAction),
     Skylab(SkylabAction),
@@ -714,6 +716,44 @@ pub enum HangarAction {
     Warp {
         ship: i32,
     },
+}
+
+/// The Equipment page: the fit read, an item put in a row or taken off, the stay at the dock.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[ts(export)]
+pub enum EquipmentAction {
+    /// The roster and the flown ship's fit asked for, anywhere.
+    EquipmentRefresh,
+    /// An item onto (`equip`) or off a row of config 1 or 2: the ship's, the P.E.T.'s, or a
+    /// drone's (`drone`, else 0). Docked only.
+    EquipmentMove {
+        config: i32,
+        on: EquipPlace,
+        drone: i32,
+        row: String,
+        #[ts(type = "number")]
+        item: i64,
+        equip: bool,
+    },
+    /// Off to the dock, staying there while the fit's changed.
+    EquipmentDock,
+    /// The stay at the dock over.
+    EquipmentUndock,
+}
+
+/// Where a row of the fit is.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum EquipPlace {
+    Ship,
+    Pet,
+    Drone,
 }
 
 /// The N.O.V.A. captains.

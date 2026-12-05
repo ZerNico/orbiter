@@ -6,6 +6,7 @@
 mod assembly;
 mod clan;
 mod client;
+mod equipment;
 mod game_settings;
 mod gates;
 mod hangar;
@@ -29,6 +30,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use orbiter_protocol::Message;
 
+use super::behaviours::auto_loadout::EquipOrder;
 use super::bot::Orders;
 use super::fmt::left;
 use super::world::{Ms, Recipe, World, due, map_name, secs_left};
@@ -39,8 +41,9 @@ use clan::{
     clan, clan_applications, clan_bases, clan_bases_log, clan_diplomacy, clan_find, clan_members,
 };
 use client::{chat, logout, windows};
+use equipment::equipment;
 use gates::{dispatch, galaxy_gates, gate_dispatch};
-use hangar::{equipment, hangar, warp};
+use hangar::{hangar, warp};
 use items::{hero_items, inventory};
 use nova::nova;
 use pet::pet;
@@ -67,6 +70,10 @@ pub struct Seen {
     /// [`load`]'s name for it).
     pub viewed: BTreeMap<GameWindow, Ms>,
     pub loads: BTreeMap<String, Ms>,
+    /// When the Equipment page last asked for the ship's fit, last showed, and last changed it.
+    pub fit_asked: Option<Ms>,
+    pub fit_viewed: Option<Ms>,
+    pub fit_changed: Option<Ms>,
     /// The game's own settings and keymap for the account.
     pub settings: game_settings::GameSettings,
 }
@@ -149,6 +156,8 @@ pub struct Context<'a> {
     pub logging_out: bool,
     /// The bot runs.
     pub running: bool,
+    /// Auto Loadout is on for the profile flown.
+    pub auto_loadout: bool,
 }
 
 /// A window as the world has it; `game` is the account's last view (its quests named).
@@ -176,7 +185,7 @@ pub fn view(
         W::ClanBasesLogs => clan_bases_log(p, world, now),
         W::ClanFind => clan_find(p, world, now),
         W::Dispatch => dispatch(p, world, now),
-        W::Equipment => equipment(p, world, now),
+        W::Equipment => equipment(p, world, context, now),
         W::GalaxyGates => galaxy_gates(p, world, now),
         W::GateDispatch => gate_dispatch(p, world, now),
         W::Hangar => hangar(p, world, context, now),
@@ -272,6 +281,29 @@ pub fn badges(world: &World, game: Option<&GameView>, now: Ms) -> Vec<(GameWindo
     out
 }
 
+/// The orders that read the ship's fit for the Equipment page as it shows (`now`), as Auto
+/// Loadout's look sends them, wherever the ship is: the roster and the flown ship's fit when the
+/// page opens (not shown for 5 s), and while none came at most every 10 s; the fit again after
+/// a change, from 700 ms after it every 2 s until a newer one came.
+pub fn fetch_fit(world: &mut World, now: Ms) -> Option<Orders> {
+    let seen = &mut world.seen;
+    let opened = due(seen.fit_viewed.replace(now), 5000, now);
+    let changed = (seen.fit_changed)
+        .is_some_and(|c| world.equipment.as_ref().is_some_and(|e| e.at < c) && now >= c + 700);
+    let mut orders = Orders::default();
+    if opened || world.equipment.is_none() && due(seen.fit_asked, 10_000, now) {
+        equipment::ask_fit(world, now, &mut orders);
+    } else if changed && due(seen.fit_asked, 2000, now) {
+        seen.fit_asked = Some(now);
+        orders
+            .equip
+            .extend(world.flown_ship().map(EquipOrder::Fetch));
+    } else {
+        return None;
+    }
+    Some(orders)
+}
+
 /// [`act_at`] at time 0.
 #[cfg(test)]
 pub fn act(action: impl Into<WindowAction>, world: &mut World) -> Result<Orders, String> {
@@ -292,6 +324,7 @@ pub fn act_at(
         A::Shop(a) => shop::act(a, world, &mut orders)?,
         A::Gates(a) => gates::act(a, world, &mut orders)?,
         A::Hangar(a) => hangar::act(a, world, now, &mut orders)?,
+        A::Equipment(a) => equipment::act(a, world, now, &mut orders)?,
         A::Nova(a) => nova::act(a, world, &mut orders)?,
         A::Pet(a) => pet::act(a, &mut orders),
         A::Skylab(a) => skylab::act(a, world, &mut orders)?,
@@ -321,6 +354,7 @@ mod testing {
             connection: "CONNECTED",
             logging_out: false,
             running: true,
+            auto_loadout: false,
         }
     }
 
@@ -603,5 +637,25 @@ mod tests {
             40_000,
         );
         assert_eq!(v.badges, b);
+    }
+
+    #[test]
+    fn the_equipment_page_reads_the_fit_anywhere_on_opening_and_every_10_s_until_it_came() {
+        let mut world = World::default();
+        let v = view(GameWindow::Equipment, &world, None, &context(), 0);
+        assert_eq!(waiting(&v).as_deref(), Some("Reading the fit…"));
+        // Undocked too: the roster first, then the flown ship's fit with it.
+        let orders = fetch_fit(&mut world, 0).unwrap();
+        assert_eq!(orders.equip, vec![EquipOrder::List]);
+        assert_eq!(fetch_fit(&mut world, 4_000), None);
+        world.hangar_ships = vec![(7, "ship_x".into(), false), (8, "ship_y".into(), true)];
+        assert_eq!(fetch_fit(&mut world, 8_000), None);
+        let orders = fetch_fit(&mut world, 10_000).unwrap();
+        assert_eq!(orders.equip, vec![EquipOrder::List, EquipOrder::Fetch(8)]);
+        // Read, not again while it shows; opened again later, read again.
+        world.equipment = Some(super::super::world::Equipment::default());
+        assert_eq!(fetch_fit(&mut world, 14_000), None);
+        assert_eq!(fetch_fit(&mut world, 18_000), None);
+        assert!(fetch_fit(&mut world, 30_000).is_some());
     }
 }

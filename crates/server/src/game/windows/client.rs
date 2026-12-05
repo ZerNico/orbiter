@@ -477,6 +477,7 @@ mod tests {
             connection: "CONNECTING",
             logging_out: false,
             running: false,
+            auto_loadout: false,
         };
         let v = view(GameWindow::Logout, &world, None, &away, 0);
         let off = act_of(item(&v, "logout"), "Log out").disabled.clone();

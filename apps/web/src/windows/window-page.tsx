@@ -397,11 +397,13 @@ function Layout({
       return (
         <div className="flex flex-col gap-2">
           {items.map((i) => (
-            <div key={i.key} className="flex items-center gap-2">
-              <span className="w-[72px] shrink-0 text-muted">{i.title}</span>
+            <div key={i.key} className="flex items-start gap-2">
+              <span className="w-24 shrink-0 truncate pt-2.5 text-muted" title={i.title}>
+                {i.title}
+              </span>
               <div className="flex flex-wrap gap-1">
                 {i.tiles.map((t) => (
-                  <Tile key={t.key} item={t} small />
+                  <Slot key={t.key} slot={t} fits={i.actions} row={i.title} runner={runner} />
                 ))}
               </div>
             </div>
@@ -1185,6 +1187,56 @@ function Tiles({ items, runner, small }: { items: Item[]; runner: Runner; small:
         <Meta pairs={shown.details} />
       </aside>
     </div>
+  );
+}
+
+/**
+ * A slot of a row: a fitted item's menu has its own buttons (Take off); an empty one's lists
+ * what the row takes (`fits`); one with neither is only shown.
+ */
+function Slot({
+  slot,
+  fits,
+  row,
+  runner,
+}: {
+  slot: Item;
+  fits: Act[];
+  row: string;
+  runner: Runner;
+}) {
+  const acts = slot.empty ? fits : slot.actions;
+  if (!acts.length) return <Tile item={slot} small />;
+  return (
+    <Menu>
+      <MenuTrigger
+        aria-label={slot.empty ? `Fit into ${row}` : `${slot.title} in ${row}`}
+        title={slot.empty ? undefined : slot.title}
+        className="rounded-lg hover:brightness-125 focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        {slot.empty ? (
+          <div className="size-10 rounded-lg border border-dashed border-line hover:border-muted" />
+        ) : (
+          <Tile item={slot} small />
+        )}
+      </MenuTrigger>
+      <MenuContent align="start" className={`${popup} max-h-72 overflow-y-auto`}>
+        {acts.map((a) => {
+          const why = a.disabled ?? runner.off(a);
+          return (
+            <MenuItem
+              key={a.label}
+              disabled={!!why}
+              className={popupItem}
+              onSelect={() => runner.run(a, {})}
+            >
+              <span className="flex-1">{a.label}</span>
+              {why && <span className="text-[11px] text-muted">{why}</span>}
+            </MenuItem>
+          );
+        })}
+      </MenuContent>
+    </Menu>
   );
 }
 

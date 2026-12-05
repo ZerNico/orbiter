@@ -8,7 +8,6 @@ use crate::api::{
     AssemblyAction, ClanAction, GameWindow, GatesAction, HangarAction, NovaAction, ShopAction,
     SkylabAction, VoucherAction, WindowAction,
 };
-use crate::game::behaviours::auto_loadout::EquipOrder;
 use crate::game::bot::Orders;
 use crate::game::world::{Ms, World};
 
@@ -32,24 +31,23 @@ enum Data {
     Held,
 }
 
-enum How {
-    Act(WindowAction),
-    Equip(EquipOrder),
-}
-
 /// How a page reads its data: the ask's name (pages that read the same data share it), the
 /// order, and what the page has.
 struct Load {
     key: String,
-    how: How,
+    action: WindowAction,
     data: Data,
 }
 
 /// The orders that read `window`'s data now, if it needs reading (see the module).
 pub fn load(window: GameWindow, world: &mut World, now: Ms) -> Option<Orders> {
+    // The Equipment page reads its fit on its own terms: on opening, and again after a change.
+    if window == GameWindow::Equipment {
+        return super::fetch_fit(world, now);
+    }
     let last = world.seen.viewed.insert(window, now);
     let opened = last.is_none_or(|at| now > at + SAME_OPENING);
-    let Load { key, how, data } = source(window, world, now)?;
+    let Load { key, action, data } = source(window, world, now)?;
     let free = |gap| due(world.seen.loads.get(&key).copied(), gap, now);
     let old = if opened { OLD_ON_OPEN } else { STALE };
     let want = match data {
@@ -62,15 +60,9 @@ pub fn load(window: GameWindow, world: &mut World, now: Ms) -> Option<Orders> {
     }
     tracing::debug!("in-game window {window:?}: reading {key}");
     world.seen.loads.insert(key, now);
-    match how {
-        How::Act(action) => act_at(action, world, now)
-            .inspect_err(|why| tracing::debug!("in-game window {window:?}: {why}"))
-            .ok(),
-        How::Equip(order) => Some(Orders {
-            equip: vec![order],
-            ..Orders::default()
-        }),
-    }
+    act_at(action, world, now)
+        .inspect_err(|why| tracing::debug!("in-game window {window:?}: {why}"))
+        .ok()
 }
 
 fn source(window: GameWindow, world: &World, now: Ms) -> Option<Load> {
@@ -79,7 +71,7 @@ fn source(window: GameWindow, world: &World, now: Ms) -> Option<Load> {
     let act = |key: &str, action: WindowAction, data| {
         Some(Load {
             key: key.into(),
-            how: How::Act(action),
+            action,
             data,
         })
     };
@@ -87,18 +79,7 @@ fn source(window: GameWindow, world: &World, now: Ms) -> Option<Load> {
     let clan = &world.clan;
     match window {
         // The roster first, then the flown ship's fit, as Auto Loadout's look reads them.
-        W::Equipment => {
-            let data = at(world.equipment.as_ref().map(|e| e.at));
-            let (key, order) = match world.flown_ship() {
-                Some(ship) => ("equipment", EquipOrder::Fetch(ship)),
-                None => ("hangar", EquipOrder::List),
-            };
-            Some(Load {
-                key: key.into(),
-                how: How::Equip(order),
-                data,
-            })
-        }
+        W::Equipment => None,
         W::Hangar => act(
             "hangar",
             HangarAction::HangarList.into(),
@@ -279,18 +260,6 @@ mod tests {
         // The Upgrade page reads the same: not again.
         assert!(!asks(GameWindow::AssemblyUpgrade, &mut world, 2_000));
         assert!(asks(GameWindow::Assembly, &mut world, 70_000));
-    }
-
-    #[test]
-    fn the_equipment_page_reads_the_roster_then_the_flown_ships_fit_anywhere() {
-        let mut world = on_map();
-        assert!(!world.equip_ready);
-        let orders = load(GameWindow::Equipment, &mut world, 0).unwrap();
-        assert_eq!(orders.equip, vec![EquipOrder::List]);
-        world.hangar_ships = vec![(7, "ship_x".into(), false), (8, "ship_y".into(), true)];
-        let orders = load(GameWindow::Equipment, &mut world, 1_000).unwrap();
-        assert_eq!(orders.equip, vec![EquipOrder::Fetch(8)]);
-        assert!(!asks(GameWindow::Equipment, &mut world, 2_000));
     }
 
     #[test]

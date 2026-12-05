@@ -293,8 +293,13 @@ pub(super) fn tick_once(
         // with "Keep firing while paused", and the PvP Helper with "Attack while
         // the bot is paused".
         None if !play.running => {
-            let mut sent =
-                game::bot::manual_tick(crew, world, &play.profile, (now, play.rotation.local));
+            let mut sent = game::bot::manual_tick(
+                crew,
+                world,
+                &play.profile,
+                &play.atlas,
+                (now, play.rotation.local),
+            );
             let helper = &play.profile.behaviours.pvp_helper;
             if helper.enabled && helper.attack_with_bot_paused {
                 sent.extend(game::bot::pvp_helper_paused_tick(
