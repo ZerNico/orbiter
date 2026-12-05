@@ -44,7 +44,7 @@ jobs:
             if [ -n "$previous" ]; then
               echo "## Changes since $previous"
               echo
-              git log --no-merges --format='- %s' "$previous..$GITHUB_REF_NAME" | grep -v '^- Release v'
+              git log --no-merges --format='- %s' "$previous..$GITHUB_REF_NAME" | grep -v '^- chore(release): '
             else
               echo "The first release of Orbiter."
             fi

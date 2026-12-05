@@ -34,6 +34,6 @@ writeFileSync(MANIFEST, text.replace(`version = "${current}"`, `version = "${ver
 run("cargo", "metadata", "--format-version", "1", "--quiet");
 
 run("git", "add", "Cargo.toml", "Cargo.lock");
-run("git", "commit", "--message", `Release ${tag}`);
+run("git", "commit", "--message", `chore(release): ${tag}`);
 run("git", "tag", "--annotate", tag, "--message", tag);
 console.log(`Tagged ${tag}. Push it to build the draft release:\n  git push origin main ${tag}`);
