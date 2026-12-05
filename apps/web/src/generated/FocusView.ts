@@ -7,4 +7,4 @@ export type FocusView = { name: string, npc: boolean,
 /**
  * Fired at, not just selected.
  */
-attacking: boolean, hull: number | null, hullMax: number | null, shield: number | null, shieldMax: number | null, };
+attacking: boolean, hull?: number, hullMax?: number, shield?: number, shieldMax?: number, };

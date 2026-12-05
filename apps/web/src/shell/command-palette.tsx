@@ -35,7 +35,7 @@ import {
 import type { ReactNode } from "react";
 import { accountsWindow, NEW } from "../accounts/accounts-window";
 import { connectAll, toggleBot, toggleConnection } from "../accounts/actions";
-import type { AccountView } from "../generated/AccountView";
+import { useAccounts } from "../client";
 import { eventsWindow } from "../events/events-window";
 import { settingsWindow } from "../settings/settings-window";
 import { gameWindows, WINDOWS } from "../windows/game-windows";
@@ -46,7 +46,8 @@ export const palette = createDialogController();
 
 type Item = { value: string; label: string; icon: ReactNode; keywords?: string[]; run: () => void };
 
-export function CommandPalette({ accounts }: { accounts: AccountView[] }) {
+export function CommandPalette() {
+  const accounts = useAccounts();
   const navigate = useNavigate();
   const account = useParams({ strict: false }).id;
 

@@ -12,7 +12,7 @@ import type { EventEntry } from "../generated/EventEntry";
 import type { GgGateKind } from "../generated/GgGateKind";
 import type { GgGateView } from "../generated/GgGateView";
 import type { GgSpinnerSettings } from "../generated/GgSpinnerSettings";
-import type { GameView } from "../generated/GameView";
+import type { GameDetails } from "../generated/GameDetails";
 import type { HpLinkMode } from "../generated/HpLinkMode";
 import type { HpLinkSkip } from "../generated/HpLinkSkip";
 import type { LabOre } from "../generated/LabOre";
@@ -104,11 +104,11 @@ const SKIPS: Record<HpLinkSkip, string> = {
 
 export function BehavioursPage({
   profile,
-  game,
+  details,
   save,
 }: {
   profile: Profile;
-  game: GameView | null | undefined;
+  details: GameDetails | undefined;
   save: Save;
 }) {
   const b = profile.behaviours;
@@ -146,8 +146,8 @@ export function BehavioursPage({
       settings: (
         <Assembly
           value={b.assembly}
-          recipes={game?.recipes}
-          items={game?.items}
+          recipes={details?.recipes}
+          items={details?.items}
           set={edit("assembly")}
         />
       ),
@@ -157,7 +157,7 @@ export function BehavioursPage({
       about: "Bids on in-game auction lots shortly before their slot ends, up to your max per lot",
       on: b.auction.enabled,
       turn: (enabled) => edit("auction")({ enabled }),
-      settings: <Auction value={b.auction} lots={game?.auctions} set={edit("auction")} />,
+      settings: <Auction value={b.auction} lots={details?.auctions} set={edit("auction")} />,
     },
     {
       name: "Auto CPU selector",
@@ -190,8 +190,8 @@ export function BehavioursPage({
       turn: (autoRange) => section(save, "behaviours")({ autoRange }),
       settings: (
         <LearnedRanges
-          overall={game?.learnedRange}
-          rows={game?.learnedRanges}
+          overall={details?.learnedRange}
+          rows={details?.learnedRanges}
           radius={(npc) => profile.npcKiller.npcs[npc]?.radius}
           setRadius={(npc, radius) =>
             save((p) => {
@@ -209,7 +209,7 @@ export function BehavioursPage({
       about: "Upgrades item levels from a rule table",
       on: b.upgrade.enabled,
       turn: (enabled) => edit("upgrade")({ enabled }),
-      settings: <Upgrade value={b.upgrade} owned={game?.upgradeable} set={edit("upgrade")} />,
+      settings: <Upgrade value={b.upgrade} owned={details?.upgradeable} set={edit("upgrade")} />,
     },
     {
       name: "Bonus Calendar",
@@ -249,7 +249,7 @@ export function BehavioursPage({
       on: b.customEvents.enabled,
       turn: (enabled) => edit("customEvents")({ enabled }),
       settings: (
-        <CustomEvents value={b.customEvents} items={game?.items} set={edit("customEvents")} />
+        <CustomEvents value={b.customEvents} items={details?.items} set={edit("customEvents")} />
       ),
     },
     {
@@ -267,7 +267,7 @@ export function BehavioursPage({
       settings: (
         <GateDispatch
           value={b.gateDispatch}
-          gates={game?.dispatchGates}
+          gates={details?.dispatchGates}
           set={edit("gateDispatch")}
         />
       ),
@@ -288,8 +288,8 @@ export function BehavioursPage({
       settings: (
         <GgSpinner
           value={b.ggSpinner}
-          gates={game?.ggGates}
-          free={game?.ggFree}
+          gates={details?.ggGates}
+          free={details?.ggFree}
           set={edit("ggSpinner")}
         />
       ),
@@ -312,7 +312,7 @@ export function BehavioursPage({
       about: "Swap N.O.V.A. captain when its energy runs low",
       on: b.nova.enabled,
       turn: (enabled) => edit("nova")({ enabled }),
-      settings: <Nova value={b.nova} captains={game?.captains} set={edit("nova")} />,
+      settings: <Nova value={b.nova} captains={details?.captains} set={edit("nova")} />,
     },
     {
       name: "Ore Seller",
@@ -855,7 +855,7 @@ function EventConfig({
   value: EventConfigSettings;
   set: Setter<EventConfigSettings>;
 }) {
-  const profiles = useClient().profiles.map((p) => p.name);
+  const profiles = useClient((s) => s.profiles).map((p) => p.name);
   const setEntry = (key: (typeof EVENTS)[number][0], change: Partial<EventEntry>) =>
     set((now) => ({ [key]: { ...now[key], ...change } }));
   return (

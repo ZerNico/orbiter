@@ -1,16 +1,22 @@
 // The connection to the server: login over HTTP, then one WebSocket for calls and events.
-// State lives here, outside React; components read it with `useClient()`.
+// State lives here, outside React. Components read the slice they show with a selector hook
+// (`useClient(s => s.profiles)`, `useAccount(id)`, `useGame(id)`…) and render again only when
+// it changes. The accounts come as topics the socket subscribes to while something shows them.
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type { AccountGroup } from "./generated/AccountGroup";
 import type { AccountView } from "./generated/AccountView";
 import type { CaptchaView } from "./generated/CaptchaView";
+import type { DetailsView } from "./generated/DetailsView";
 import type { NanaView } from "./generated/NanaView";
 import type { Call } from "./generated/Call";
 import type { ClientMsg } from "./generated/ClientMsg";
 import type { FleetEvent } from "./generated/FleetEvent";
+import type { FleetView } from "./generated/FleetView";
+import type { GameDetails } from "./generated/GameDetails";
 import type { GameView } from "./generated/GameView";
 import type { Health } from "./generated/Health";
+import type { LiveView } from "./generated/LiveView";
 import type { LoadoutCatalogue } from "./generated/LoadoutCatalogue";
 import type { LoadoutTemplate } from "./generated/LoadoutTemplate";
 import type { LoginRequest } from "./generated/LoginRequest";
@@ -19,21 +25,22 @@ import type { NamedRotationPlan } from "./generated/NamedRotationPlan";
 import type { NamedSchedule } from "./generated/NamedSchedule";
 import type { Reply } from "./generated/Reply";
 import type { ServerMsg } from "./generated/ServerMsg";
+import type { StatsView } from "./generated/StatsView";
 import type { QuestView } from "./generated/QuestView";
 import type { UpgradeTarget } from "./generated/UpgradeTarget";
+import { accountList, merge } from "./topics";
 import type { Assert } from "./ui/assert";
 
 export type Connection = "connecting" | "open" | "offline" | "loggedOut";
 
-type State = {
+export type State = {
   connection: Connection;
   /** When the connection to the server was lost (`performance.now()`), until it's back. */
   lostAt: number | null;
   /** When the next try to reach the server starts (`performance.now()`), while one waits. */
   retryAt: number | null;
-  /** False until the first snapshot arrives; `accounts` is empty then, not known to be empty. */
+  /** False until the accounts first arrive; there are none then, not known to be none. */
   loaded: boolean;
-  accounts: AccountView[];
   /** The bot profiles, by name. */
   profiles: NamedProfile[];
   /** The schedules, by name, shared by every account. */
@@ -46,14 +53,15 @@ type State = {
   quests: QuestView[];
   /** The loadout templates, shared by every account. */
   loadouts: LoadoutTemplate[];
-  /** The hulls and items a template can name. */
-  loadoutCatalogue: LoadoutCatalogue;
   /** The captcha solver's settings, for every account. */
   captcha: CaptchaView;
   /** NaNaClient's settings, for every account. */
   nana: NanaView;
   /** The account groups, in their order. */
   groups: AccountGroup[];
+  /** Each subscribed topic's value, as the server last said: `fleet`, `game:<id>`,
+   * `details:<id>`, `catalogue`. */
+  topics: Record<string, unknown>;
 };
 
 /** The reply to a call is the `Reply` variant with the call's name. */
@@ -71,25 +79,16 @@ let state: State = {
   lostAt: null,
   retryAt: null,
   loaded: false,
-  accounts: [],
   profiles: [],
   schedules: [],
   rotationPlans: [],
   upgradeTargets: [],
   quests: [],
   loadouts: [],
-  loadoutCatalogue: {
-    hulls: [],
-    items: [],
-    best: [],
-    cpus: [],
-    stock: [],
-    families: [],
-    secondaries: [],
-  },
   captcha: { enabled: true, provider: "Manual", hasKey: false, manual: false },
   nana: { path: "", hasKey: false, available: false },
   groups: [],
+  topics: {},
 };
 const listeners = new Set<() => void>();
 let socket: WebSocket | null = null;
@@ -98,14 +97,122 @@ let nextId = 1;
 let retry: ReturnType<typeof setTimeout> | null = null;
 const pending = new Map<number, { resolve: (reply: Reply) => void; reject: (e: Error) => void }>();
 
-export function useClient(): State {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => state,
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+/** The slice of the state `select` picks; the component renders again only when it changes
+ * (`Object.is`), so `select` returns what's in the state, not something made from it. */
+export function useClient<T>(select: (state: State) => T): T {
+  return useSyncExternalStore(subscribe, () => select(state));
+}
+
+const fleetOf = (s: State) => s.topics.fleet as FleetView | undefined;
+
+let accounts: AccountView[] = [];
+function accountsOf(s: State): AccountView[] {
+  accounts = accountList(fleetOf(s), accounts);
+  return accounts;
+}
+
+/** Every account in summary, in their order; the list changes when one of them does. */
+export function useAccounts(): AccountView[] {
+  return useClient(accountsOf);
+}
+
+/** The accounts' ids, in their order. */
+export function useAccountIds(): string[] {
+  return useClient((s) => fleetOf(s)?.ids ?? NO_IDS);
+}
+const NO_IDS: string[] = [];
+
+/** An account in summary. */
+export function useAccount(id: string | undefined): AccountView | undefined {
+  return useClient((s) => (id === undefined ? undefined : fleetOf(s)?.accounts[id]));
+}
+
+/** An account's game in full, while it's in the game; the socket is sent it while shown. */
+export function useGame(id: string | undefined): GameView | undefined {
+  useTopic(id && `game:${id}`);
+  return useClient((s) => live(s, id)?.game);
+}
+
+/** An account's stats in full, while it has any; the socket is sent them while shown. */
+export function useStats(id: string | undefined): StatsView | undefined {
+  useTopic(id && `game:${id}`);
+  return useClient((s) => live(s, id)?.stats);
+}
+
+const live = (s: State, id: string | undefined) =>
+  id === undefined ? undefined : (s.topics[`game:${id}`] as LiveView | undefined);
+
+/** What only the settings show of an account's game, while it's in the game. */
+export function useDetails(id: string | undefined): GameDetails | undefined {
+  useTopic(id && `details:${id}`);
+  return useClient((s) =>
+    id === undefined ? undefined : (s.topics[`details:${id}`] as DetailsView | undefined)?.details,
   );
+}
+
+const NO_CATALOGUE: LoadoutCatalogue = {
+  hulls: [],
+  items: [],
+  best: [],
+  cpus: [],
+  stock: [],
+  families: [],
+  secondaries: [],
+};
+
+/** The hulls and items a loadout template can name; empty until it came. */
+export function useCatalogue(): LoadoutCatalogue {
+  useTopic("catalogue");
+  return useClient((s) => (s.topics.catalogue as LoadoutCatalogue | undefined) ?? NO_CATALOGUE);
+}
+
+/** How many components show each topic; the accounts' summaries always. */
+const shown = new Map<string, number>([["fleet", 1]]);
+/** The topics the socket was last told. */
+let subscribed = new Set<string>();
+
+function useTopic(topic: string | undefined) {
+  useEffect(() => {
+    if (!topic) return;
+    shown.set(topic, (shown.get(topic) ?? 0) + 1);
+    syncSoon();
+    return () => {
+      const left = (shown.get(topic) ?? 1) - 1;
+      if (left > 0) shown.set(topic, left);
+      else shown.delete(topic);
+      syncSoon();
+    };
+  }, [topic]);
+}
+
+/** Once the effects of a render ran: a page left for another showing the same account keeps
+ * its topics without a round trip. */
+let syncing = false;
+function syncSoon() {
+  if (syncing) return;
+  syncing = true;
+  queueMicrotask(() => {
+    syncing = false;
+    sync();
+  });
+}
+
+/** Tells the socket the topics shown now, if they changed; what's no longer shown is dropped. */
+function sync() {
+  if (socket?.readyState !== WebSocket.OPEN || protocol === null) return;
+  const topics = [...shown.keys()];
+  if (topics.length === subscribed.size && topics.every((t) => subscribed.has(t))) return;
+  subscribed = new Set(topics);
+  const kept = Object.entries(state.topics).filter(([t]) => subscribed.has(t));
+  if (kept.length < Object.keys(state.topics).length) update({ topics: Object.fromEntries(kept) });
+  call({ type: "Subscribe", topics }).catch(() => {
+    // Disconnected: the next socket subscribes again.
+  });
 }
 
 function update(next: Partial<State>) {
@@ -210,6 +317,9 @@ function receive(message: ServerMsg) {
       if (protocol !== null && protocol !== message.protocol) location.reload();
       protocol = message.protocol;
       update({ connection: "open", lostAt: null });
+      // A new socket knows no topics: each comes in full again.
+      subscribed = new Set();
+      sync();
       break;
     case "Reply":
       pending.get(message.id)?.resolve(message.reply);
@@ -223,10 +333,26 @@ function receive(message: ServerMsg) {
     case "Fleet":
       fleetEvent(message.event);
       break;
+    case "Topic":
+      receiveTopic(message.topic, message.full, message.patch);
+      break;
   }
 }
 
-/** A fleet event: a settings list replaced, or the accounts changed. */
+/** A topic's value, or a patch of it. One dropped meanwhile is left out, as is a patch of what
+ * was dropped: the topic comes in full again once shown again. */
+function receiveTopic(name: string, full: boolean, patch: unknown) {
+  const was = state.topics[name];
+  if (!subscribed.has(name) || (!full && was === undefined)) return;
+  const value = merge(full ? undefined : was, patch);
+  const game = (value as LiveView).game;
+  if (name.startsWith("game:") && game && game !== (was as LiveView | undefined)?.game) {
+    arrivals.set(game, performance.now());
+  }
+  update({ topics: { ...state.topics, [name]: value }, loaded: state.loaded || name === "fleet" });
+}
+
+/** A settings list replaced. */
 function fleetEvent(event: FleetEvent) {
   switch (event.type) {
     case "Profiles":
@@ -246,30 +372,18 @@ function fleetEvent(event: FleetEvent) {
     case "AccountGroups":
       return update({ groups: event.groups });
     case "Snapshot":
-      update({
+      return update({
         profiles: event.profiles,
         schedules: event.schedules,
         rotationPlans: event.rotationPlans,
         upgradeTargets: event.upgradeTargets,
         quests: event.quests,
         loadouts: event.loadouts,
-        loadoutCatalogue: event.loadoutCatalogue,
         captcha: event.captcha,
         nana: event.nana,
         groups: event.groups,
       });
-      break;
-    case "Upserted":
-    case "Removed":
-    case "AccountOrder":
-      break;
   }
-  const accounts = applyFleet(state.accounts, event);
-  const now = performance.now();
-  for (const account of accounts) {
-    if (account.game && !arrivals.has(account.game)) arrivals.set(account.game, now);
-  }
-  update({ loaded: true, accounts });
 }
 
 /** When each game view arrived, so the map can fly things on from there. */
@@ -278,26 +392,4 @@ const arrivals = new WeakMap<GameView, number>();
 /** When `game` arrived, in `performance.now()` time. */
 export function arrivedAt(game: GameView): number {
   return arrivals.get(game) ?? 0;
-}
-
-function applyFleet(
-  accounts: AccountView[],
-  event: Extract<FleetEvent, { type: "Snapshot" | "Upserted" | "Removed" | "AccountOrder" }>,
-): AccountView[] {
-  switch (event.type) {
-    case "Snapshot":
-      return event.accounts;
-    case "Upserted": {
-      const { account } = event;
-      return accounts.some((a) => a.id === account.id)
-        ? accounts.map((a) => (a.id === account.id ? account : a))
-        : [...accounts, account];
-    }
-    case "Removed":
-      return accounts.filter((a) => a.id !== event.id);
-    case "AccountOrder": {
-      const at = new Map(event.ids.map((id, i) => [id, i]));
-      return accounts.toSorted((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0));
-    }
-  }
 }

@@ -26,7 +26,7 @@ import {
 } from "@ui-sdk/react/select";
 import { ArrowUpRightIcon, ChevronDownIcon, SearchIcon, StarIcon } from "lucide-react";
 import { Fragment, useRef, useState } from "react";
-import { call, useClient } from "../client";
+import { call, useAccount, useAccountIds } from "../client";
 import type { Act } from "../generated/Act";
 import type { AccountView } from "../generated/AccountView";
 import type { Badge } from "../generated/Badge";
@@ -167,8 +167,8 @@ const found = (w: (typeof WINDOWS)[number], typed: string[]) =>
   matches(`${w.label} ${w.keywords}`, typed);
 
 function Body({ accountId, start }: { accountId?: string; start?: GameWindow }) {
-  const { accounts } = useClient();
-  const account = accounts.find((a) => a.id === accountId) ?? accounts[0];
+  const ids = useAccountIds();
+  const account = useAccount(accountId && ids.includes(accountId) ? accountId : ids[0]);
   const [picked, setPicked] = useState<GameWindow>(start ?? "equipment");
   const { read, refresh } = useWindowView(account?.id, picked);
   return (

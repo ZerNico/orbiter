@@ -30,7 +30,7 @@ import type { DseDefenseOrder } from "../generated/DseDefenseOrder";
 import type { DseDestroyAllOrder } from "../generated/DseDestroyAllOrder";
 import type { DseMode } from "../generated/DseMode";
 import { useClient } from "../client";
-import type { GameView } from "../generated/GameView";
+import type { GameDetails } from "../generated/GameDetails";
 import type { GateRow } from "../generated/GateRow";
 import type { HangarView } from "../generated/HangarView";
 import {
@@ -699,7 +699,7 @@ function LowCpuFields({
   set: (low: LowCpu) => void;
   confirmInfo?: InfoKey;
 }) {
-  const { profiles } = useClient();
+  const profiles = useClient((s) => s.profiles);
   const change = (c: Partial<LowCpu>) => set({ ...low, ...c });
   return (
     <>
@@ -930,7 +930,7 @@ export function NoAttemptsFields({
   n: NoAttempts;
   set: Setter<NoAttempts>;
 }) {
-  const { profiles } = useClient();
+  const profiles = useClient((s) => s.profiles);
   return (
     <>
       <span className="mt-2 text-xs font-medium text-muted">
@@ -1204,13 +1204,13 @@ export function GalaxyGate({
   set,
   row,
   setRow,
-  game,
+  details,
 }: {
   g: GalaxyGateSettings;
   set: Setter<GalaxyGateSettings>;
   row: (key: string, priority: number) => GateRow;
   setRow: (key: string, priority: number, change: Partial<GateRow>) => void;
-  game: GameView | null | undefined;
+  details: GameDetails | undefined;
 }) {
   return (
     <Section title="Galaxy Gate">
@@ -1221,7 +1221,7 @@ export function GalaxyGate({
         <tbody>
           {GATES.map(({ key, name, mode, priority }) => {
             const r = row(key, priority);
-            const lives = game?.ggGates.find((x) => x.name === mode)?.lives;
+            const lives = details?.ggGates.find((x) => x.name === mode)?.lives;
             return (
               <tr key={key} className="border-b border-line/60">
                 <td className="py-1 pr-2">{name}</td>

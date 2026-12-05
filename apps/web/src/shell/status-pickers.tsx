@@ -31,7 +31,7 @@ const trigger =
 
 /** The profile `account` runs with; picking one gives it that profile. */
 export function ProfilePicker({ account }: { account: AccountView }) {
-  const { profiles } = useClient();
+  const profiles = useClient((s) => s.profiles);
   return (
     <Picker
       label="Profile"

@@ -7,6 +7,7 @@ import type { AutoBuyBoosterSettings } from "../generated/AutoBuyBoosterSettings
 import type { AutoBuyItem } from "../generated/AutoBuyItem";
 import type { AutoBuySettings } from "../generated/AutoBuySettings";
 import type { ClanCreditsSettings } from "../generated/ClanCreditsSettings";
+import type { GameDetails } from "../generated/GameDetails";
 import type { GameView } from "../generated/GameView";
 import type { Profile } from "../generated/Profile";
 import { Button } from "../ui/button";
@@ -34,11 +35,13 @@ import { itemName } from "../ui/names";
 export function TasksPage({
   profile,
   game,
+  details,
   accountId,
   save,
 }: {
   profile: Profile;
-  game: GameView | null | undefined;
+  game: GameView | undefined;
+  details: GameDetails | undefined;
   accountId: string | undefined;
   save: Save;
 }) {
@@ -60,7 +63,7 @@ export function TasksPage({
       about: "Buys items from shop when stock is low",
       on: t.autoBuy.enabled,
       turn: (enabled) => edit("autoBuy")({ enabled }),
-      settings: <AutoBuyItems value={t.autoBuy} game={game} set={edit("autoBuy")} />,
+      settings: <AutoBuyItems value={t.autoBuy} details={details} set={edit("autoBuy")} />,
     },
     {
       name: "Username Updater",
@@ -74,7 +77,7 @@ export function TasksPage({
       about: "Automatically upgrades Skylab",
       on: t.skylab.enabled,
       turn: (enabled) => edit("skylab")({ enabled }),
-      settings: <Skylab value={t.skylab} seen={game?.skylab} set={edit("skylab")} />,
+      settings: <Skylab value={t.skylab} seen={details?.skylab} set={edit("skylab")} />,
     },
     {
       name: "Clan Credit Sender",
@@ -85,7 +88,7 @@ export function TasksPage({
       settings: (
         <ClanCredits
           value={t.clanCredits}
-          game={game}
+          details={details}
           accountId={accountId}
           set={edit("clanCredits")}
         />
@@ -105,7 +108,7 @@ function AutoBuyBooster({
   set,
 }: {
   value: AutoBuyBoosterSettings;
-  game: GameView | null | undefined;
+  game: GameView | undefined;
   set: Setter<AutoBuyBoosterSettings>;
 }) {
   const [search, setSearch] = useState("");
@@ -169,11 +172,11 @@ function AutoBuyBooster({
 
 function AutoBuyItems({
   value: s,
-  game,
+  details,
   set,
 }: {
   value: AutoBuySettings;
-  game: GameView | null | undefined;
+  details: GameDetails | undefined;
   set: Setter<AutoBuySettings>;
 }) {
   const [search, setSearch] = useState("");
@@ -181,7 +184,7 @@ function AutoBuyItems({
   const shown = s.items.filter(
     (r) => !words || r.name.toLowerCase().includes(words) || r.loot.includes(words),
   );
-  const have = (loot: string) => game?.stock.find((h) => h.loot === loot)?.have;
+  const have = (loot: string) => details?.stock.find((h) => h.loot === loot)?.have;
   const setRow = (loot: string, change: Partial<AutoBuyItem>) =>
     set((now) => ({
       items: now.items.map((r) => (r.loot === loot ? { ...r, ...change } : r)),
@@ -258,16 +261,16 @@ function AutoBuyItems({
 
 function ClanCredits({
   value: s,
-  game,
+  details,
   accountId,
   set,
 }: {
   value: ClanCreditsSettings;
-  game: GameView | null | undefined;
+  details: GameDetails | undefined;
   accountId: string | undefined;
   set: Setter<ClanCreditsSettings>;
 }) {
-  const clan = game?.clan;
+  const clan = details?.clan;
   const ticked = new Set(s.members.map((m) => m.userId));
   // The roster, then those ticked who aren't in it (any more).
   const rows = [
@@ -276,14 +279,14 @@ function ClanCredits({
       .filter((m) => !clan?.members.some((c) => c.userId === m.userId))
       .map((m) => ({ ...m, rank: null, maxPayout: null })),
   ];
-  const lastSent = (userId: number) => game?.clanPaid.find((p) => p.userId === userId)?.day;
+  const lastSent = (userId: number) => details?.clanPaid.find((p) => p.userId === userId)?.day;
   const tick = (userId: number, name: string, on: boolean) =>
     set((now) => ({
       members: on
         ? [...now.members.filter((m) => m.userId !== userId), { userId, name }]
         : now.members.filter((m) => m.userId !== userId),
     }));
-  const status = !game
+  const status = !details
     ? "Not in game yet"
     : clan
       ? `${clan.rights} · ${clan.members.length} in clan, ${s.members.length} ticked`
@@ -338,7 +341,7 @@ function ClanCredits({
         </table>
         <div className="flex items-center gap-3">
           <Button
-            disabled={!game || !accountId}
+            disabled={!details || !accountId}
             onClick={() =>
               accountId &&
               void attempt("Couldn't refresh the roster", () =>

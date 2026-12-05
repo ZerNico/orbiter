@@ -4,4 +4,4 @@ import type { MapPortal } from "./MapPortal";
 import type { MapStation } from "./MapStation";
 import type { MapZone } from "./MapZone";
 
-export type ReplayScene = { entities: Array<MapEntity>, portals: Array<MapPortal>, stations: Array<MapStation>, zones: Array<MapZone>, };
+export type ReplayScene = { entities: { [key in string]: MapEntity }, portals: Array<MapPortal>, stations: Array<MapStation>, zones: Array<MapZone>, };

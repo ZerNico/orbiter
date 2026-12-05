@@ -11,4 +11,4 @@ perHour: number,
 /**
  * The account's total, once the game said.
  */
-total: number | null, };
+total?: number, };

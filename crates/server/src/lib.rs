@@ -8,6 +8,7 @@ mod auth;
 mod backup;
 pub mod captcha;
 mod clock;
+mod feed;
 mod fleet;
 pub mod game;
 mod icons;

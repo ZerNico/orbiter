@@ -46,7 +46,7 @@ function useHidden(): [Column[], (c: Column, hide: boolean) => void] {
 
 /** The account's profile's favourites, and a way to change them. */
 function useFavourites(account: AccountView): [string[], (next: string[]) => void] {
-  const { profiles } = useClient();
+  const profiles = useClient((s) => s.profiles);
   const profile = profiles.find((p) => p.name === account.profile)?.profile;
   const favourites = profile?.favouriteStatItems ?? [];
   const set = (next: string[]) => {

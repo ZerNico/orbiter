@@ -2,7 +2,7 @@
 import type { AccountOptions } from "./AccountOptions";
 import type { AccountRotation } from "./AccountRotation";
 import type { AccountStatus } from "./AccountStatus";
-import type { GameView } from "./GameView";
+import type { GameSummary } from "./GameSummary";
 import type { GateAvailability } from "./GateAvailability";
 import type { LoginView } from "./LoginView";
 import type { ModuleKind } from "./ModuleKind";
@@ -11,20 +11,22 @@ import type { RotationView } from "./RotationView";
 import type { Server } from "./Server";
 import type { SessionView } from "./SessionView";
 import type { ShipCommand } from "./ShipCommand";
-import type { StatsView } from "./StatsView";
+import type { StatsSummary } from "./StatsSummary";
 
 /**
- * An account as the UI sees it. Passwords and session ids never leave the server.
+ * An account as the UI sees it, in summary: the game and the stats only as the fleet's list
+ * shows them; a UI watching it is sent those in full (`ServerMsg::Game`, `ServerMsg::Stats`).
+ * Passwords and session ids never leave the server.
  */
 export type AccountView = { id: string, name: string, 
 /**
  * The server to fly on; `null` keeps the one the hero is on.
  */
-server: Server | null, login: LoginView, options: AccountOptions, 
+server?: Server, login: LoginView, options: AccountOptions, 
 /**
  * Its proxy (Route via proxy), if any.
  */
-proxy: ProxyView | null, 
+proxy?: ProxyView, 
 /**
  * The profile its bot runs with.
  */
@@ -32,15 +34,15 @@ profile: string, status: AccountStatus,
 /**
  * Why the last connect failed, until the next one.
  */
-problem: string | null, 
+problem?: string, 
 /**
  * The game session, while connected.
  */
-session: SessionView | null, 
+session?: SessionView, 
 /**
  * The hero in the game, once it is there.
  */
-game: GameView | null, 
+game?: GameSummary, 
 /**
  * The bot runs, or will once in the game (rejoining after a jump to another server, say).
  */
@@ -48,15 +50,15 @@ running: boolean,
 /**
  * What the scheduler is doing, while the account's profile uses one.
  */
-scheduler: string | null, 
+scheduler?: string, 
 /**
  * Its Auto Rotation, and what that does while the bot runs a plan.
  */
-rotation: AccountRotation, rotationStatus: RotationView | null, 
+rotation: AccountRotation, rotationStatus?: RotationView, 
 /**
  * The !primetime / !farming last given, until it expires.
  */
-command: ShipCommand | null, 
+command?: ShipCommand, 
 /**
  * Its gates: the daily reset, and which are out until when.
  */
@@ -64,7 +66,7 @@ gates: GateAvailability,
 /**
  * The session's stats, since it connected or they were reset.
  */
-stats: StatsView | null, 
+stats?: StatsSummary, 
 /**
  * NaNaClient is open on its session.
  */
@@ -72,7 +74,7 @@ watching: boolean,
 /**
  * Its account group's id; `null`: ungrouped.
  */
-group: string | null, 
+group?: string, 
 /**
  * The module it runs now (its profile's, or what the hour, an event or a gate put instead).
  */

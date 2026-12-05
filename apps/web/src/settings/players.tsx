@@ -50,7 +50,7 @@ export function PlayersPage({
   save,
 }: {
   profile: Profile;
-  game: GameView | null | undefined;
+  game: GameView | undefined;
   save: Save;
 }) {
   const tags = profile.playerTags;
@@ -73,7 +73,7 @@ export function PlayersPage({
     .filter((entry): entry is [string, PlayerInfo] => entry[1] !== undefined)
     .filter(([, p]) => filter === null || p.tags.includes(filter));
   const count = (tag: string) => Object.values(players).filter((p) => p?.tags.includes(tag)).length;
-  const nearby = (game?.ships ?? []).filter((s) => s.kind !== "npc" && !players[s.id]);
+  const nearby = Object.values(game?.ships ?? {}).filter((s) => s.kind !== "npc" && !players[s.id]);
   return (
     <>
       <Section title="Tags">

@@ -15,7 +15,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { arrivedAt, call, useClient } from "../client";
+import { arrivedAt, call, useAccount, useClient } from "../client";
 import type { GameView } from "../generated/GameView";
 import type { MapAction } from "../generated/MapAction";
 import type { MapZone } from "../generated/MapZone";
@@ -246,8 +246,10 @@ export function MapDrawing({
   trail?: TrailShade[];
 }) {
   const display = useMapDisplay();
-  const ships = scene.ships.filter((s) => (s.kind === "npc" ? display.npcs : display.players));
-  const entities = scene.entities.filter((e) => shown(display, e.kind));
+  const ships = Object.values(scene.ships).filter((s) =>
+    s.kind === "npc" ? display.npcs : display.players,
+  );
+  const entities = Object.values(scene.entities).filter((e) => shown(display, e.kind));
   const hero = at(scene, elapsed);
   const { mapWidth: width, mapHeight: height } = scene;
   // Sizes in map units that read the same whatever the map's size.
@@ -439,10 +441,10 @@ export function MapDrawing({
 }
 
 export function SpaceMap({ id, game }: { id: string; game: GameView }) {
-  const { accounts, profiles } = useClient();
-  const profileName = accounts.find((a) => a.id === id)?.profile;
-  const profile = profiles.find((p) => p.name === profileName)?.profile;
-  const flying = game.target !== null || game.ships.some((s) => s.target !== null);
+  const profileName = useAccount(id)?.profile;
+  const profile = useClient((s) => s.profiles.find((p) => p.name === profileName)?.profile);
+  const flying =
+    game.target !== undefined || Object.values(game.ships).some((s) => s.target !== undefined);
   // The flights count from when this update arrived.
   const elapsed = Math.max(0, useFrameTime(flying) - arrivedAt(game));
   const hero = at(game, elapsed);
@@ -477,12 +479,14 @@ export function SpaceMap({ id, game }: { id: string; game: GameView }) {
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const point = menuAt ?? hero;
   const npc = nearest(
-    game.ships.filter((s) => s.kind === "npc").map((s) => ({ ...s, ...at(s, elapsed) })),
+    Object.values(game.ships)
+      .filter((s) => s.kind === "npc")
+      .map((s) => ({ ...s, ...at(s, elapsed) })),
     point,
   );
   const gate = nearest(game.portals, point);
   const box = nearest(
-    game.entities.filter((e) => e.kind === "box" || e.kind === "ore"),
+    Object.values(game.entities).filter((e) => e.kind === "box" || e.kind === "ore"),
     point,
   );
   const sinceLogin = game.onlineMs + elapsed;

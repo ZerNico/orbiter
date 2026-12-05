@@ -4,4 +4,4 @@
  * What an event reward gives: an item (its amount and icon, `item/<loot id>` under
  * `/api/icons/`), `Title: …`, or `Achievement: …` (its level).
  */
-export type EventRewardItem = { name: string, amount: number | null, level: number | null, icon: string | null, };
+export type EventRewardItem = { name: string, amount?: number, level?: number, icon?: string, };

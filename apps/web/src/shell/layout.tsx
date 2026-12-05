@@ -4,7 +4,7 @@ import { Outlet, useParams } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { AccountsWindow, accountsWindow, NEW } from "../accounts/accounts-window";
 import { ConfirmDeleteDialog } from "../accounts/actions";
-import { useClient } from "../client";
+import { useAccountIds, useClient } from "../client";
 import { EventsWindow } from "../events/events-window";
 import { ReplayWindow } from "../pages/replay-window";
 import { SettingsWindow } from "../settings/settings-window";
@@ -19,16 +19,17 @@ import { Toolbar } from "./toolbar";
 let offeredFirstAccount = false;
 
 export function Layout() {
-  const { connection, loaded, accounts } = useClient();
+  const connection = useClient((s) => s.connection);
+  const loaded = useClient((s) => s.loaded);
+  const none = useAccountIds().length === 0;
   const id = useParams({ strict: false }).id;
-  const current = accounts.find((a) => a.id === id);
 
   useEffect(() => {
-    if (loaded && accounts.length === 0 && !offeredFirstAccount) {
+    if (loaded && none && !offeredFirstAccount) {
       offeredFirstAccount = true;
       void accountsWindow.open({ payload: NEW });
     }
-  }, [loaded, accounts.length]);
+  }, [loaded, none]);
 
   if (connection === "loggedOut") return <Login />;
   if (!loaded) {
@@ -46,7 +47,7 @@ export function Layout() {
   return (
     <div className="flex h-dvh flex-col">
       <div inert={lost} className={dim}>
-        <Toolbar accounts={accounts} current={current} />
+        <Toolbar current={id} />
       </div>
       <ConnectionLost />
       <main
@@ -55,8 +56,8 @@ export function Layout() {
       >
         <Outlet />
       </main>
-      <StatusBar accounts={accounts} current={current} />
-      <CommandPalette accounts={accounts} />
+      <StatusBar current={id} />
+      <CommandPalette />
       <AccountsWindow />
       <SettingsWindow />
       <GameWindowsWindow />

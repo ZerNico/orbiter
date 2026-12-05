@@ -14,7 +14,7 @@ import { Button as BaseButton } from "@ui-sdk/react/button";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { StarIcon } from "lucide-react";
 import { useRef, useState } from "react";
-import { call, useClient } from "../client";
+import { call, useAccounts } from "../client";
 import type { EventPage } from "../generated/EventPage";
 import type { PanelState } from "../generated/PanelState";
 import type { EventTable } from "../generated/EventTable";
@@ -53,7 +53,7 @@ export function EventsWindow() {
 const FAVOURITES = "orbiter.events.favourites";
 
 function Body({ accountId }: { accountId: string | undefined }) {
-  const { accounts } = useClient();
+  const accounts = useAccounts();
   const inGame = accounts.filter((a) => a.game);
   const [chosen, setChosen] = useState(accountId);
   const account = accounts.find((a) => a.id === chosen) ?? inGame[0];

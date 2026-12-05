@@ -26,7 +26,7 @@ pub use views::*;
 pub use windows::*;
 
 /// Bumped on every breaking change to these types; the UI reloads when it differs.
-pub const PROTOCOL: u32 = 13;
+pub const PROTOCOL: u32 = 14;
 
 /// `GET /api/health`.
 #[derive(Serialize, TS)]
@@ -54,16 +54,70 @@ pub enum ClientMsg {
 #[serde(tag = "type")]
 #[ts(export)]
 pub enum ServerMsg {
-    Hello { protocol: u32 },
-    Reply { id: u32, reply: Reply },
-    Error { id: u32, error: ApiError },
-    Fleet { event: Box<FleetEvent> },
+    Hello {
+        protocol: u32,
+    },
+    Reply {
+        id: u32,
+        reply: Reply,
+    },
+    Error {
+        id: u32,
+        error: ApiError,
+    },
+    Fleet {
+        event: Box<FleetEvent>,
+    },
+    /// A topic the socket subscribed to: its value in full (`full`), then each change as a JSON
+    /// Merge Patch (RFC 7386) of what this socket was last sent. A topic changes at most this
+    /// often, the latest value going: `fleet` once a second, `game:<id>` 4 times a second,
+    /// `details:<id>` once a second. `catalogue` ([`LoadoutCatalogue`]) never changes.
+    Topic {
+        topic: String,
+        full: bool,
+        #[ts(type = "unknown")]
+        patch: serde_json::Value,
+    },
+}
+
+/// The `fleet` topic: every account in summary, by id, and their order.
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub struct FleetView {
+    pub ids: Vec<String>,
+    pub accounts: std::collections::BTreeMap<String, AccountView>,
+}
+
+/// A `game:<id>` topic: the account's game and stats in full, while there are any.
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub struct LiveView {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub game: Option<GameView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub stats: Option<StatsView>,
+}
+
+/// A `details:<id>` topic: what only the settings show of the account's game.
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub struct DetailsView {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub details: Option<GameDetails>,
 }
 
 #[derive(Deserialize, TS)]
 #[serde(tag = "type", rename_all_fields = "camelCase")]
 #[ts(export)]
 pub enum Call {
+    /// The topics this socket shows now (see `ServerMsg::Topic`), replacing those before: one
+    /// new to it comes in full, one left out is no longer sent.
+    Subscribe {
+        topics: Vec<String>,
+    },
     CreateAccount {
         account: AccountInput,
     },
@@ -346,6 +400,7 @@ pub enum Call {
 #[serde(tag = "type")]
 #[ts(export)]
 pub enum Reply {
+    Subscribe {},
     CreateAccount {
         id: String,
     },
@@ -468,13 +523,13 @@ impl ApiError {
     }
 }
 
-/// The accounts and their state: a snapshot when the socket opens, then each change.
+/// The settings: a snapshot when the socket opens, then each change. The accounts are the
+/// `fleet` topic's.
 #[derive(Serialize, TS, Clone)]
 #[serde(tag = "type", rename_all_fields = "camelCase")]
 #[ts(export)]
 pub enum FleetEvent {
     Snapshot {
-        accounts: Vec<AccountView>,
         profiles: Vec<NamedProfile>,
         schedules: Vec<NamedSchedule>,
         rotation_plans: Vec<NamedRotationPlan>,
@@ -484,54 +539,27 @@ pub enum FleetEvent {
         quests: Vec<QuestView>,
         /// The loadout templates, shared by every account.
         loadouts: Vec<LoadoutTemplate>,
-        loadout_catalogue: LoadoutCatalogue,
         captcha: CaptchaView,
         nana: NanaView,
         /// The account groups, in their order.
         groups: Vec<AccountGroup>,
     },
     /// The quests seen, whenever one is new or better known.
-    Quests {
-        quests: Vec<QuestView>,
-    },
-    Upserted {
-        account: AccountView,
-    },
-    Removed {
-        id: String,
-    },
+    Quests { quests: Vec<QuestView> },
     /// The account groups, whenever one changes.
-    AccountGroups {
-        groups: Vec<AccountGroup>,
-    },
-    /// The accounts' new order (every id), after a drag.
-    AccountOrder {
-        ids: Vec<String>,
-    },
+    AccountGroups { groups: Vec<AccountGroup> },
     /// The profiles, whenever one changes.
-    Profiles {
-        profiles: Vec<NamedProfile>,
-    },
+    Profiles { profiles: Vec<NamedProfile> },
     /// The schedules, whenever one changes.
-    Schedules {
-        schedules: Vec<NamedSchedule>,
-    },
+    Schedules { schedules: Vec<NamedSchedule> },
     /// The Auto Rotation plans, whenever one changes.
-    RotationPlans {
-        plans: Vec<NamedRotationPlan>,
-    },
+    RotationPlans { plans: Vec<NamedRotationPlan> },
     /// The loadout templates, whenever one changes.
-    Loadouts {
-        loadouts: Vec<LoadoutTemplate>,
-    },
+    Loadouts { loadouts: Vec<LoadoutTemplate> },
     /// The captcha solver's settings, whenever they change.
-    Captcha {
-        captcha: CaptchaView,
-    },
+    Captcha { captcha: CaptchaView },
     /// NaNaClient's settings, whenever they change.
-    Nana {
-        nana: NanaView,
-    },
+    Nana { nana: NanaView },
 }
 
 /// NaNaClient's settings, for every account.

@@ -28,7 +28,7 @@ import {
 import { ChevronDownIcon, EllipsisIcon } from "lucide-react";
 import { Fragment, useRef, useState, type FormEvent } from "react";
 import { confirmDelete } from "../accounts/actions";
-import { call, useClient } from "../client";
+import { call, useAccounts, useClient, useDetails, useGame } from "../client";
 import type { AccountView } from "../generated/AccountView";
 import type { Profile } from "../generated/Profile";
 import { Button, buttonClass } from "../ui/button";
@@ -116,7 +116,8 @@ const FULL_HEIGHT: readonly Page[] = ["modules", "behaviours", "tasks"];
 type SaveState = { saving: number; failed: string | null };
 
 function Body({ accountId }: { accountId: string | undefined }) {
-  const { accounts, profiles } = useClient();
+  const accounts = useAccounts();
+  const profiles = useClient((s) => s.profiles);
   const account = accounts.find((a) => a.id === accountId);
   const [picked, setPicked] = useState<string | undefined>(undefined);
   const [page, setPage] = useState<Page>("general");
@@ -345,7 +346,7 @@ function ProfilePicker({
   account: string | undefined;
   onChoose: (name: string) => void;
 }) {
-  const { profiles } = useClient();
+  const profiles = useClient((s) => s.profiles);
   return (
     <Select value={name ?? null} onValueChange={(next) => next && onChoose(next)}>
       <SelectTrigger
@@ -381,7 +382,7 @@ function ProfileMenu({
   /** Made, renamed or left after a delete: shown, the account keeps its own. */
   onShow: (name: string) => void;
 }) {
-  const { profiles } = useClient();
+  const profiles = useClient((s) => s.profiles);
   const [naming] = useState(() => createDialogController<Naming>());
 
   async function remove() {
@@ -458,7 +459,7 @@ function NameForm({
   onDone: (name: string) => void;
   close: () => void;
 }) {
-  const { profiles } = useClient();
+  const profiles = useClient((s) => s.profiles);
   const [value, setValue] = useState(
     kind === "clone" ? `${name} copy` : kind === "rename" ? (name ?? "") : "",
   );
@@ -531,7 +532,14 @@ function Settings({
   account: AccountView | undefined;
   save: Save;
 }) {
-  const game = account?.game;
+  // The account's live game and details, sent while a page that shows them is open.
+  const id = account?.id;
+  const game = useGame(
+    page === "players" || page === "tasks" || page === "mapZones" ? id : undefined,
+  );
+  const details = useDetails(
+    page === "modules" || page === "behaviours" || page === "tasks" ? id : undefined,
+  );
   switch (page) {
     case "general":
       return <GeneralPage profile={profile} save={save} />;
@@ -550,15 +558,23 @@ function Settings({
         <ModulesPage
           name={name}
           profile={profile}
-          game={game}
+          details={details}
           hangars={account?.session?.hangars}
           save={save}
         />
       );
     case "behaviours":
-      return <BehavioursPage profile={profile} game={game} save={save} />;
+      return <BehavioursPage profile={profile} details={details} save={save} />;
     case "tasks":
-      return <TasksPage profile={profile} game={game} accountId={account?.id} save={save} />;
+      return (
+        <TasksPage
+          profile={profile}
+          game={game}
+          details={details}
+          accountId={account?.id}
+          save={save}
+        />
+      );
     case "loadouts":
       return <LoadoutsPage accountId={account?.id} />;
     case "misc":

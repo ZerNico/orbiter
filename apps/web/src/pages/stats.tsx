@@ -3,7 +3,7 @@
 // the inventory's resources. Deaths, gate runs and the event rewards the server confirmed.
 
 import { type ReactNode, useEffect, useState } from "react";
-import { call } from "../client";
+import { call, useStats } from "../client";
 import type { AccountView } from "../generated/AccountView";
 import type { GateRunView } from "../generated/GateRunView";
 import type { StatCount } from "../generated/StatCount";
@@ -226,11 +226,11 @@ function GateRuns({ gate, runs }: { gate: string; runs: GateRunView[] }) {
           >
             <span className="tabular-nums">{clock.format(run.started)}</span>
             <span className="min-w-0 flex-1 truncate">{run.part}</span>
-            <span className={run.completed ? "text-ok" : run.ended === null ? "text-fg" : ""}>
-              {run.completed ? "Completed" : run.ended === null ? "In progress" : "Left"}
+            <span className={run.completed ? "text-ok" : run.ended === undefined ? "text-fg" : ""}>
+              {run.completed ? "Completed" : run.ended === undefined ? "In progress" : "Left"}
             </span>
             <span className="w-10 text-right tabular-nums">
-              {run.ended === null ? "–" : minutes(run.ended - run.started)}
+              {run.ended === undefined ? "–" : minutes(run.ended - run.started)}
             </span>
           </div>
         ))}
@@ -257,9 +257,9 @@ function Events({ stats }: { stats: StatsView }) {
                 <span className="truncate text-muted">{item.name}</span>
               </span>
               <span className="shrink-0 tabular-nums">
-                {item.amount !== null
+                {item.amount !== undefined
                   ? num(item.amount)
-                  : item.level !== null
+                  : item.level !== undefined
                     ? `Level ${item.level}`
                     : ""}
               </span>
@@ -283,7 +283,7 @@ export type SessionView =
 /** One of the session's views: Stats, ★ (Favorites), In-Game, Items, Deaths, Gates or
  * Events. */
 export function SessionPanel({ account, view }: { account: AccountView; view: SessionView }) {
-  const stats = account.stats;
+  const stats = useStats(account.id);
   if (!stats) return <p className="text-xs text-muted">The session starts with the bot.</p>;
   return (
     <>

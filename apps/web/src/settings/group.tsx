@@ -2,7 +2,7 @@
 // player tag, or sent to one; and beside it the Group manager, also on the Behaviours page.
 
 import { useState } from "react";
-import { call } from "../client";
+import { call, useDetails, useGame } from "../client";
 import type { AccountView } from "../generated/AccountView";
 import type { BoardEntry } from "../generated/BoardEntry";
 import type { BoardGate } from "../generated/BoardGate";
@@ -49,7 +49,8 @@ export function GroupPage({ profile, save }: { profile: Profile; save: Save }) {
  * over, kick, invite by name, take or turn down an invite. */
 export function GroupLive({ account }: { account: AccountView | undefined }) {
   const [name, setName] = useState("");
-  const game = account?.game;
+  const game = useGame(account?.id);
+  const details = useDetails(account?.id);
   if (!account || !game) {
     return <p className="text-xs text-muted">Group actions need the account in the game.</p>;
   }
@@ -128,7 +129,7 @@ export function GroupLive({ account }: { account: AccountView | undefined }) {
         />
         <Button type="submit">Invite</Button>
       </form>
-      {game.invites.map((i) => (
+      {(details?.invites ?? []).map((i) => (
         <div key={i.from} className="flex items-center gap-2 text-sm">
           <span>
             Invite from <span className="text-fg">{i.name}</span>
@@ -137,7 +138,7 @@ export function GroupLive({ account }: { account: AccountView | undefined }) {
           <Button onClick={() => act({ type: "decline", inviter: i.from })}>Decline</Button>
         </div>
       ))}
-      <Board board={game.board} />
+      <Board board={details?.board ?? []} />
     </div>
   );
 }

@@ -9,4 +9,4 @@ export type FleetNpc = { id: number, name: string, x: number, y: number,
 /**
  * Where it is flying, while it flies, and in how many milliseconds it gets there.
  */
-target: MapPoint | null, arrivesIn: number, by: string, };
+target?: MapPoint, arrivesIn: number, by: string, };

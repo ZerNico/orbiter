@@ -128,7 +128,7 @@ impl Fleet {
         let file = LoadoutsFile { loadouts };
         self.write(LOADOUTS_FILE, "loadout templates", &file)?;
         state.loadouts = file.loadouts;
-        let _ = self.events.send(FleetEvent::Loadouts {
+        let _ = self.emit(FleetEvent::Loadouts {
             loadouts: state.loadouts.clone(),
         });
         Ok(())

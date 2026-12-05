@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { accountsWindow, NEW } from "../accounts/accounts-window";
 import { AccountControls } from "../accounts/controls";
+import { useAccount, useAccounts } from "../client";
 import type { AccountView } from "../generated/AccountView";
 import { Button, buttonClass } from "../ui/button";
 import { StatusDot } from "../ui/status";
@@ -25,13 +26,9 @@ import { settingsWindow } from "../settings/settings-window";
 import { palette } from "./command-palette";
 import { Picker } from "../ui/select";
 
-export function Toolbar({
-  accounts,
-  current,
-}: {
-  accounts: AccountView[];
-  current: AccountView | undefined;
-}) {
+/** `current`: the account whose page is open. */
+export function Toolbar({ current: id }: { current: string | undefined }) {
+  const current = useAccount(id);
   const searchHint = useShortcutHint("mod+k");
   // Below `lg` the tools show just their icons; below `sm` they move into the ⋯ menu.
   const label = "max-lg:sr-only";
@@ -39,7 +36,7 @@ export function Toolbar({
   return (
     <header className="flex h-[calc(2.75rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 border-b border-line bg-panel pt-[env(safe-area-inset-top)] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))]">
       <OrbitIcon aria-label="Orbiter" className="mr-1 size-4 shrink-0 text-accent max-sm:hidden" />
-      <AccountSwitcher accounts={accounts} current={current} />
+      <AccountSwitcher current={current} />
       {current && <AccountControls account={current} collapse />}
 
       <div className="flex-1 max-sm:hidden" />
@@ -138,14 +135,9 @@ function MoreMenu({ current }: { current: AccountView | undefined }) {
   );
 }
 
-function AccountSwitcher({
-  accounts,
-  current,
-}: {
-  accounts: AccountView[];
-  current: AccountView | undefined;
-}) {
+function AccountSwitcher({ current }: { current: AccountView | undefined }) {
   const navigate = useNavigate();
+  const accounts = useAccounts();
 
   return (
     <Picker

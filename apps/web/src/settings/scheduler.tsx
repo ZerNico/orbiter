@@ -153,7 +153,7 @@ export function SchedulerPage({
   account: AccountView | undefined;
   save: Save;
 }) {
-  const { schedules } = useClient();
+  const schedules = useClient((s) => s.schedules);
   const active = profile.scheduler.schedule;
   const open = schedules.find((s) => s.name === active);
 
@@ -239,7 +239,7 @@ function Week({
   profile: Profile;
   save: Save;
 }) {
-  const { profiles } = useClient();
+  const profiles = useClient((s) => s.profiles);
   const [picked, setPicked] = useState(schedule.brushes.length > 0 ? 0 : ERASER);
   const [drag, setDrag] = useState<{ from: number; to: number; erase: boolean } | null>(null);
   const [move, setMove] = useState<Move | null>(null);

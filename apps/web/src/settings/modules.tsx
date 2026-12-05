@@ -9,9 +9,9 @@ import type { OnArrival } from "../generated/OnArrival";
 import type { UnknownMapSettings } from "../generated/UnknownMapSettings";
 import type { ModuleKind } from "../generated/ModuleKind";
 import { useState, type ReactNode } from "react";
-import { useClient } from "../client";
+import { useClient, useAccounts } from "../client";
 import { Dot, SideList } from "./side-list";
-import type { GameView } from "../generated/GameView";
+import type { GameDetails } from "../generated/GameDetails";
 import type { GateRow } from "../generated/GateRow";
 import type { HangarView } from "../generated/HangarView";
 import type { Profile } from "../generated/Profile";
@@ -57,7 +57,8 @@ type Ctx = {
   /** The profile's name. */
   name: string;
   profile: Profile;
-  game: GameView | null | undefined;
+  /** What the settings show of the account's game, while it's in it. */
+  details: GameDetails | undefined;
   hangars: HangarView[] | undefined;
   save: Save;
 };
@@ -145,8 +146,8 @@ const ENTRIES: {
   {
     kind: "galaxyGate",
     group: "Gates",
-    render: ({ profile, game, save }) => (
-      <GalaxyGatePane profile={profile} game={game} save={save} />
+    render: ({ profile, details, save }) => (
+      <GalaxyGatePane profile={profile} details={details} save={save} />
     ),
   },
   {
@@ -253,10 +254,10 @@ const ENTRIES: {
   {
     kind: "galaxyTrekDailies",
     group: "Gates",
-    render: ({ profile, game, save }) => (
+    render: ({ profile, details, save }) => (
       <GalaxyTrekDailies
         g={profile.galaxyTrekDailies}
-        recipes={game?.recipes}
+        recipes={details?.recipes}
         set={section(save, "galaxyTrekDailies")}
       />
     ),
@@ -371,7 +372,9 @@ const ENTRIES: {
  * schedule's, where they run them on this profile.
  */
 function usePlannedModules(name: string, profile: Profile): Set<ModuleKind> {
-  const { accounts, rotationPlans, schedules } = useClient();
+  const accounts = useAccounts();
+  const rotationPlans = useClient((s) => s.rotationPlans);
+  const schedules = useClient((s) => s.schedules);
   const out = new Set<ModuleKind>();
   const ours = (other: string | null) => other === null || other === name;
   for (const a of accounts) {
@@ -443,7 +446,7 @@ export function ModulesPage(ctx: Ctx) {
   );
 }
 
-function GalaxyGatePane({ profile, game, save }: Omit<Ctx, "name" | "hangars">) {
+function GalaxyGatePane({ profile, details, save }: Omit<Ctx, "name" | "hangars">) {
   const g = profile.galaxyGate;
   const set = section(save, "galaxyGate");
   const row = (key: string, priority: number): GateRow =>
@@ -457,7 +460,7 @@ function GalaxyGatePane({ profile, game, save }: Omit<Ctx, "name" | "hangars">) 
         galaxyGate: { ...p.galaxyGate, gates: { ...gates, [key]: { ...was, ...change } } },
       };
     });
-  return <GalaxyGate g={g} set={set} row={row} setRow={setRow} game={game} />;
+  return <GalaxyGate g={g} set={set} row={row} setRow={setRow} details={details} />;
 }
 
 function Follow({ f, set }: { f: FollowSettings; set: Setter<FollowSettings> }) {

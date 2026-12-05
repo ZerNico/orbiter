@@ -391,9 +391,10 @@ mod tests {
             at_135.ships.is_empty(),
             "the Streuner left with the map, the Lordakia died"
         );
-        assert_eq!(view.frames[131].ships[0].name, "-=[ Lordakia ]=-");
+        let first = |frame: &ReplayFrame| frame.ships.values().next().unwrap().name.clone();
+        assert_eq!(first(&view.frames[131]), "-=[ Lordakia ]=-");
         let at_150 = &view.frames[150];
-        assert_eq!(at_150.ships[0].name, "Raider");
+        assert_eq!(first(at_150), "Raider");
         assert!(view.frames[171].hitpoints == 0);
         // Scenes are shared while nothing but ships changes.
         assert!(view.scenes.len() < 5, "{}", view.scenes.len());

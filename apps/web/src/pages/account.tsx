@@ -28,7 +28,7 @@ import { toggleWatch } from "../accounts/actions";
 import { AccountControls } from "../accounts/controls";
 import { eventsWindow } from "../events/events-window";
 import { gameWindows } from "../windows/game-windows";
-import { useClient } from "../client";
+import { useAccount, useClient, useGame } from "../client";
 import type { AccountView } from "../generated/AccountView";
 import type { GameView } from "../generated/GameView";
 import { Button } from "../ui/button";
@@ -297,7 +297,7 @@ const hudButton =
 function GameActions({ account, big = false }: { account: AccountView; big?: boolean }) {
   const className = big ? `${hudButton} h-9 flex-1 justify-center px-3` : hudButton;
   // NaNaClient opens on the server's computer: only the desktop app's.
-  const nana = useClient().nana.available;
+  const nana = useClient((s) => s.nana.available);
   return (
     <>
       <button
@@ -337,16 +337,19 @@ const lastGame = new Map<string, GameView>();
 
 export function AccountPage() {
   const { id } = useParams({ from: "/accounts/$id" });
-  const account = useClient().accounts.find((a) => a.id === id);
+  const account = useAccount(id);
+  const live = useGame(id);
 
   // While it reconnects (a jump to another server, a dropped connection), the last game stays
   // up, dimmed, so the page keeps its shape; gone once the account is offline.
-  if (account?.game) lastGame.set(account.id, account.game);
-  else if (account && account.status !== "connecting") lastGame.delete(account.id);
-  const game = account && (account.game ?? lastGame.get(account.id));
+  if (live) lastGame.set(id, live);
+  else if (account && account.status !== "connecting") lastGame.delete(id);
+  const game = account && (live ?? lastGame.get(id));
   if (account && game) {
-    return <Live account={account} game={game} stale={!account.game} />;
+    return <Live account={account} game={game} stale={!live} />;
   }
+  // In the game, its view on the way.
+  if (account?.game) return <div className="flex-1" />;
 
   return (
     <div className="grid flex-1 place-items-center p-4">
@@ -360,7 +363,7 @@ export function AccountPage() {
             {statusText(account)} · {signIn(account)} ·{" "}
             {account.server ? serverLabel(account.server) : "current server"}
           </p>
-          <Problem text={account.problem} className="max-w-sm" />
+          <Problem text={account.problem ?? null} className="max-w-sm" />
           <div className="mt-4 flex gap-2">
             <AccountControls account={account} />
           </div>

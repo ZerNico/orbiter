@@ -131,7 +131,7 @@ function daysName(days: number[]) {
 }
 
 export function AutoRotationPage({ account }: { account: AccountView | undefined }) {
-  const { rotationPlans } = useClient();
+  const rotationPlans = useClient((s) => s.rotationPlans);
   // Without an account, the plan shown here is only the one being edited.
   const [shown, setShown] = useState<string | null>(null);
   const rotation = account?.rotation;
@@ -152,7 +152,7 @@ export function AutoRotationPage({ account }: { account: AccountView | undefined
 
   /** Picked: the account follows it, stopped. */
   const use = (name: string | null) =>
-    account ? setRotation({ plan: name, running: false }) : setShown(name);
+    account ? setRotation({ plan: name ?? undefined, running: false }) : setShown(name);
 
   const status = account?.rotationStatus;
   // With no plan yet, the bar alone: it asks for the first.
@@ -286,7 +286,7 @@ function Ships({
   hold: number | undefined;
   save: (change: Partial<AccountRotation>) => unknown;
 }) {
-  const { profiles } = useClient();
+  const profiles = useClient((s) => s.profiles);
   const hangars = account.session?.hangars ?? [];
   const row = (label: string, info: InfoKey, target: ModeTarget, set: (t: ModeTarget) => void) => (
     <div className="flex items-center gap-2">
@@ -296,11 +296,11 @@ function Ships({
       <Choice
         compact
         label={`${label} hangar`}
-        value={target.hangar}
+        value={target.hangar ?? null}
         options={[
           ...new Set([
             ...hangars.map((h) => h.id),
-            ...(target.hangar === null ? [] : [target.hangar]),
+            ...(target.hangar === undefined ? [] : [target.hangar]),
           ]),
         ]}
         name={(id) => {
@@ -309,17 +309,17 @@ function Ships({
         }}
         none="not used"
         width="w-44"
-        onChange={(hangar) => set({ ...target, hangar })}
+        onChange={(hangar) => set({ ...target, hangar: hangar ?? undefined })}
       />
       <Choice
         compact
         label={`${label} config profile`}
-        value={target.profile}
+        value={target.profile ?? null}
         options={profiles.map((p) => p.name)}
         name={(p) => p}
         none="not used"
         width="w-44"
-        onChange={(profile) => set({ ...target, profile })}
+        onChange={(profile) => set({ ...target, profile: profile ?? undefined })}
       />
     </div>
   );
@@ -391,7 +391,7 @@ function PlanEditor({
   account: AccountView | undefined;
   statuses: { kind: RuleKind; status: string }[] | undefined;
 }) {
-  const { profiles } = useClient();
+  const profiles = useClient((s) => s.profiles);
   const now = useNow(true, 60_000, Date.now);
   const resetTimer = (kind: RuleKind) =>
     account &&

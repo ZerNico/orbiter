@@ -18,7 +18,7 @@ import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-
 import { ChevronDownIcon, ChevronUpIcon, PlusIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { confirmDelete } from "../accounts/actions";
-import { call, useClient } from "../client";
+import { call, useClient, useAccounts, useCatalogue } from "../client";
 import type { LoadoutContext } from "../generated/LoadoutContext";
 import type { LoadoutCount } from "../generated/LoadoutCount";
 import type { LoadoutItem } from "../generated/LoadoutItem";
@@ -133,7 +133,8 @@ const segment =
 const STOCK_PREFIX = "Recommended · ";
 
 export function LoadoutsPage({ accountId }: { accountId: string | undefined }) {
-  const { loadouts, loadoutCatalogue } = useClient();
+  const loadouts = useClient((s) => s.loadouts);
+  const loadoutCatalogue = useCatalogue();
   const stock = loadoutCatalogue.stock;
   const all = [...loadouts, ...stock];
   const [picked, setPicked] = useState<string | null>(null);
@@ -297,9 +298,10 @@ function Editor({
   onDuplicate: () => Promise<void>;
   onDelete: () => Promise<void>;
 }) {
-  const { loadoutCatalogue, accounts } = useClient();
+  const loadoutCatalogue = useCatalogue();
+  const accounts = useAccounts();
   const [config, setConfig] = useState(0);
-  const playing = accounts.filter((a) => a.game !== null);
+  const playing = accounts.filter((a) => a.game !== undefined);
   const shown = playing.find((a) => a.id === viewer) ?? playing[0];
   const preview = usePreview(shown?.id, template);
   const gets = preview?.rows[config] ?? [];
@@ -612,7 +614,8 @@ function RowEditor({
   onSave: (row: LoadoutRow) => void;
   onCancel: () => void;
 }) {
-  const { loadouts, loadoutCatalogue } = useClient();
+  const loadouts = useClient((s) => s.loadouts);
+  const loadoutCatalogue = useCatalogue();
   const [draft, setDraft] = useState(row);
   const [adding, setAdding] = useState("");
   const set = (change: Partial<LoadoutRow>) => setDraft((d) => ({ ...d, ...change }));

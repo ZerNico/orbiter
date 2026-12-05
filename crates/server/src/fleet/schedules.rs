@@ -190,7 +190,7 @@ impl Fleet {
         let file = SchedulesFile { schedules };
         self.write(SCHEDULES_FILE, "schedules", &file)?;
         state.schedules = file.schedules;
-        let _ = self.events.send(FleetEvent::Schedules {
+        let _ = self.emit(FleetEvent::Schedules {
             schedules: state.named_schedules(),
         });
         Ok(())
@@ -205,7 +205,7 @@ impl Fleet {
         let file = RotationPlansFile { plans };
         self.write(ROTATION_PLANS_FILE, "plans", &file)?;
         state.rotation_plans = file.plans;
-        let _ = self.events.send(FleetEvent::RotationPlans {
+        let _ = self.emit(FleetEvent::RotationPlans {
             plans: state.named_rotation_plans(),
         });
         Ok(())

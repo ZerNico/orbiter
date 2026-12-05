@@ -16,47 +16,130 @@ pub struct NamedProfile {
     pub profile: Profile,
 }
 
-/// An account as the UI sees it. Passwords and session ids never leave the server.
+/// An account as the UI sees it, in summary: the game and the stats only as the fleet's list
+/// shows them; a UI watching it is sent those in full (`ServerMsg::Game`, `ServerMsg::Stats`).
+/// Passwords and session ids never leave the server.
 #[derive(Serialize, TS, Clone)]
 #[ts(export)]
 pub struct AccountView {
     pub id: String,
     pub name: String,
     /// The server to fly on; `null` keeps the one the hero is on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub server: Option<Server>,
     pub login: LoginView,
     pub options: AccountOptions,
     /// Its proxy (Route via proxy), if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub proxy: Option<ProxyView>,
     /// The profile its bot runs with.
     pub profile: String,
     pub status: AccountStatus,
     /// Why the last connect failed, until the next one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub problem: Option<String>,
     /// The game session, while connected.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub session: Option<Box<SessionView>>,
     /// The hero in the game, once it is there.
-    pub game: Option<Box<GameView>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub game: Option<GameSummary>,
     /// The bot runs, or will once in the game (rejoining after a jump to another server, say).
     pub running: bool,
     /// What the scheduler is doing, while the account's profile uses one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub scheduler: Option<String>,
     /// Its Auto Rotation, and what that does while the bot runs a plan.
     pub rotation: Box<AccountRotation>,
     #[serde(rename = "rotationStatus")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub rotation_status: Option<Box<RotationView>>,
     /// The !primetime / !farming last given, until it expires.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub command: Option<ShipCommand>,
     /// Its gates: the daily reset, and which are out until when.
     pub gates: Box<GateAvailability>,
     /// The session's stats, since it connected or they were reset.
-    pub stats: Option<Box<StatsView>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub stats: Option<StatsSummary>,
     /// NaNaClient is open on its session.
     pub watching: bool,
     /// Its account group's id; `null`: ungrouped.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub group: Option<String>,
     /// The module it runs now (its profile's, or what the hour, an event or a gate put instead).
     pub module: ModuleKind,
+}
+
+/// Where the hero is and how it fares, of its [`GameView`].
+#[derive(Serialize, TS, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct GameSummary {
+    pub map_id: u32,
+    pub map_name: String,
+    #[ts(type = "number")]
+    pub hitpoints: i64,
+    #[ts(type = "number")]
+    pub hitpoints_max: i64,
+    pub shield: i32,
+    pub shield_max: i32,
+    pub cargo: i32,
+    pub cargo_max: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub doing: Option<String>,
+}
+
+impl From<&GameView> for GameSummary {
+    fn from(game: &GameView) -> Self {
+        Self {
+            map_id: game.map_id,
+            map_name: game.map_name.clone(),
+            hitpoints: game.hitpoints,
+            hitpoints_max: game.hitpoints_max,
+            shield: game.shield,
+            shield_max: game.shield_max,
+            cargo: game.cargo,
+            cargo_max: game.cargo_max,
+            doing: game.doing.clone(),
+        }
+    }
+}
+
+/// The session's run time, rates and deaths, of its [`StatsView`].
+#[derive(Serialize, TS, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct StatsSummary {
+    #[ts(type = "number")]
+    pub runtime: u64,
+    #[ts(type = "number")]
+    pub uridium_per_hour: i64,
+    #[ts(type = "number")]
+    pub honor_per_hour: i64,
+    pub deaths: u32,
+}
+
+impl From<&StatsView> for StatsSummary {
+    fn from(stats: &StatsView) -> Self {
+        Self {
+            runtime: stats.runtime,
+            uridium_per_hour: stats.uridium.per_hour,
+            honor_per_hour: stats.honor.per_hour,
+            deaths: stats.deaths,
+        }
+    }
 }
 
 /// A named, coloured account group; the list's order is theirs.

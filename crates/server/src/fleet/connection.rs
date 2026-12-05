@@ -10,7 +10,7 @@ use tokio::sync::mpsc;
 
 use super::{Account, Connection, Fleet, HoldWhy, Live, State, Status, files, find_loadout};
 use crate::AbortOnDrop;
-use crate::api::{BoardEntry, GameView, LoadoutTemplate, Profile, RotationPlan};
+use crate::api::{BoardEntry, GameDetails, GameView, LoadoutTemplate, Profile, RotationPlan};
 use crate::clock::unix_ms;
 use crate::game::{self, Credentials, Events};
 use crate::login::GameSession;
@@ -143,11 +143,15 @@ impl GameEvents {
     }
 
     pub(super) fn push(&self) {
-        let view = self.world().view(self.now());
+        let now = self.now();
+        let (view, details) = {
+            let world = self.world();
+            (world.view(now), world.details(now))
+        };
         if let Some(view) = view
             && let Some(fleet) = self.fleet.upgrade()
         {
-            fleet.game_state(&self.id, self.connection, view);
+            fleet.game_state(&self.id, self.connection, view, details);
         }
     }
 
@@ -746,7 +750,13 @@ impl Fleet {
     }
 
     /// Passes the hero's new state to the UI.
-    pub(super) fn game_state(self: &Arc<Self>, id: &str, connection: u64, view: GameView) {
+    pub(super) fn game_state(
+        self: &Arc<Self>,
+        id: &str,
+        connection: u64,
+        view: GameView,
+        details: GameDetails,
+    ) {
         let mut state = self.state.lock().unwrap();
         if !state.is_current(id, connection)
             || !matches!(state.status_of(id), Status::Online | Status::LoggingOut)
@@ -760,7 +770,9 @@ impl Fleet {
                 .unwrap_or_default();
         }
         self.learn_quests(&mut state, &view.quests);
-        state.live_mut(id).game = Some(view);
+        let live = state.live_mut(id);
+        live.game = Some(view);
+        live.details = Some(details);
         self.watch_honor(&mut state, id);
         self.upserted(&state, id);
     }

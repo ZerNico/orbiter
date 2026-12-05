@@ -1,7 +1,7 @@
 // Auto Loadout: the profile's template (one of the Loadouts page's), per module another, put on the
 // ship, docked; backed up first, saved as its server profile after.
 
-import { useClient } from "../client";
+import { useClient, useCatalogue } from "../client";
 import type { AutoLoadoutSettings } from "../generated/AutoLoadoutSettings";
 import type { LoadoutContext } from "../generated/LoadoutContext";
 import type { ModuleKind } from "../generated/ModuleKind";
@@ -21,7 +21,8 @@ export function AutoLoadout({
   value: AutoLoadoutSettings;
   set: Setter<AutoLoadoutSettings>;
 }) {
-  const { loadouts, loadoutCatalogue } = useClient();
+  const loadouts = useClient((s) => s.loadouts);
+  const loadoutCatalogue = useCatalogue();
   const names = [...loadouts, ...loadoutCatalogue.stock].map((t) => t.name);
   // A template gone from the library still shows as picked.
   for (const picked of [l.template, ...l.modules.map((m) => m.template)]) {

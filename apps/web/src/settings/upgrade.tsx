@@ -39,7 +39,7 @@ export function Upgrade({
   set: Setter<UpgradeSettings>;
 }) {
   // Every item the catalogue knows, those owned first.
-  const targets = useClient().upgradeTargets;
+  const targets = useClient((s) => s.upgradeTargets);
   const mine = (owned ?? []).map((o) => o.item);
   const items = [...mine, ...targets.map((t) => t.item).filter((t) => !mine.includes(t))];
   const cap = (item: string) => targets.find((t) => t.item === item)?.maxLevel;

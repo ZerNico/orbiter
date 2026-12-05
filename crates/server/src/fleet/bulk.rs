@@ -109,7 +109,7 @@ impl Fleet {
     ) -> Result<Reply, ApiError> {
         let accounts = reordered(&state.accounts, &ids, |a| a.id.as_str())?;
         self.save(state, accounts)?;
-        let _ = self.events.send(FleetEvent::AccountOrder { ids });
+        let _ = self.events.send(super::Event::Order(ids));
         Ok(Reply::ReorderAccounts {})
     }
 
@@ -299,7 +299,7 @@ impl Fleet {
         let file = GroupsFile { groups };
         self.write(GROUPS_FILE, "account groups", &file)?;
         state.groups = file.groups;
-        let _ = self.events.send(FleetEvent::AccountGroups {
+        let _ = self.emit(FleetEvent::AccountGroups {
             groups: state.groups.clone(),
         });
         Ok(())

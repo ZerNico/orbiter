@@ -1,5 +1,5 @@
 //! The accounts, saved in `accounts.json`, and their runtime state. Every change is broadcast
-//! as a [`FleetEvent`] to all connected UIs.
+//! as an [`Event`] to all connected UIs, each socket picking what it's sent (`feed`).
 //!
 //! Connecting signs in to DarkOrbit (`login`) in a background task and ends Online with a game
 //! session. Starting the bot only changes the status until the bot exists.
@@ -16,10 +16,11 @@ use tokio::sync::broadcast;
 use crate::AbortOnDrop;
 use crate::api::{
     AccountGroup, AccountInput, AccountOptions, AccountRotation, AccountStatus, AccountView,
-    ApiError, BoardEntry, Brush, Call, ClanOutcome, FleetEvent, FleetNpc, FleetShip, GameView,
-    GateAvailability, HangarView, LoadoutTemplate, LoginInput, LoginView, ModuleKind, NamedProfile,
-    NamedRotationPlan, NamedSchedule, Profile, ProxyInput, QuestView, Recovery, Reply,
-    RotationPlan, RotationView, Schedule, Server, SessionView, ShipCommand, ShipKind,
+    ApiError, BoardEntry, Brush, Call, ClanOutcome, FleetEvent, FleetNpc, FleetShip, GameDetails,
+    GameSummary, GameView, GateAvailability, HangarView, LoadoutTemplate, LoginInput, LoginView,
+    ModuleKind, NamedProfile, NamedRotationPlan, NamedSchedule, Profile, ProxyInput, QuestView,
+    Recovery, Reply, RotationPlan, RotationView, Schedule, Server, SessionView, ShipCommand,
+    ShipKind, StatsSummary, StatsView,
 };
 use crate::captcha::{self, Captcha, ManualSolver};
 use crate::clock::unix_ms;
@@ -87,7 +88,7 @@ const DEFAULT_PROFILE: &str = "default";
 pub struct Fleet {
     data: DataDir,
     state: Mutex<State>,
-    events: broadcast::Sender<FleetEvent>,
+    events: broadcast::Sender<Event>,
     sign_in: SignIn,
     captcha: Arc<Captcha>,
     /// Numbers each game connection and NaNaClient window, so a late callback from an old one is
@@ -99,6 +100,31 @@ pub struct Fleet {
     /// Each account's game window viewer, kept from connection to connection so an open
     /// NaNaClient goes on with the next one; made once NaNaClient is set up.
     viewers: Mutex<HashMap<String, Arc<game::viewer::Viewer>>>,
+}
+
+/// A change for the UIs.
+#[derive(Clone)]
+pub enum Event {
+    Fleet(Box<FleetEvent>),
+    Account(Arc<AccountUpdate>),
+    /// The accounts' ids, in their order, after one went or they were reordered.
+    Order(Vec<String>),
+}
+
+/// An account as it is now: its summary, and its game and stats in full for the UIs watching it.
+pub struct AccountUpdate {
+    pub view: AccountView,
+    pub game: Option<GameView>,
+    pub details: Option<GameDetails>,
+    pub stats: Option<StatsView>,
+}
+
+/// What a UI starts with: the snapshot (the accounts in summary), each account in full, and
+/// every change after them.
+pub struct Subscription {
+    pub snapshot: FleetEvent,
+    pub accounts: Vec<Arc<AccountUpdate>>,
+    pub events: broadcast::Receiver<Event>,
 }
 
 /// NaNaClient open on an account: closed (killed) when dropped.
@@ -251,8 +277,9 @@ struct Live {
     task: Option<AbortOnDrop>,
     /// The game connection, once the sign-in has a session.
     connection: Option<Connection>,
-    /// The hero, while in the game.
+    /// The hero, while in the game, and what only the settings show of it.
     game: Option<GameView>,
+    details: Option<GameDetails>,
     /// The bot runs: it ticks while the account is in the game. Apart from the connection's
     /// status, so it goes on through a reconnect.
     running: bool,
@@ -552,28 +579,34 @@ impl Fleet {
 
     /// The current accounts plus every change after them. Subscribing under the lock means no
     /// change can fall between the snapshot and the first event.
-    pub fn subscribe(&self) -> (FleetEvent, broadcast::Receiver<FleetEvent>) {
+    pub fn subscribe(&self) -> Subscription {
         let state = self.state.lock().unwrap();
         let events = self.events.subscribe();
-        let accounts = state.accounts.iter().map(|a| state.view(a)).collect();
+        let accounts: Vec<_> = (state.accounts.iter())
+            .map(|a| Arc::new(state.update(a)))
+            .collect();
         let profiles = state.named_profiles();
         let schedules = state.named_schedules();
-        (
-            FleetEvent::Snapshot {
-                accounts,
+        Subscription {
+            snapshot: FleetEvent::Snapshot {
                 profiles,
                 schedules,
                 rotation_plans: state.named_rotation_plans(),
                 quests: state.quests.values().cloned().collect(),
                 upgrade_targets: crate::game::behaviours::upgrade::targets(),
                 loadouts: state.loadouts.clone(),
-                loadout_catalogue: game::behaviours::auto_loadout::catalogue(),
                 captcha: self.captcha.view(),
                 nana: self.nana.lock().unwrap().view(self.desktop),
                 groups: state.groups.clone(),
             },
+            accounts,
             events,
-        )
+        }
+    }
+
+    /// Sends `event` to the UIs. An error just means no UI is connected.
+    fn emit(&self, event: FleetEvent) -> Result<usize, broadcast::error::SendError<Event>> {
+        self.events.send(Event::Fleet(Box::new(event)))
     }
 
     /// NaNaClient's download for this machine (its site's list).
@@ -887,6 +920,8 @@ impl Fleet {
             | Call::ReadBackup { .. }
             | Call::ImportAccounts { .. }
             | Call::ApplyToClan { .. } => Err(ApiError::new("Not a call for the fleet's lock")),
+            // The socket's own, so `ws::handle` answers it.
+            Call::Subscribe { .. } => Err(ApiError::new("Not a call for the fleet")),
             Call::EventPages { id } => self.event_pages(&mut state, id),
             Call::EventAction { id, event, action } => {
                 self.event_action(&mut state, id, event, action)
@@ -1420,7 +1455,7 @@ impl Fleet {
             })
             .collect();
         state.quests = quests.iter().map(|q| (q.id, q.clone())).collect();
-        let _ = self.events.send(FleetEvent::Quests { quests });
+        let _ = self.emit(FleetEvent::Quests { quests });
         true
     }
 
@@ -1448,7 +1483,7 @@ impl Fleet {
         }
         // Not fatal: the quests are shown again at the next quest giver.
         self.data.write_or_warn(QUESTS_FILE, &state.quests);
-        let _ = self.events.send(FleetEvent::Quests {
+        let _ = self.emit(FleetEvent::Quests {
             quests: state.quests.values().cloned().collect(),
         });
     }
@@ -1727,7 +1762,7 @@ impl Fleet {
         // The players any account sees need no call.
         let in_view: BTreeMap<u32, String> = (state.live.values())
             .filter_map(|l| l.game.as_ref())
-            .flat_map(|g| &g.ships)
+            .flat_map(|g| g.ships.values())
             .filter(|s| s.kind != ShipKind::Npc && !s.name.is_empty())
             .filter_map(|s| Some((u32::try_from(s.id).ok()?, s.name.clone())))
             .collect();
@@ -1776,15 +1811,14 @@ impl Fleet {
             self.save_gates(state);
         }
         self.remove_files(&id);
-        let _ = self.events.send(FleetEvent::Removed { id });
+        let ids = state.accounts.iter().map(|a| a.id.clone()).collect();
+        let _ = self.events.send(Event::Order(ids));
     }
 
     fn upserted(&self, state: &State, id: &str) {
         if let Ok(account) = state.find(id) {
             // No receivers just means no UI is connected.
-            let _ = self.events.send(FleetEvent::Upserted {
-                account: state.view(account),
-            });
+            let _ = (self.events).send(Event::Account(Arc::new(state.update(account))));
         }
     }
 }
@@ -1999,7 +2033,7 @@ impl State {
 
     /// The NPCs the other accounts online on `id`'s server and map see, and those accounts, for
     /// its view.
-    fn fleet(&self, id: &str, game: &GameView) -> (Vec<FleetNpc>, Vec<FleetShip>) {
+    fn fleet(&self, id: &str, game: &GameView) -> (BTreeMap<i32, FleetNpc>, Vec<FleetShip>) {
         let server = |id: &str| (self.live.get(id)?.session.as_ref()).map(|(s, _)| s.as_str());
         let Some(mine) = server(id) else {
             return Default::default();
@@ -2015,9 +2049,15 @@ impl State {
         )
     }
 
-    fn view(&self, account: &Account) -> AccountView {
+    fn update(&self, account: &Account) -> AccountUpdate {
         let live = self.live.get(&account.id);
-        AccountView {
+        let game = live.and_then(|l| l.game.clone()).map(|mut game| {
+            (game.fleet_npcs, game.fleet_ships) = self.fleet(&account.id, &game);
+            game
+        });
+        let details = (live.filter(|l| l.game.is_some())).and_then(|l| l.details.clone());
+        let stats = live.map(|l| l.stats.lock().unwrap().view());
+        let view = AccountView {
             id: account.id.clone(),
             name: account.name.clone(),
             server: account.server,
@@ -2055,20 +2095,23 @@ impl State {
                         .collect(),
                 })
                 .map(Box::new),
-            game: live.and_then(|l| l.game.clone()).map(|mut game| {
-                (game.fleet_npcs, game.fleet_ships) = self.fleet(&account.id, &game);
-                Box::new(game)
-            }),
+            game: game.as_ref().map(GameSummary::from),
             running: live.is_some_and(|l| l.running),
             scheduler: self.scheduler_status(account),
             rotation: Box::new(account.rotation.clone()),
             rotation_status: live.and_then(|l| l.rotation_status.clone()).map(Box::new),
             command: self.commands.get(&account.id).copied(),
             gates: Box::new(self.gates.get(&account.id).cloned().unwrap_or_default()),
-            stats: live.map(|l| Box::new(l.stats.lock().unwrap().view())),
+            stats: stats.as_ref().map(StatsSummary::from),
             watching: self.windows.contains_key(&account.id),
             group: account.group.clone(),
             module: self.flown_module(account),
+        };
+        AccountUpdate {
+            view,
+            game,
+            details,
+            stats,
         }
     }
 }
@@ -2085,7 +2128,7 @@ fn fleet_ships<'a>(mine: &GameView, others: impl Iterator<Item = &'a GameView>) 
     if !shared_map(mine.map_id) {
         return Vec::new();
     }
-    let seen = |name: &str| mine.ships.iter().any(|s| s.name == name);
+    let seen = |name: &str| mine.ships.values().any(|s| s.name == name);
     (others.filter(|g| g.map_id == mine.map_id && !seen(&g.hero_name)))
         .map(|g| FleetShip {
             name: g.hero_name.clone(),
@@ -2102,16 +2145,18 @@ fn fleet_ships<'a>(mine: &GameView, others: impl Iterator<Item = &'a GameView>) 
 fn fleet_npcs<'a>(
     mine: &GameView,
     others: impl Iterator<Item = (&'a str, &'a GameView)>,
-) -> Vec<FleetNpc> {
+) -> BTreeMap<i32, FleetNpc> {
     if !shared_map(mine.map_id) {
-        return Vec::new();
+        return BTreeMap::new();
     }
-    let mut seen: std::collections::HashSet<i32> = (mine.ships.iter()).map(|s| s.id).collect();
-    let mut npcs = Vec::new();
+    let mut npcs = BTreeMap::new();
     for (by, other) in others.filter(|(_, g)| g.map_id == mine.map_id) {
-        for ship in &other.ships {
-            if ship.kind == ShipKind::Npc && seen.insert(ship.id) {
-                npcs.push(FleetNpc {
+        for ship in other.ships.values() {
+            if ship.kind == ShipKind::Npc
+                && !mine.ships.contains_key(&ship.id)
+                && !npcs.contains_key(&ship.id)
+            {
+                let npc = FleetNpc {
                     id: ship.id,
                     name: ship.name.clone(),
                     x: ship.x,
@@ -2119,7 +2164,8 @@ fn fleet_npcs<'a>(
                     target: ship.target.clone(),
                     arrives_in: ship.arrives_in,
                     by: by.to_owned(),
-                });
+                };
+                npcs.insert(ship.id, npc);
             }
         }
     }
@@ -2483,8 +2529,13 @@ mod tests {
     }
 
     fn view(fleet: &Fleet, id: &str) -> AccountView {
+        full(fleet, id).view
+    }
+
+    /// The account as a UI watching it sees it.
+    fn full(fleet: &Fleet, id: &str) -> AccountUpdate {
         let state = fleet.state.lock().unwrap();
-        state.view(state.find(id).unwrap())
+        state.update(state.find(id).unwrap())
     }
 
     /// The account once it's done connecting or logging out.
@@ -2871,7 +2922,7 @@ mod tests {
         .await;
         assert_eq!(events.world().by_hand, None);
         assert!(fleet.bot_game(&id, None).is_none());
-        let at = view(&fleet, &id).game.map(|g| (g.x, g.y));
+        let at = full(&fleet, &id).game.map(|g| (g.x, g.y));
         assert_eq!(at, Some((100, 100)));
         drop(fleet);
     }
@@ -2911,7 +2962,7 @@ mod tests {
         assert_eq!(view(&fleet, &id).status, AccountStatus::Running);
         // The bot flies off within a tick or two (the fake ship has no speed, so it's there at
         // once, which shows as a new position); flying by hand meanwhile goes.
-        let flown = || view(&fleet, &id).game.is_some_and(|g| (g.x, g.y) != (0, 0));
+        let flown = || full(&fleet, &id).game.is_some_and(|g| (g.x, g.y) != (0, 0));
         until("the bot to move the hero", flown).await;
         let by_hand = fleet.call(Call::MoveHero {
             id: id.clone(),
@@ -2961,7 +3012,7 @@ mod tests {
         assert!(ran > 0, "no runtime from the bot's ticks");
         call(Call::ResetStats { id: id.clone() });
         let reset = game::stats::Stats::default().view();
-        assert_eq!(view(&fleet, &id).stats, Some(Box::new(reset)));
+        assert_eq!(full(&fleet, &id).stats, Some(reset));
 
         // Asked again while logging out, it closes at once.
         call(Call::ConnectAccount { id: id.clone() });
@@ -4057,12 +4108,12 @@ mod tests {
         let fleet = fleet_at(&dir).await;
         let a = create(&fleet, password(Some("pw"), AccountOptions::default()));
         let b = create(&fleet, with_proxy("Alt", "alt", "pw2", "ppw"));
-        let (_, mut events) = fleet.subscribe();
-        let shown = |events: &mut broadcast::Receiver<FleetEvent>| {
+        let mut events = fleet.subscribe().events;
+        let shown = |events: &mut broadcast::Receiver<Event>| {
             let mut modules = BTreeMap::new();
             while let Ok(event) = events.try_recv() {
-                if let FleetEvent::Upserted { account } = event {
-                    modules.insert(account.id, account.module);
+                if let Event::Account(account) = event {
+                    modules.insert(account.view.id.clone(), account.view.module);
                 }
             }
             modules
@@ -4124,7 +4175,7 @@ mod tests {
                 account.rotation.farming.profile = Some(DEFAULT_PROFILE.into());
             }
         }
-        let (_, mut events) = fleet.subscribe();
+        let mut events = fleet.subscribe().events;
         fleet
             .call(Call::RenameProfile {
                 name: DEFAULT_PROFILE.into(),
@@ -4133,8 +4184,8 @@ mod tests {
             .unwrap();
         let mut upserted = Vec::new();
         while let Ok(event) = events.try_recv() {
-            if let FleetEvent::Upserted { account } = event {
-                upserted.push(account.id);
+            if let Event::Account(account) = event {
+                upserted.push(account.view.id.clone());
             }
         }
         upserted.sort();
@@ -4209,9 +4260,12 @@ mod fleet_npc_tests {
         );
         let others = [("b", &b), ("c", &c), ("d", &d)];
         let shared = fleet_npcs(&mine, others.into_iter());
-        let got: Vec<_> = shared.iter().map(|n| (n.id, n.by.as_str(), n.x)).collect();
+        let got: Vec<_> = shared
+            .values()
+            .map(|n| (n.id, n.by.as_str(), n.x))
+            .collect();
         assert_eq!(got, [(20, "b", 200), (30, "c", 300)]);
-        assert_eq!(shared[0].name, "s20");
+        assert_eq!(shared.values().next().unwrap().name, "s20");
 
         // A galaxy gate is everyone's own: nothing shared.
         let gate = seeing(51, &[]);

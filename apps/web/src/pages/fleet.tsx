@@ -28,7 +28,7 @@ import { useState, type ReactNode } from "react";
 import { accountsWindow, NEW } from "../accounts/accounts-window";
 import { connectAll, toggleBot, toggleConnection, toggleWatch } from "../accounts/actions";
 import { grouped, serverOf, Swatch } from "../accounts/groups";
-import { call, useClient } from "../client";
+import { call, useClient, useAccounts } from "../client";
 import type { AccountGroup } from "../generated/AccountGroup";
 import type { AccountView } from "../generated/AccountView";
 import { MODULES } from "../settings/scheduler";
@@ -54,7 +54,8 @@ import { lowerHalf, moveBefore, toggle } from "../ui/list";
 import { matches, words } from "../ui/words";
 
 export function FleetPage() {
-  const { accounts, groups } = useClient();
+  const accounts = useAccounts();
+  const groups = useClient((s) => s.groups);
   const { status } = useSearch({ from: "/" });
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
@@ -102,7 +103,7 @@ export function FleetPage() {
     const order = moveBefore(now, moved.id, before);
     void attempt("Couldn't move it", async () => {
       if (groups.length > 0 && moved.group !== target.group) {
-        await call({ type: "SetAccountGroup", ids: [moved.id], group: target.group });
+        await call({ type: "SetAccountGroup", ids: [moved.id], group: target.group ?? null });
       }
       await call({ type: "ReorderAccounts", ids: order });
     });
@@ -112,14 +113,14 @@ export function FleetPage() {
   function dropInto(group: AccountGroup | null) {
     const moved = accounts.find((a) => a.id === drag?.id);
     setDrag(null);
-    if (!moved || moved.group === (group?.id ?? null)) return;
+    if (!moved || moved.group === group?.id) return;
     void attempt("Couldn't move it", () =>
       call({ type: "SetAccountGroup", ids: [moved.id], group: group?.id ?? null }),
     );
   }
 
-  const uri = sum(accounts, (a) => a.stats?.uridium.perHour);
-  const honor = sum(accounts, (a) => a.stats?.honor.perHour);
+  const uri = sum(accounts, (a) => a.stats?.uridiumPerHour);
+  const honor = sum(accounts, (a) => a.stats?.honorPerHour);
   const chips = (
     <>
       <Chip on={!chip} onClick={() => filterBy(undefined)}>
@@ -468,7 +469,8 @@ function IconButton({
 /** A row's ⋯ menu. */
 function RowMenu({ account: a }: { account: AccountView }) {
   const navigate = useNavigate();
-  const { groups, nana: nanaView } = useClient();
+  const groups = useClient((s) => s.groups);
+  const nanaView = useClient((s) => s.nana);
   // NaNaClient opens on the server's computer: only the desktop app's.
   const nana = nanaView.available;
   const offline = a.status === "offline";
@@ -650,8 +652,8 @@ const COLUMNS: Column[] = [
     right: true,
     hide: "max-sm:hidden",
     cell: (a) =>
-      live(a) && rate(a.stats?.uridium.perHour) ? (
-        <span className="text-uridium">{rate(a.stats?.uridium.perHour)}</span>
+      live(a) && rate(a.stats?.uridiumPerHour) ? (
+        <span className="text-uridium">{rate(a.stats?.uridiumPerHour)}</span>
       ) : null,
   },
   {
@@ -659,7 +661,7 @@ const COLUMNS: Column[] = [
     label: "Hon/h",
     right: true,
     hide: "max-lg:hidden",
-    cell: (a) => (live(a) ? rate(a.stats?.honor.perHour) : null),
+    cell: (a) => (live(a) ? rate(a.stats?.honorPerHour) : null),
   },
   {
     key: "deaths",
@@ -719,7 +721,7 @@ function Hp({ now, max }: { now: number; max: number }) {
 function summary(accounts: AccountView[]) {
   const n = accounts.length;
   const running = accounts.filter((a) => a.status === "running").length;
-  const attention = accounts.filter((a) => a.problem !== null).length;
+  const attention = accounts.filter((a) => a.problem !== undefined).length;
   if (n > 0 && accounts.every((a) => a.status === "offline" && !a.problem)) {
     return `${n} · all offline`;
   }

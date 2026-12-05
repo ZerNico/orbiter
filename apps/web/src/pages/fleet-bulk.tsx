@@ -32,6 +32,7 @@ import {
 import { useSyncExternalStore } from "react";
 import { serverOf, Swatch } from "../accounts/groups";
 import { call, useClient } from "../client";
+import type { AccountGroup } from "../generated/AccountGroup";
 import type { AccountView } from "../generated/AccountView";
 import type { BulkAction } from "../generated/BulkAction";
 import type { BulkFlag } from "../generated/BulkFlag";
@@ -257,7 +258,8 @@ const sub = `${popup} max-h-(--available-height) overflow-y-auto`;
 
 /** Set ▾: module, profile, group, scheduler. */
 function SetMenu({ selected }: { selected: AccountView[] }) {
-  const { profiles, groups } = useClient();
+  const profiles = useClient((s) => s.profiles);
+  const groups = useClient((s) => s.groups);
   const to = (action: BulkAction) => bulk(ids(selected), action);
   return (
     <Menu>
@@ -319,7 +321,7 @@ export function GroupSub({
   groups,
 }: {
   accounts: AccountView[];
-  groups: ReturnType<typeof useClient>["groups"];
+  groups: AccountGroup[];
 }) {
   return (
     <MenuSub>

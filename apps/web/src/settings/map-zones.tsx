@@ -70,7 +70,7 @@ export function MapZones({
 }: {
   profile: Profile;
   /** The account's game, for the map it's on and that map's own zones. */
-  game: GameView | null | undefined;
+  game: GameView | undefined;
   save: Save;
 }) {
   const [map, setMap] = useState(game?.mapId ?? profile.workingMap ?? 1);

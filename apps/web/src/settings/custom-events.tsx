@@ -89,7 +89,7 @@ export function CustomEvents({
   items: string[] | undefined;
   set: Setter<CustomEventsSettings>;
 }) {
-  const profiles = useClient().profiles.map((p) => p.name);
+  const profiles = useClient((s) => s.profiles).map((p) => p.name);
   const groups: [string, string[]][] = [
     ["Items", (items ?? []).filter((id) => USABLE.some((p) => id.startsWith(p))).toSorted()],
     ["P.E.T. gear", PET_GEARS.map(([g]) => `pet-gear:${g}`)],

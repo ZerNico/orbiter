@@ -68,7 +68,7 @@ export const FLEET_FILTERS = [
   { key: "running", label: "running", test: (a: AccountView) => a.status === "running" },
   { key: "paused", label: "paused", test: (a: AccountView) => a.status === "online" },
   { key: "offline", label: "offline", test: (a: AccountView) => a.status === "offline" },
-  { key: "attention", label: "needs attention", test: (a: AccountView) => a.problem !== null },
+  { key: "attention", label: "needs attention", test: (a: AccountView) => a.problem !== undefined },
 ] as const;
 
 export type FleetFilter = (typeof FLEET_FILTERS)[number]["key"];

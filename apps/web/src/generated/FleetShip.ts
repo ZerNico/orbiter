@@ -4,4 +4,4 @@ import type { MapPoint } from "./MapPoint";
 /**
  * Another account of the fleet on the same map: its hero's name, where, and where it flies.
  */
-export type FleetShip = { name: string, x: number, y: number, target: MapPoint | null, arrivesIn: number, };
+export type FleetShip = { name: string, x: number, y: number, target?: MapPoint, arrivesIn: number, };

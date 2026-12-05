@@ -28,7 +28,7 @@ export function grouped(
   }));
   sections.push({
     group: null,
-    accounts: accounts.filter((a) => a.group === null || !known.has(a.group)),
+    accounts: accounts.filter((a) => a.group === undefined || !known.has(a.group)),
   });
   return sections.filter((s) => empty || s.accounts.length > 0);
 }

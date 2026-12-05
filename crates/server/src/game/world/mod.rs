@@ -51,8 +51,8 @@ use orbiter_protocol::{
 use super::atlas::{self, GG_MAPS, Gate, NORMAL_MAP};
 use super::geometry::{Nearest, bearing, distance};
 use crate::api::{
-    AuctionLotView, CaptainView, DispatchGateView, GameView, GgGateView, GroupView, InviteView,
-    MapEntity, MapPoint, MapPortal, MapShip, MapStation, MapZone, MemberView, ShipKind,
+    AuctionLotView, CaptainView, DispatchGateView, GameDetails, GameView, GgGateView, GroupView,
+    InviteView, MapEntity, MapPoint, MapPortal, MapShip, MapStation, MapZone, MemberView, ShipKind,
 };
 use crate::clock::central_european;
 use crate::game::company::BL_MAPS;
@@ -1554,7 +1554,7 @@ impl World {
                     let (x, y) = s.motion.at(now);
                     let (target, arrives_in) = s.motion.heading(now);
                     let kind = self.side(s);
-                    MapShip {
+                    let ship = MapShip {
                         id: s.user_id,
                         name: s.name.clone(),
                         kind,
@@ -1562,19 +1562,23 @@ impl World {
                         y,
                         target,
                         arrives_in,
-                    }
+                    };
+                    (s.user_id, ship)
                 })
                 .collect(),
             entities: self
                 .entities
                 .values()
-                .map(|e| MapEntity {
-                    id: e.hash.clone(),
-                    kind: e.kind.to_owned(),
-                    detail: e.detail.clone(),
-                    in_sight: e.in_sight,
-                    x: e.x,
-                    y: e.y,
+                .map(|e| {
+                    let entity = MapEntity {
+                        id: e.hash.clone(),
+                        kind: e.kind.to_owned(),
+                        detail: e.detail.clone(),
+                        in_sight: e.in_sight,
+                        x: e.x,
+                        y: e.y,
+                    };
+                    (e.hash.clone(), entity)
                 })
                 .collect(),
             portals: (self.portals.iter())
@@ -1603,33 +1607,11 @@ impl World {
                 })
                 .collect(),
             places: super::behaviours::safety::view(self),
-            logout_broken_off: self.logout_broken,
             online_ms: now,
             doing: self.doing.map(|doing| match &self.detail {
                 Some(detail) => format!("{doing}: {detail}"),
                 None => doing.to_owned(),
             }),
-            dispatch_gates: (self.dispatch.gates.iter())
-                .map(|&(id, status, left)| {
-                    let elapsed = self
-                        .dispatch
-                        .gates_at
-                        .map_or(0, |at| now.saturating_sub(at) / 1000);
-                    let left = (left - elapsed as i64).max(0);
-                    let status = match status {
-                        DispatchGateModuleStatusType::AVAILABLE => "Available".to_owned(),
-                        DispatchGateModuleStatusType::READY_TO_COLLECT => "Collect".to_owned(),
-                        DispatchGateModuleStatusType::IN_PROGRESS if left == 0 => {
-                            "Completing…".to_owned()
-                        }
-                        DispatchGateModuleStatusType::IN_PROGRESS if left >= 3600 => {
-                            format!("{}h {}m", left / 3600, left % 3600 / 60)
-                        }
-                        DispatchGateModuleStatusType::IN_PROGRESS => format!("{}m", left / 60),
-                    };
-                    DispatchGateView { id, status }
-                })
-                .collect(),
             boosters: (crate::api::BOOSTER_IDS.iter())
                 .filter_map(|&loot| {
                     let left_s = super::tasks::auto_buy_booster::left(self, loot, now);
@@ -1639,37 +1621,6 @@ impl World {
                     })
                 })
                 .collect(),
-            learned_range: self.ranges.learned(),
-            learned_ranges: self.ranges.view(),
-            stock: (super::tasks::auto_buy::ROW_ITEMS.iter())
-                .filter_map(|loot| {
-                    let have = super::tasks::auto_buy::have(self, loot)?;
-                    Some(crate::api::Stock {
-                        loot: loot.clone(),
-                        have,
-                    })
-                })
-                .collect(),
-            gg_gates: (self.gg.gates.iter())
-                .map(|(name, g)| {
-                    let total = g.total(name);
-                    GgGateView {
-                        name: name.clone(),
-                        parts: i32::try_from(g.parts).unwrap_or(i32::MAX),
-                        total: i32::try_from(total).unwrap_or(i32::MAX),
-                        lives: g.lives,
-                    }
-                })
-                .collect(),
-            gg_free: i32::try_from(self.gg.free).unwrap_or(i32::MAX),
-            skylab: super::tasks::skylab::views(self, now),
-            clan: super::tasks::clan_credits::view(self, now),
-            clan_paid: self.clan_paid.paid(),
-            recipes: (self.recipes.iter())
-                .filter(|(_, r)| **r != Recipe::Unavailable)
-                .map(|(id, _)| id.clone())
-                .collect(),
-            upgradeable: super::behaviours::upgrade::upgradeable(self),
             quests: super::modules::quest::views(self),
             urgent: super::modules::quest::urgent_view(self, now),
             urgent_left_s: (self.urgent.as_ref())
@@ -1677,10 +1628,6 @@ impl World {
                 .map(|ms| (ms / 1000) as i64),
             at_quest_giver: !self.quest_givers.is_empty(),
             quest_slots: self.quest_slots,
-            items: (self.menu.iter())
-                .filter(|(_, item)| item.available)
-                .map(|(id, _)| id.clone())
-                .collect(),
             group: self.group.as_ref().map(|g| {
                 let me = hero.user_id;
                 GroupView {
@@ -1701,20 +1648,6 @@ impl World {
                         .collect(),
                 }
             }),
-            board: self.board.0.clone(),
-            invites: (self.invites.received.iter())
-                .map(|(from, name, _)| InviteView {
-                    from: *from,
-                    name: name.clone(),
-                })
-                .collect(),
-            auctions: (self.auction.lots.iter())
-                .map(|l| AuctionLotView {
-                    loot: l.loot.clone(),
-                    kind: l.kind.clone(),
-                    group: l.group.clone(),
-                })
-                .collect(),
             ship: hero.ship_type.clone(),
             effects: (self.effects.get(&hero.user_id).into_iter().flatten())
                 .filter_map(|&e| VisualModifier::from_i16(e).ok())
@@ -1742,7 +1675,7 @@ impl World {
                     age_ms: u32::try_from(now.saturating_sub(*at)).unwrap_or(u32::MAX),
                 })
                 .collect(),
-            fleet_npcs: Vec::new(),
+            fleet_npcs: BTreeMap::new(),
             fleet_ships: Vec::new(),
             hero_name: hero.name.clone(),
             clan_tag: hero.clan_tag.clone(),
@@ -1787,6 +1720,82 @@ impl World {
             server_clock: self
                 .server_clock(now)
                 .map(|t| t.and_utc().timestamp_millis()),
+        })
+    }
+
+    /// What only the settings show of the account's game at `now`.
+    pub fn details(&self, now: Ms) -> GameDetails {
+        GameDetails {
+            dispatch_gates: (self.dispatch.gates.iter())
+                .map(|&(id, status, left)| {
+                    let elapsed = self
+                        .dispatch
+                        .gates_at
+                        .map_or(0, |at| now.saturating_sub(at) / 1000);
+                    let left = (left - elapsed as i64).max(0);
+                    let status = match status {
+                        DispatchGateModuleStatusType::AVAILABLE => "Available".to_owned(),
+                        DispatchGateModuleStatusType::READY_TO_COLLECT => "Collect".to_owned(),
+                        DispatchGateModuleStatusType::IN_PROGRESS if left == 0 => {
+                            "Completing…".to_owned()
+                        }
+                        DispatchGateModuleStatusType::IN_PROGRESS if left >= 3600 => {
+                            format!("{}h {}m", left / 3600, left % 3600 / 60)
+                        }
+                        DispatchGateModuleStatusType::IN_PROGRESS => format!("{}m", left / 60),
+                    };
+                    DispatchGateView { id, status }
+                })
+                .collect(),
+            learned_range: self.ranges.learned(),
+            learned_ranges: self.ranges.view(),
+            stock: (super::tasks::auto_buy::ROW_ITEMS.iter())
+                .filter_map(|loot| {
+                    let have = super::tasks::auto_buy::have(self, loot)?;
+                    Some(crate::api::Stock {
+                        loot: loot.clone(),
+                        have,
+                    })
+                })
+                .collect(),
+            gg_gates: (self.gg.gates.iter())
+                .map(|(name, g)| {
+                    let total = g.total(name);
+                    GgGateView {
+                        name: name.clone(),
+                        parts: i32::try_from(g.parts).unwrap_or(i32::MAX),
+                        total: i32::try_from(total).unwrap_or(i32::MAX),
+                        lives: g.lives,
+                    }
+                })
+                .collect(),
+            gg_free: i32::try_from(self.gg.free).unwrap_or(i32::MAX),
+            skylab: super::tasks::skylab::views(self, now),
+            clan: super::tasks::clan_credits::view(self, now),
+            clan_paid: self.clan_paid.paid(),
+            recipes: (self.recipes.iter())
+                .filter(|(_, r)| **r != Recipe::Unavailable)
+                .map(|(id, _)| id.clone())
+                .collect(),
+            upgradeable: super::behaviours::upgrade::upgradeable(self),
+            items: (self.menu.iter())
+                .filter(|(_, item)| item.available)
+                .map(|(id, _)| id.clone())
+                .collect(),
+            board: self.board.0.clone(),
+            invites: (self.invites.received.iter())
+                .map(|(from, name, _)| InviteView {
+                    from: *from,
+                    name: name.clone(),
+                })
+                .collect(),
+            auctions: (self.auction.lots.iter())
+                .map(|l| AuctionLotView {
+                    loot: l.loot.clone(),
+                    kind: l.kind.clone(),
+                    group: l.group.clone(),
+                })
+                .collect(),
             captains: (self.nova.captains.iter())
                 .map(|(&id, c)| CaptainView {
                     id,
@@ -1797,7 +1806,7 @@ impl World {
                     active: id == self.nova.equipped,
                 })
                 .collect(),
-        })
+        }
     }
 }
 
@@ -1848,7 +1857,7 @@ mod tests {
     }
 
     fn ships(view: GameView) -> Vec<(i32, i32, i32)> {
-        view.ships.iter().map(|s| (s.id, s.x, s.y)).collect()
+        view.ships.values().map(|s| (s.id, s.x, s.y)).collect()
     }
 
     fn init() -> Message {
@@ -2160,7 +2169,8 @@ mod tests {
         assert_eq!(ships(world.view(1000).unwrap()), [ship(9, 0, 0)]);
         assert_eq!(ships(world.view(2000).unwrap()), [ship(9, 500, 250)]);
         // The UI hears where it flies and when it gets there.
-        let flying = &world.view(2000).unwrap().ships[0];
+        let view = world.view(2000).unwrap();
+        let flying = view.ships.values().next().unwrap();
         assert_eq!(
             (flying.target.clone(), flying.arrives_in),
             (Some(MapPoint { x: 1000, y: 500 }), 1000)
@@ -2409,7 +2419,7 @@ mod tests {
             panic!("a rectangle is a polygon");
         };
         assert_eq!(points[2], MapPoint { x: 10, y: 20 });
-        let kinds: Vec<_> = view.ships.iter().map(|s| s.kind).collect();
+        let kinds: Vec<_> = view.ships.values().map(|s| s.kind).collect();
         use ShipKind::*;
         assert_eq!(kinds, [Npc, Ally, Enemy, Ally, Enemy]);
 
@@ -2453,8 +2463,15 @@ mod tests {
             collected: false,
         });
         world.apply(&out_of_sight, 0);
-        let remembered =
-            |world: &World| world.view(0).unwrap().entities.first().map(|e| e.in_sight);
+        let remembered = |world: &World| {
+            world
+                .view(0)
+                .unwrap()
+                .entities
+                .values()
+                .next()
+                .map(|e| e.in_sight)
+        };
         assert_eq!(remembered(&world), Some(false));
 
         // Back near it, it's forgotten only if the server doesn't show it again for a while.
@@ -2893,7 +2910,7 @@ mod view_tests {
             .view(0)
             .unwrap()
             .ships
-            .iter()
+            .values()
             .map(|s| s.kind)
             .collect();
         assert_eq!(kinds, [ShipKind::Ally, ShipKind::Enemy]);

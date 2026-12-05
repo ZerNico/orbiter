@@ -3,4 +3,4 @@ import type { ApiError } from "./ApiError";
 import type { FleetEvent } from "./FleetEvent";
 import type { Reply } from "./Reply";
 
-export type ServerMsg = { "type": "Hello", protocol: number, } | { "type": "Reply", id: number, reply: Reply, } | { "type": "Error", id: number, error: ApiError, } | { "type": "Fleet", event: FleetEvent, };
+export type ServerMsg = { "type": "Hello", protocol: number, } | { "type": "Reply", id: number, reply: Reply, } | { "type": "Error", id: number, error: ApiError, } | { "type": "Fleet", event: FleetEvent, } | { "type": "Topic", topic: string, full: boolean, patch: unknown, };

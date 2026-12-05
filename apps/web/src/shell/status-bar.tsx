@@ -3,8 +3,7 @@
 // And the banner while the connection to the server is lost.
 
 import { Link } from "@tanstack/react-router";
-import { arrivedAt, retryNow, useClient } from "../client";
-import type { AccountView } from "../generated/AccountView";
+import { arrivedAt, retryNow, useAccount, useAccounts, useClient, useGame } from "../client";
 import { Button } from "../ui/button";
 import { useNow } from "../ui/now";
 import { FLEET_FILTERS } from "../ui/status";
@@ -16,16 +15,13 @@ const sep = <span aria-hidden="true" className="h-3 w-px shrink-0 bg-line" />;
 /** `m:ss`. */
 const ago = (ms: number) => minSec(Math.max(0, Math.floor(ms / 1000)));
 
-export function StatusBar({
-  accounts,
-  current,
-}: {
-  accounts: AccountView[];
-  current: AccountView | undefined;
-}) {
-  const { connection, lostAt } = useClient();
+/** `current`: the account whose page is open. */
+export function StatusBar({ current: id }: { current: string | undefined }) {
+  const current = useAccount(id);
+  const connection = useClient((s) => s.connection);
+  const lostAt = useClient((s) => s.lostAt);
   const lost = connection !== "open";
-  const game = current?.game;
+  const game = useGame(current?.id);
   const serverClock = game?.serverClock;
   const now = useNow(lost || serverClock != null, 1000);
   const server = current?.session?.server;
@@ -65,7 +61,7 @@ export function StatusBar({
       {lost ? (
         lostAt !== null && <span className="tabular-nums">last data {ago(now - lostAt)} ago</span>
       ) : (
-        <FleetCounts accounts={accounts} />
+        <FleetCounts />
       )}
     </footer>
   );
@@ -78,7 +74,8 @@ const countDot: Record<string, string> = {
 };
 
 /** Fleet's chips as counts; each opens Fleet filtered that way. */
-function FleetCounts({ accounts }: { accounts: AccountView[] }) {
+function FleetCounts() {
+  const accounts = useAccounts();
   return (
     <nav aria-label="Fleet" className="flex shrink-0 items-center gap-1">
       {FLEET_FILTERS.map((f) => {
@@ -107,7 +104,8 @@ function FleetCounts({ accounts }: { accounts: AccountView[] }) {
 
 /** Under the toolbar while the server can't be reached: what happened and when it tries again. */
 export function ConnectionLost() {
-  const { connection, retryAt } = useClient();
+  const connection = useClient((s) => s.connection);
+  const retryAt = useClient((s) => s.retryAt);
   const now = useNow(connection !== "open", 250);
   if (connection === "open") return null;
   const wait = retryAt === null ? 0 : Math.ceil((retryAt - now) / 1000);

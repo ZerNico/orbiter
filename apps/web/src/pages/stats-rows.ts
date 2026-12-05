@@ -60,7 +60,7 @@ export function rateRows(stats: StatsView) {
     label,
     perHour: stats.runtime < 60 ? null : g.perHour,
     earned: g.earned,
-    total: g.total,
+    total: g.total ?? null,
   }));
 }
 
@@ -100,11 +100,11 @@ export function inGameRows(stats: StatsView): StatRow[] {
         key: `General:${name}`,
         name,
         kind: "General",
-        init: g.total === null ? null : g.total - g.earned + g.spent,
+        init: g.total === undefined ? null : g.total - g.earned + g.spent,
         gained: g.earned,
         used: g.spent,
         perHour: runtime < 60 ? null : g.perHour,
-        total: g.total,
+        total: g.total ?? null,
       }),
     ),
     row({

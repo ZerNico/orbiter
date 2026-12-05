@@ -5,7 +5,7 @@ import type { ModeTarget } from "./ModeTarget";
  * An account's Auto Rotation: the plan it follows, and
  * whether that runs; its ships for prime time and Farming.
  */
-export type AccountRotation = { plan: string | null, running: boolean, primeTime: ModeTarget, farming: ModeTarget, 
+export type AccountRotation = { plan?: string, running: boolean, primeTime: ModeTarget, farming: ModeTarget, 
 /**
  * Leave a gate early for a mode switch.
  */

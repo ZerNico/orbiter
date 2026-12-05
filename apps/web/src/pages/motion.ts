@@ -1,4 +1,4 @@
-type Flying = { x: number; y: number; target: { x: number; y: number } | null; arrivesIn: number };
+type Flying = { x: number; y: number; target?: { x: number; y: number }; arrivesIn: number };
 
 /** Where something flying is `elapsed` milliseconds after the server said. */
 export function at(p: Flying, elapsed: number) {

@@ -4,4 +4,4 @@
  * A ship mode's ship: its hangar and profile, either unset (not
  * used). The loadout comes with the profile (its Auto Loadout).
  */
-export type ModeTarget = { hangar: number | null, profile: string | null, };
+export type ModeTarget = { hangar?: number, profile?: string, };

@@ -6,4 +6,4 @@ import type { SkylabModule } from "./SkylabModule";
  * `Upgrading` or `Max level`, and the seconds the upgrade has left; a collector's robots
  * active of how many.
  */
-export type SkylabModuleView = { module: SkylabModule, level: number, maxLevel: number, status: string, upgradeLeftS: number | null, robots: [number, number] | null, };
+export type SkylabModuleView = { module: SkylabModule, level: number, maxLevel: number, status: string, upgradeLeftS?: number, robots?: [number, number], };

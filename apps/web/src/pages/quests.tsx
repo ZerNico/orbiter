@@ -3,7 +3,7 @@
 // quest giver (the server sends every quest there), and a quest is taken only there.
 
 import { useState } from "react";
-import { call } from "../client";
+import { call, useGame } from "../client";
 import type { AccountView } from "../generated/AccountView";
 import type { GameView } from "../generated/GameView";
 import type { QuestView } from "../generated/QuestView";
@@ -24,7 +24,7 @@ function GiverStrip({ id, game, running }: { id: string; game: GameView; running
       ? "Flying to the quest giver"
       : "Away from the quest giver";
   const slots =
-    game.questSlots === null
+    game.questSlots === undefined
       ? null
       : `${game.questSlots} slot${game.questSlots === 1 ? "" : "s"} free`;
   return (
@@ -57,7 +57,7 @@ function GiverStrip({ id, game, running }: { id: string; game: GameView; running
 
 export function QuestsPage({ account }: { account: AccountView | undefined }) {
   const [search, setSearch] = useState("");
-  const game = account?.game;
+  const game = useGame(account?.id);
   if (!account || !game) {
     return <p className="text-xs text-muted">Quests show once the account is in the game.</p>;
   }
@@ -68,7 +68,7 @@ export function QuestsPage({ account }: { account: AccountView | undefined }) {
     .filter((q) => matches(questWords(q), words(search)))
     .toSorted((a, b) => a.minLevel - b.minLevel || a.id - b.id);
   const urgent = game.urgent;
-  const urgentLeft = game.urgentLeftS === null ? null : timeLeft(game.urgentLeftS);
+  const urgentLeft = game.urgentLeftS === undefined ? null : timeLeft(game.urgentLeftS);
   const accept = (quest: number, isUrgent: boolean) => (
     <Button
       size="xs"

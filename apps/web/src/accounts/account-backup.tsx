@@ -6,7 +6,7 @@ import { Dialog, DialogBackdrop, DialogClose, DialogContent } from "@ui-sdk/reac
 import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { Input } from "@ui-sdk/react/input";
 import { useState } from "react";
-import { call, useClient } from "../client";
+import { call, useAccounts } from "../client";
 import type { BackupAccount } from "../generated/BackupAccount";
 import { Button, buttonClass } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
@@ -78,7 +78,7 @@ function Checklist({
 }
 
 function Save() {
-  const { accounts } = useClient();
+  const accounts = useAccounts();
   const saveable = accounts.filter((a) => a.login.type === "Password");
   const [ticked, setTicked] = useState(() => saveable.map((a) => a.id));
   const [proxies, setProxies] = useState(false);
@@ -156,7 +156,7 @@ function Save() {
 }
 
 function Restore() {
-  const { accounts } = useClient();
+  const accounts = useAccounts();
   const [files, setFiles] = useState<File[]>([]);
   const [password, setPassword] = useState("");
   // The file's text and accounts once opened.

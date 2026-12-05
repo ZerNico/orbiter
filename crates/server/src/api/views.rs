@@ -1,6 +1,8 @@
 //! What the UI shows of an account in the game: its stats, the hero and the map, and death
 //! replays.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -67,11 +69,15 @@ pub struct DeathRow {
 pub struct GateRunView {
     pub gate: String,
     /// Trinity's Hellfire or Genome, ABG's Alpha, Beta or Gamma.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub part: Option<String>,
     /// Unix milliseconds; `ended` once the hero left.
     #[ts(type = "number")]
     pub started: i64,
-    #[ts(type = "number | null")]
+    #[ts(type = "number")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub ended: Option<i64>,
     pub completed: bool,
     pub rewards: Vec<StatCount>,
@@ -95,9 +101,15 @@ pub struct EventRewardView {
 #[ts(export)]
 pub struct EventRewardItem {
     pub name: String,
-    #[ts(type = "number | null")]
+    #[ts(type = "number")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub amount: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub level: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub icon: Option<String>,
 }
 
@@ -114,7 +126,9 @@ pub struct StatGain {
     #[ts(type = "number")]
     pub per_hour: i64,
     /// The account's total, once the game said.
-    #[ts(type = "number | null")]
+    #[ts(type = "number")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub total: Option<i64>,
 }
 
@@ -164,6 +178,8 @@ pub struct GameView {
     pub x: i32,
     pub y: i32,
     /// Where the hero is flying, while it flies.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub target: Option<MapPoint>,
     /// Milliseconds until it gets there, flying straight at a steady speed: the UI animates the
     /// way.
@@ -181,26 +197,112 @@ pub struct GameView {
     pub cargo: i32,
     pub cargo_max: i32,
     /// The ship fired at, else the one selected: its hull and shield, once known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub focus: Option<FocusView>,
     /// Chat lines heard so far (room lines and whispers in), for the chat's unread count.
     pub chat_heard: u32,
-    /// Other ships around.
-    pub ships: Vec<MapShip>,
-    /// Boxes, ore, mines and so on around.
-    pub entities: Vec<MapEntity>,
+    /// Other ships around, by id: a patch then carries the ships that moved, not all.
+    pub ships: BTreeMap<i32, MapShip>,
+    /// Boxes, ore, mines and so on around, by id.
+    pub entities: BTreeMap<String, MapEntity>,
     pub portals: Vec<MapPortal>,
     pub stations: Vec<MapStation>,
     pub zones: Vec<MapZone>,
     /// Safe places, with their defaults.
     pub places: Vec<MapPlace>,
-    /// How often the server broke a logout off (an attack, say).
-    pub logout_broken_off: u32,
     /// Milliseconds since the login, as of this update (the map's jumps wait 15 s).
     #[ts(type = "number")]
     pub online_ms: u64,
     /// What has the ship as the bot last ran: the module, or what took over from it, like
     /// `Ore Seller` or `Repairing`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub doing: Option<String>,
+    /// The quests running, then those of the quest list.
+    pub quests: Vec<QuestView>,
+    /// The server's urgent quest on offer or running, and the seconds left on it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub urgent: Option<QuestView>,
+    #[ts(type = "number")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub urgent_left_s: Option<i64>,
+    /// In a quest giver's range (quests can be taken); how many more can be taken, once said.
+    pub at_quest_giver: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub quest_slots: Option<i32>,
+    /// The hero's group, if it's in one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub group: Option<GroupView>,
+    /// The boosters' seconds left, the shop's or the live count's, whichever is more (Auto Buy
+    /// Booster's Remaining).
+    pub boosters: Vec<BoosterLeft>,
+    /// The hero's ship, by its type (`ship_aegis`).
+    pub ship: String,
+    /// The effects on the hero (its `VisualModifier`s), like `SPEED_BOOST`.
+    pub effects: Vec<String>,
+    /// The item bar's timers that run: abilities on, or cooling down.
+    pub timers: Vec<ItemTimerView>,
+    /// Where the P.E.T. locator last pinged, for a while after.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pet_locator: Option<MapPoint>,
+    /// The game's event log of the last seconds (rewards, targets, deaths), newest last.
+    pub log: Vec<LogLineView>,
+    /// NPCs the fleet's other accounts on this server and map see that this one doesn't.
+    /// Filled by the fleet.
+    pub fleet_npcs: BTreeMap<i32, FleetNpc>,
+    /// The fleet's other accounts on this server and map that this one doesn't see. Filled by the
+    /// fleet.
+    pub fleet_ships: Vec<FleetShip>,
+    /// The hero's name, and its clan's tag (empty without a clan).
+    pub hero_name: String,
+    pub clan_tag: String,
+    /// The ship config in use, 1 or 2, once the server said.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub config: Option<u8>,
+    /// The drone formation in use, by its item (`drone_formation_f-01-tu`), once known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub formation: Option<String>,
+    /// The fight's state the server last said on this map, as the hero panel shows it
+    /// (`Out of range`, `Escaped`…).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub combat_state: Option<String>,
+    /// The nano hull now and at most (0 at most: none).
+    pub nano_hull: i32,
+    pub nano_hull_max: i32,
+    /// Where the hero is, as the HUD tags it, in its order: `PEACE`, `STATION`, `GATE`,
+    /// `RADIATION`, `REPAIR` (the repair robot at work).
+    pub ship_state: Vec<String>,
+    /// On a hangar facility: the equipment can be changed.
+    pub equip_ready: bool,
+    /// The P.E.T. while it's out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pet: Option<PetView>,
+    /// The ammo in use and how much of it: the laser's, the rockets', the launcher's.
+    pub ammo: Vec<AmmoView>,
+    /// The server's wall clock as of this update (Central European time, in milliseconds since
+    /// 1970 read as UTC); none before the starmap said it.
+    #[ts(type = "number")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub server_clock: Option<i64>,
+}
+
+/// What only the settings show of an account's game: its recipes, items, upgrades, the
+/// auction, the captains, the Skylab, the clan, the stock and so on.
+#[derive(Serialize, TS, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct GameDetails {
     /// The N.O.V.A. captains, as the bot last asked for them.
     pub captains: Vec<CaptainView>,
     /// The auction's lots, as the last list had them.
@@ -215,17 +317,7 @@ pub struct GameView {
     pub recipes: Vec<String>,
     /// The items owned that can be upgraded: the copies' levels, the cap, how many upgrading.
     pub upgradeable: Vec<UpgradeableView>,
-    /// The quests running, then those of the quest list.
-    pub quests: Vec<QuestView>,
-    /// The server's urgent quest on offer or running, and the seconds left on it.
-    pub urgent: Option<QuestView>,
-    #[ts(type = "number | null")]
-    pub urgent_left_s: Option<i64>,
-    /// In a quest giver's range (quests can be taken); how many more can be taken, once said.
-    pub at_quest_giver: bool,
-    pub quest_slots: Option<i32>,
-    /// The hero's group, if it's in one; the invites to it, by who sent them.
-    pub group: Option<GroupView>,
+    /// The invites to the hero's group, by who sent them.
     pub invites: Vec<InviteView>,
     /// The fleet's group board, as this account sees it: the accounts on its game server going
     /// for a group gate.
@@ -236,60 +328,19 @@ pub struct GameView {
     /// The Skylab's modules, as it last said; none before it was looked at.
     pub skylab: Vec<SkylabModuleView>,
     /// The clan record, as the server last sent it; none before it was asked for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub clan: Option<ClanView>,
     /// The day each member was last paid by the Clan Credit Sender (`yyyy-mm-dd`).
     pub clan_paid: Vec<ClanPaid>,
-    /// The boosters' seconds left, the shop's or the live count's, whichever is more (Auto Buy
-    /// Booster's Remaining).
-    pub boosters: Vec<BoosterLeft>,
     /// How many of each Auto Buy Items row's item the account has (none: not known yet).
     pub stock: Vec<Stock>,
     /// The lasers' reach the Auto Range Detector learnt, once confident; by NPC, the most
     /// hits (both ways) first, then by name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub learned_range: Option<i32>,
     pub learned_ranges: Vec<LearnedRangeView>,
-    /// The hero's ship, by its type (`ship_aegis`).
-    pub ship: String,
-    /// The effects on the hero (its `VisualModifier`s), like `SPEED_BOOST`.
-    pub effects: Vec<String>,
-    /// The item bar's timers that run: abilities on, or cooling down.
-    pub timers: Vec<ItemTimerView>,
-    /// Where the P.E.T. locator last pinged, for a while after.
-    pub pet_locator: Option<MapPoint>,
-    /// The game's event log of the last seconds (rewards, targets, deaths), newest last.
-    pub log: Vec<LogLineView>,
-    /// NPCs the fleet's other accounts on this server and map see that this one doesn't.
-    /// Filled by the fleet.
-    pub fleet_npcs: Vec<FleetNpc>,
-    /// The fleet's other accounts on this server and map that this one doesn't see. Filled by the
-    /// fleet.
-    pub fleet_ships: Vec<FleetShip>,
-    /// The hero's name, and its clan's tag (empty without a clan).
-    pub hero_name: String,
-    pub clan_tag: String,
-    /// The ship config in use, 1 or 2, once the server said.
-    pub config: Option<u8>,
-    /// The drone formation in use, by its item (`drone_formation_f-01-tu`), once known.
-    pub formation: Option<String>,
-    /// The fight's state the server last said on this map, as the hero panel shows it
-    /// (`Out of range`, `Escaped`…).
-    pub combat_state: Option<String>,
-    /// The nano hull now and at most (0 at most: none).
-    pub nano_hull: i32,
-    pub nano_hull_max: i32,
-    /// Where the hero is, as the HUD tags it, in its order: `PEACE`, `STATION`, `GATE`,
-    /// `RADIATION`, `REPAIR` (the repair robot at work).
-    pub ship_state: Vec<String>,
-    /// On a hangar facility: the equipment can be changed.
-    pub equip_ready: bool,
-    /// The P.E.T. while it's out.
-    pub pet: Option<PetView>,
-    /// The ammo in use and how much of it: the laser's, the rockets', the launcher's.
-    pub ammo: Vec<AmmoView>,
-    /// The server's wall clock as of this update (Central European time, in milliseconds since
-    /// 1970 read as UTC); none before the starmap said it.
-    #[ts(type = "number | null")]
-    pub server_clock: Option<i64>,
 }
 
 /// The hero's P.E.T.: its name, level, hull, shield and fuel (0 at most: not said).
@@ -350,6 +401,8 @@ pub struct FleetNpc {
     pub x: i32,
     pub y: i32,
     /// Where it is flying, while it flies, and in how many milliseconds it gets there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub target: Option<MapPoint>,
     pub arrives_in: u32,
     pub by: String,
@@ -363,6 +416,8 @@ pub struct FleetShip {
     pub name: String,
     pub x: i32,
     pub y: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub target: Option<MapPoint>,
     pub arrives_in: u32,
 }
@@ -394,8 +449,12 @@ pub struct SkylabModuleView {
     pub level: i32,
     pub max_level: i32,
     pub status: String,
-    #[ts(type = "number | null")]
+    #[ts(type = "number")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub upgrade_left_s: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub robots: Option<(i32, i32)>,
 }
 
@@ -492,11 +551,19 @@ pub struct FocusView {
     pub npc: bool,
     /// Fired at, not just selected.
     pub attacking: bool,
-    #[ts(type = "number | null")]
+    #[ts(type = "number")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub hull: Option<i64>,
-    #[ts(type = "number | null")]
+    #[ts(type = "number")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub hull_max: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub shield: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub shield_max: Option<i32>,
 }
 
@@ -662,6 +729,8 @@ pub struct MapPortal {
     pub x: i32,
     pub y: i32,
     /// The map it leads to, if it's a known gate.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub to: Option<String>,
 }
 
@@ -757,6 +826,8 @@ pub struct ReplayFrame {
     pub map_height: i32,
     pub x: i32,
     pub y: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub target: Option<MapPoint>,
     pub arrives_in: u32,
     #[ts(type = "number")]
@@ -765,15 +836,17 @@ pub struct ReplayFrame {
     pub hitpoints_max: i64,
     pub shield: i32,
     pub shield_max: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub focus: Option<FocusView>,
-    pub ships: Vec<MapShip>,
+    pub ships: BTreeMap<i32, MapShip>,
 }
 
 #[derive(Serialize, TS, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ReplayScene {
-    pub entities: Vec<MapEntity>,
+    pub entities: BTreeMap<String, MapEntity>,
     pub portals: Vec<MapPortal>,
     pub stations: Vec<MapStation>,
     pub zones: Vec<MapZone>,
@@ -820,6 +893,8 @@ pub struct MapShip {
     pub x: i32,
     pub y: i32,
     /// Where it is flying, while it flies, and in how many milliseconds it gets there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub target: Option<MapPoint>,
     pub arrives_in: u32,
 }

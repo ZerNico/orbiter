@@ -8,7 +8,7 @@ import { GripVerticalIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { PALETTE, Swatch } from "../accounts/groups";
-import { call, useClient } from "../client";
+import { call, useClient, useAccounts } from "../client";
 import type { AccountGroup } from "../generated/AccountGroup";
 import { Button, buttonClass } from "../ui/button";
 import {
@@ -63,7 +63,8 @@ function ConfirmDeleteGroup() {
 }
 
 function Groups() {
-  const { groups, accounts } = useClient();
+  const groups = useClient((s) => s.groups);
+  const accounts = useAccounts();
   const [chosen, setChosen] = useState<string | null>(groups[0]?.id ?? null);
   const [dragged, setDragged] = useState<string | null>(null);
   const group = groups.find((g) => g.id === chosen);

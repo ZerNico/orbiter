@@ -12,19 +12,19 @@ import {
 } from "./stats-rows.ts";
 import { moveBefore, withItem } from "../ui/list.ts";
 
-const gain = (earned: number, spent: number, total: number | null) => ({
+const gain = (earned: number, spent: number, total?: number) => ({
   earned,
   spent,
   perHour: earned * 2,
-  total,
+  ...(total === undefined ? {} : { total }),
 });
 
 const stats: StatsView = {
   runtime: 1800,
   credits: gain(1000, 200, 5800),
-  uridium: gain(50, 0, null),
-  experience: gain(0, 0, null),
-  honor: gain(0, 0, null),
+  uridium: gain(50, 0),
+  experience: gain(0, 0),
+  honor: gain(0, 0),
   deaths: 2,
   kills: [{ name: "-=[ Streuner ]=-", count: 12 }],
   boxes: [{ name: "BONUS_BOX", count: 3 }],

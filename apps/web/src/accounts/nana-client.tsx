@@ -32,7 +32,7 @@ export function NanaClientDialog({
 }
 
 function Form({ onSaved }: { onSaved: () => void }) {
-  const { nana } = useClient();
+  const nana = useClient((s) => s.nana);
   const [path, setPath] = useState(nana.path);
   const [key, setKey] = useState("");
   const [failed, setFailed] = useState<string | null>(null);

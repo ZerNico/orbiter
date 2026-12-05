@@ -7,4 +7,4 @@ export type MapPortal = { id: number, x: number, y: number,
 /**
  * The map it leads to, if it's a known gate.
  */
-to: string | null, };
+to?: string, };

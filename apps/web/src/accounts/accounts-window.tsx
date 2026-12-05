@@ -19,7 +19,7 @@ import { SelectValue } from "@ui-sdk/react/select";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { ChevronDownIcon, EllipsisIcon, PlugIcon, PlusIcon, UnplugIcon } from "lucide-react";
 import { useState, type ComponentProps, type FormEvent, type ReactNode } from "react";
-import { call, useClient } from "../client";
+import { call, useClient, useAccounts } from "../client";
 import type { AccountOptions } from "../generated/AccountOptions";
 import type { AccountView } from "../generated/AccountView";
 import type { LoginInput } from "../generated/LoginInput";
@@ -70,7 +70,8 @@ export function AccountsWindow() {
 }
 
 function Body({ initial }: { initial: string | undefined }) {
-  const { accounts, groups } = useClient();
+  const accounts = useAccounts();
+  const groups = useClient((s) => s.groups);
   const navigate = useNavigate();
   const viewing = useParams({ strict: false }).id;
   const [selected, setSelected] = useState(initial ?? accounts[0]?.id ?? NEW);
@@ -192,7 +193,9 @@ function AccountForm({
   onDelete: (account: AccountView) => void;
   onCreated: (id: string) => void;
 }) {
-  const { accounts, profiles, groups } = useClient();
+  const accounts = useAccounts();
+  const profiles = useClient((s) => s.profiles);
+  const groups = useClient((s) => s.groups);
   const saved = account?.login;
   const [profile, setProfile] = useState(account?.profile ?? profiles[0]?.name ?? "default");
   const [group, setGroup] = useState<string | null>(account?.group ?? null);
@@ -567,7 +570,7 @@ const segment =
 function ToolsMenu() {
   const [open, setOpen] = useState<"captcha" | "nana" | "backup" | null>(null);
   // NaNaClient opens on the server's computer: only the desktop app's.
-  const nana = useClient().nana.available;
+  const nana = useClient((s) => s.nana.available);
   return (
     <>
       <Menu>

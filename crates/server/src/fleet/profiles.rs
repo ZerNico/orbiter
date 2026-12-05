@@ -268,7 +268,7 @@ impl Fleet {
         let file = ProfilesFile { profiles };
         self.write(PROFILES_FILE, "profiles", &file)?;
         state.profiles = file.profiles;
-        let _ = self.events.send(FleetEvent::Profiles {
+        let _ = self.emit(FleetEvent::Profiles {
             profiles: state.named_profiles(),
         });
         Ok(())

@@ -10,4 +10,4 @@ export type ReplayFrame = { at: number,
 /**
  * Its [`ReplayScene`], by index.
  */
-scene: number, mapId: number, mapName: string, mapWidth: number, mapHeight: number, x: number, y: number, target: MapPoint | null, arrivesIn: number, hitpoints: number, hitpointsMax: number, shield: number, shieldMax: number, focus: FocusView | null, ships: Array<MapShip>, };
+scene: number, mapId: number, mapName: string, mapWidth: number, mapHeight: number, x: number, y: number, target?: MapPoint, arrivesIn: number, hitpoints: number, hitpointsMax: number, shield: number, shieldMax: number, focus?: FocusView, ships: { [key in number]: MapShip }, };

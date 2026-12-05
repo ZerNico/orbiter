@@ -44,7 +44,7 @@ export function CaptchaSolverDialog({
 type Outcome = { ok: boolean | null; text: string };
 
 function Form({ onSaved }: { onSaved: () => void }) {
-  const { captcha } = useClient();
+  const captcha = useClient((s) => s.captcha);
   const offered: CaptchaProvider[] = captcha.manual ? ["YesCaptcha", "Manual"] : ["YesCaptcha"];
   const [enabled, setEnabled] = useState(captcha.enabled);
   const [provider, setProvider] = useState<CaptchaProvider>(

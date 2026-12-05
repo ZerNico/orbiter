@@ -62,7 +62,7 @@ export function QuestPicker({
   const [type, setType] = useState<string | null>(null);
   const [tickedOnly, setTickedOnly] = useState(false);
   const [doable, setDoable] = useState(true);
-  const seen = useClient().quests;
+  const seen = useClient((s) => s.quests);
   const known = seen.filter((q) => take.includes(q.id) || q.conditions.length > 0);
   const types = [...new Set(known.map((q) => q.kind))].toSorted();
   const shown = known

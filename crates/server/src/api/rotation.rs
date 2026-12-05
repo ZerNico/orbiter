@@ -288,6 +288,8 @@ pub struct NamedRotationPlan {
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct AccountRotation {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub plan: Option<String>,
     pub running: bool,
     pub prime_time: ModeTarget,
@@ -409,7 +411,11 @@ pub struct GateAvailability {
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct ModeTarget {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub hangar: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub profile: Option<String>,
 }
 

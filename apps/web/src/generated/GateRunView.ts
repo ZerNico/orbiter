@@ -8,8 +8,8 @@ export type GateRunView = { gate: string,
 /**
  * Trinity's Hellfire or Genome, ABG's Alpha, Beta or Gamma.
  */
-part: string | null, 
+part?: string, 
 /**
  * Unix milliseconds; `ended` once the hero left.
  */
-started: number, ended: number | null, completed: boolean, rewards: Array<StatCount>, };
+started: number, ended?: number, completed: boolean, rewards: Array<StatCount>, };

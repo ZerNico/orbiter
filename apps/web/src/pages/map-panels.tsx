@@ -4,7 +4,7 @@
 // and the boosters top right; the session's stats top left.
 
 import type { ReactNode, Ref } from "react";
-import { arrivedAt } from "../client";
+import { arrivedAt, useStats } from "../client";
 import type { AccountView } from "../generated/AccountView";
 import type { GameView } from "../generated/GameView";
 import type { MapDisplay } from "./map-display";
@@ -278,7 +278,7 @@ function BoosterPanel({ game }: { game: GameView }) {
 }
 
 function StatsPanel({ account }: { account: AccountView }) {
-  const stats = account.stats;
+  const stats = useStats(account.id);
   if (!stats) return null;
   const rows = [
     ["Credits", stats.credits],

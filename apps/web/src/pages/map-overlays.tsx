@@ -29,7 +29,7 @@ export function MapLayers({
 }) {
   const display = useMapDisplay();
   const ping = game.petLocator;
-  const npcs = game.fleetNpcs.map((npc) => ({ ...npc, ...at(npc, elapsed) }));
+  const npcs = Object.values(game.fleetNpcs).map((npc) => ({ ...npc, ...at(npc, elapsed) }));
   const ships = game.fleetShips.map((ship) => ({ ...ship, ...at(ship, elapsed) }));
   return (
     <>

@@ -37,7 +37,7 @@ void test("a saved proxy rebuilds the form when it arrives after the save return
 void test("status changes and unsaved edits keep the form", () => {
   const saved = savedFields(account);
   const key = formKey("a1", 0, saved, null);
-  const online = { ...account, status: "online", problem: null } as AccountView;
+  const online = { ...account, status: "online" } as AccountView;
   assert.equal(formKey("a1", 0, savedFields(online), null), key);
   const renamed = savedFields({ ...account, name: "other" });
   assert.equal(formKey("a1", 0, renamed, saved), key);

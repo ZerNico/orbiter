@@ -177,7 +177,7 @@ impl Fleet {
         }
         self.write(CAPTCHA_FILE, "captcha solver's settings", &settings)?;
         self.captcha.set_settings(settings);
-        let _ = self.events.send(FleetEvent::Captcha {
+        let _ = self.emit(FleetEvent::Captcha {
             captcha: self.captcha.view(),
         });
         Ok(Reply::SaveCaptcha {})
@@ -196,7 +196,7 @@ impl Fleet {
         self.write(NANA_FILE, "NaNaClient settings", &settings)?;
         let view = settings.view(self.desktop);
         *self.nana.lock().unwrap() = settings;
-        let _ = self.events.send(FleetEvent::Nana { nana: view });
+        let _ = self.emit(FleetEvent::Nana { nana: view });
         Ok(Reply::SaveNana {})
     }
     pub(super) fn death_replays(&self, state: &mut State, id: String) -> Result<Reply, ApiError> {
