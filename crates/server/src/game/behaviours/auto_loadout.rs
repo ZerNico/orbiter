@@ -1316,7 +1316,9 @@ impl Plan<'_> {
 
 /// The extras row: the CPUs fitted stay; the named ones, one of each, are added in
 /// their order while there's room, so on a full row the last yield; a slot CPU first, as it opens
-/// slots (`sle-*`: the best owned), and a lower one fitted swapped for a better one owned. An item
+/// slots (`sle-*`: the best owned), and a lower one fitted swapped for a better one owned; then
+/// the repair bot, which a ship can't do without: a full row gives up a fitted item it doesn't
+/// name for it. An item
 /// skipped when its `needs_row` isn't in the plan, or the row holds all its `skip_with`. `width`:
 /// the fit's slots (None: as many as asked); `others`: as [`owned`]. The ids, how many named with a
 /// count aren't owned, the slots left empty.
@@ -1345,8 +1347,25 @@ fn extras(
             LoadoutCount::Exactly { n } => n as usize,
         };
         let mut added = 0;
+        let named = |loot: &str| {
+            items.iter().any(|i| {
+                i.loot == loot
+                    || (i.loot == SLOT_CPU_ANY && slot_cpu(loot).is_some())
+                    || TIERS
+                        .iter()
+                        .any(|t| t.contains(&i.loot.as_str()) && t.contains(&loot))
+            })
+        };
         let mut items: Vec<&LoadoutItem> = items.iter().collect();
-        items.sort_by_key(|i| !(i.loot == SLOT_CPU_ANY || slot_cpu(&i.loot).is_some()));
+        items.sort_by_key(|i| {
+            if i.loot == SLOT_CPU_ANY || slot_cpu(&i.loot).is_some() {
+                0
+            } else if TIERS[0].contains(&i.loot.as_str()) {
+                1
+            } else {
+                2
+            }
+        });
         for item in items {
             let has = |loot: &str| ids.iter().any(|id| loot_of(id) == Some(loot));
             if item.needs_row.as_deref().is_some_and(|r| !holds(r))
@@ -1402,6 +1421,17 @@ fn extras(
                     added += 1;
                     if let Some(w) = width.as_mut() {
                         *w += bonus(id);
+                    }
+                }
+                // Full: a fitted item the row doesn't name makes way for the repair bot.
+                (Some((id, _)), None)
+                    if added < cap && loot_of(&id).is_some_and(|l| TIERS[0].contains(&l)) =>
+                {
+                    if let Some(at) = (ids.iter()).position(|i| {
+                        loot_of(i).is_some_and(|l| !named(l) && slot_cpu(l).is_none())
+                    }) {
+                        ids[at] = id;
+                        added += 1;
                     }
                 }
                 _ => {}
@@ -4427,5 +4457,25 @@ mod tests {
         world.hangar_ships_at = Some(2050);
         world.equipment = Some(eq);
         assert!(!tick(&mut al, &world, 2200).0);
+    }
+
+    #[test]
+    fn the_repair_bot_goes_on_first_and_displaces_an_extra_the_row_doesnt_name() {
+        let (world, mut eq) = owning(&[
+            (1, &cpu("alb-x")),
+            (2, &cpu("rd-x")),
+            (3, "equipment_extra_repbot_rep-4"),
+            (4, &cpu("ajp-01")),
+        ]);
+        // Two slots, full with two the row doesn't name.
+        eq.configs[0].ship.insert("extras", vec![1, 2]);
+        eq.extras = [2, 0];
+        let t = extras_row(vec![
+            plain(&cpu("ajp-01")),
+            plain("equipment_extra_repbot_rep-4"),
+        ]);
+        let (want, _) = resolve(&t, false, OPEN, &world, &eq);
+        // The repair bot in for one of them; the jump CPU waits for room.
+        assert_eq!(want[&(0, On::Ship, "extras")], vec![3, 2]);
     }
 }
