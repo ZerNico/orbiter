@@ -191,7 +191,7 @@ function Live({
               : { aspectRatio: `${game.mapWidth} / ${game.mapHeight}`, height: "100%" }
           }
         >
-          <div className={`h-full ${stale ? "pointer-events-none opacity-40" : ""}`}>
+          <div className={`h-full ${stale ? "pointer-events-none opacity-60" : ""}`}>
             <SpaceMap id={account.id} game={game} />
           </div>
           <MapHudOverlays
@@ -216,7 +216,7 @@ function Live({
           ref={stripRef}
           game={game}
           display={display}
-          className={`max-w-full ${stale ? "opacity-40" : ""}`}
+          className={`max-w-full ${stale ? "opacity-60" : ""}`}
           width={size?.width}
         />
         {/* A phone's map is too small for the buttons over it: they go under the strip. */}
@@ -341,9 +341,10 @@ export function AccountPage() {
   const live = useGame(id);
 
   // While it reconnects (a jump to another server, a dropped connection), the last game stays
-  // up, dimmed, so the page keeps its shape; gone once the account is offline.
+  // up, dimmed, so the page keeps its shape; gone once the account is offline. (The game and the
+  // fleet's summary come apart: the game can end before the status says connecting.)
   if (live) lastGame.set(id, live);
-  else if (account && account.status !== "connecting") lastGame.delete(id);
+  else if (account?.status === "offline") lastGame.delete(id);
   const game = account && (live ?? lastGame.get(id));
   if (account && game) {
     return <Live account={account} game={game} stale={!live} />;
