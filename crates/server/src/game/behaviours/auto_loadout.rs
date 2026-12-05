@@ -478,7 +478,7 @@ pub struct Move {
 }
 
 /// Where a row is: the ship, the P.E.T., or a drone (by id).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum On {
     Ship,
     Drone(i32),
@@ -1537,7 +1537,9 @@ pub struct AutoLoadout {
     pair_since: Ms,
     /// What was applied last: the template, on which ship.
     applied: Option<(u64, i64)>,
-    /// The hangar's items as last judged for a promotion.
+    /// The hangar's items as last seen for a promotion.
+    seen: Option<u64>,
+    /// The fit last judged for a promotion: one that ends in "already wears" isn't again.
     judged: Option<u64>,
     /// A backup to keep (its hull, it, how many per hull), for the account's files.
     pub to_back_up: Option<(String, LoadoutTemplate, u32)>,
@@ -1573,8 +1575,9 @@ impl AutoLoadout {
         }
     }
 
-    /// Applied, the hangar's items changed since last judged: a template that would now take
-    /// more or better is applied again ("Re-apply when better gear appears").
+    /// Applied, the hangar's items changed since last seen: a template that would now take
+    /// more or better is applied again ("Re-apply when better gear appears"), once for a fit
+    /// (ammo bought or ore sold changes the items, not the fit wanted).
     fn promote(&mut self, plan: Plan, key: u64, world: &World) {
         let template = plan.template;
         let Some(eq) = world.equipment.as_ref() else {
@@ -1591,10 +1594,16 @@ impl AutoLoadout {
             (id, &item.loot, item.level).hash(&mut h);
         }
         let signature = h.finish();
-        if self.judged.replace(signature) == Some(signature) {
+        if self.seen.replace(signature) == Some(signature) {
             return;
         }
         let (want, _) = plan.resolve(world, eq);
+        let mut h = DefaultHasher::new();
+        want.hash(&mut h);
+        let fit = h.finish();
+        if self.judged.replace(fit) == Some(fit) {
+            return;
+        }
         if !steps(&want, world, eq, false).is_empty() {
             self.say(format!(
                 "better gear for '{}': applying it again",
@@ -2540,6 +2549,62 @@ mod tests {
             7,
             &world,
         );
+        assert_eq!(l.applied, None);
+    }
+
+    #[test]
+    fn a_re_apply_that_found_the_fit_worn_is_not_repeated_for_the_same_gear() {
+        let (mut world, mut eq) = leonov(&[(1, LF3, 0), (2, LF3, 0), (3, LF4, 0)]);
+        eq.configs[0].ship.insert("lasers", vec![1, 2]);
+        world.equipment = Some(eq);
+        let t = LoadoutTemplate {
+            configs: [
+                vec![best(
+                    LoadoutPlace::Ship,
+                    "lasers",
+                    LoadoutStat::Damage,
+                    LoadoutCount::Exactly { n: 2 },
+                )],
+                vec![],
+            ],
+            ..LoadoutTemplate::default()
+        };
+        let plan = || Plan {
+            template: &t,
+            swap: false,
+            ctx: PVP,
+        };
+        let mut l = AutoLoadout {
+            applied: Some((7, 100)),
+            ..AutoLoadout::default()
+        };
+        // The LF-4 looks better here: applied again.
+        l.promote(plan(), 7, &world);
+        assert_eq!(l.applied, None);
+        // Docked, the fetched fit already wears it (the view here disagrees).
+        l.applied = Some((7, 100));
+        // Ammo bought: the items change, the fit wanted doesn't. Not applied again.
+        let ammo = Item {
+            loot: "ammunition_laser_lcb-10".into(),
+            amount: 500,
+            ..Item::default()
+        };
+        world.inventory.insert(9, ammo.clone());
+        l.promote(plan(), 7, &world);
+        assert_eq!(l.applied, Some((7, 100)));
+        world.inventory.insert(10, ammo);
+        l.promote(plan(), 7, &world);
+        assert_eq!(l.applied, Some((7, 100)));
+        // Another LF-4: a new fit wanted, applied again.
+        world.inventory.insert(
+            4,
+            Item {
+                loot: LF4.into(),
+                amount: 1,
+                ..Item::default()
+            },
+        );
+        l.promote(plan(), 7, &world);
         assert_eq!(l.applied, None);
     }
 
