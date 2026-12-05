@@ -438,6 +438,8 @@ pub struct World {
     pub fired_at: Option<Ms>,
     /// The target is out of the lasers' range until then (`AttackRangeExceededCommand`).
     pub out_of_range_until: Ms,
+    /// When the server last refused a laser attack for want of lasers (`no_lasers_on_board`).
+    pub no_lasers_at: Option<Ms>,
     /// The hero's P.E.T., as the server tells of it.
     pub pet: Pet,
     /// Hits between the hero and NPCs since the bot's last tick, and the reach learnt from them
@@ -928,6 +930,9 @@ impl World {
     /// there is now.
     fn legacy(&mut self, message: &str, now: Ms) {
         let parts: Vec<&str> = message.split('|').collect();
+        if parts.iter().any(|p| key(p) == "no_lasers_on_board") {
+            self.no_lasers_at = Some(now);
+        }
         // Too late for the escort: its entry window's shut.
         if (parts.iter()).any(|p| key(p) == "msg_mutiny_escort_too_late") {
             self.escort.gate_close = 0;
@@ -2738,6 +2743,18 @@ mod tests {
         // A large map's station far beyond.
         world.apply(&asset(3, 38000, 24000), 0);
         assert_eq!(world.size(), (NORMAL_MAP.0 * 2, NORMAL_MAP.1 * 2));
+    }
+
+    #[test]
+    fn the_server_saying_no_lasers_is_noted() {
+        let mut world = World::default();
+        world.apply(
+            &Message::LegacyModule(LegacyModule {
+                message: "0|A|STM|no_lasers_on_board".into(),
+            }),
+            500,
+        );
+        assert_eq!(world.no_lasers_at, Some(500));
     }
 
     #[test]

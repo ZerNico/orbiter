@@ -1088,8 +1088,13 @@ impl NpcKiller {
         } else if self.fired_at.is_some() && away <= FIRE_RANGE {
             let since = *self.unanswered_since.get_or_insert(now);
             if now >= since + STUCK_GIVE_UP {
+                let why = if world.no_lasers_at.is_some_and(|at| at >= since) {
+                    "the server says no laser is on board: check the lasers in the active config"
+                } else {
+                    "in a peace area, or no laser fitted?"
+                };
                 tracing::info!(
-                    "npc killer: the attack on {} never started (in a peace area, or no laser fitted?), leaving it alone",
+                    "npc killer: the attack on {} never started ({why}), leaving it alone",
                     ship.name.trim()
                 );
                 return self.drop_target(Some(LONG_BLACKLIST), now);
