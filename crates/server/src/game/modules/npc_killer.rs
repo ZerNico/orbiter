@@ -264,6 +264,8 @@ pub struct NpcKiller {
     provoked: HashMap<i32, Ms>,
     /// Since when the attack hurts nothing.
     stuck_since: Option<Ms>,
+    /// Since when it's fired at the target in range without the attack ever starting.
+    unanswered_since: Option<Ms>,
     /// The attack stuck: fire again though the server says it's under way.
     refire: bool,
     backwards: bool,
@@ -329,6 +331,7 @@ impl NpcKiller {
             blacklist: HashMap::new(),
             provoked: HashMap::new(),
             stuck_since: None,
+            unanswered_since: None,
             refire: false,
             backwards: false,
             flipped_at: None,
@@ -436,6 +439,7 @@ impl NpcKiller {
     fn set_target(&mut self, id: Option<i32>) {
         self.target = id;
         self.stuck_since = None;
+        self.unanswered_since = None;
         self.refire = false;
         self.locked_at = None;
         self.fired_at = None;
@@ -1076,6 +1080,20 @@ impl NpcKiller {
             }
         } else if locked || ship.hull_share() < 1.0 || out_of_range {
             self.stuck_since = None;
+        }
+        // Fired at in range, the attack never starting (the hero in a peace area, no laser
+        // fitted): given up after a while, as a stuck one.
+        if locked {
+            self.unanswered_since = None;
+        } else if self.fired_at.is_some() && away <= FIRE_RANGE {
+            let since = *self.unanswered_since.get_or_insert(now);
+            if now >= since + STUCK_GIVE_UP {
+                tracing::info!(
+                    "npc killer: the attack on {} never started (in a peace area, or no laser fitted?), leaving it alone",
+                    ship.name.trim()
+                );
+                return self.drop_target(Some(LONG_BLACKLIST), now);
+            }
         }
         // Inside an obstacle, out of reach, even while shot.
         if !self.gate {
@@ -1961,6 +1979,27 @@ mod tests {
         killer.tick(&world, &profile, 13_000, &mut Orders::default());
         assert_eq!(killer.target, Some(1));
         killer.tick(&world, &profile, 13_600, &mut Orders::default());
+        assert_ne!(killer.target, Some(1));
+        assert!(killer.blacklist.contains_key(&1));
+    }
+
+    #[test]
+    fn an_attack_the_server_never_starts_is_given_up_after_10s() {
+        let (mut world, profile) = world();
+        let mut killer = NpcKiller::new(1);
+        world.selected = Some(1);
+        // Fired at every half second, no AttackLaserRunCommand ever coming back.
+        let mut fires = 0;
+        for now in (0..9_000).step_by(250) {
+            let mut orders = Orders::default();
+            killer.tick(&world, &profile, now, &mut orders);
+            fires += usize::from(orders.fire.is_some_and(|f| f.target == 1));
+        }
+        assert!(fires > 10, "{fires}");
+        assert_eq!(killer.target, Some(1));
+        for now in (9_000..12_000).step_by(250) {
+            killer.tick(&world, &profile, now, &mut Orders::default());
+        }
         assert_ne!(killer.target, Some(1));
         assert!(killer.blacklist.contains_key(&1));
     }
