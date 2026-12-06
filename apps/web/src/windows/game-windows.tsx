@@ -236,9 +236,9 @@ function Frame({
         </div>
         <nav
           aria-label="In-game windows"
-          className="flex min-h-0 flex-col overflow-y-auto border-r border-line bg-panel p-2 max-sm:hidden"
+          className="flex min-h-0 flex-col border-r border-line bg-panel max-sm:hidden"
         >
-          <label className="mb-1.5 flex h-7 shrink-0 items-center gap-1.5 rounded-[7px] border border-line px-2 text-muted/70">
+          <label className="m-2 mb-1 flex h-7 shrink-0 items-center gap-1.5 rounded-[7px] border border-line px-2 text-muted/70">
             <SearchIcon aria-hidden="true" className="size-3.5" />
             <Input
               ref={searchRef}
@@ -255,47 +255,50 @@ function Frame({
             />
             <kbd className="text-[10.5px]">⌘K</kbd>
           </label>
-          {list.map((w, i) => {
-            const badge = badges.get(w.id);
-            const starred = favourites.includes(w.id);
-            return (
-              <Fragment key={`${w.group}/${w.id}`}>
-                {w.group !== list[i - 1]?.group && (
-                  <span className="mx-2 mt-2.5 mb-[3px] text-[10px] tracking-[0.07em] text-muted uppercase">
-                    {w.group}
-                  </span>
-                )}
-                <div
-                  className={`group flex h-[25px] shrink-0 items-center gap-1.5 rounded-md pr-1 pl-2 ${
-                    w.id === picked
-                      ? "bg-active text-fg"
-                      : "text-fg/75 hover:bg-hover hover:text-fg"
-                  }`}
-                >
-                  <BaseButton
-                    aria-current={w.id === picked}
-                    onClick={() => setPicked(w.id)}
-                    className="h-full min-w-0 flex-1 truncate text-left"
+          {/* The list scrolls under the search, its scrollbar only while hovered. */}
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2 [scrollbar-width:none] hover:[scrollbar-width:thin]">
+            {list.map((w, i) => {
+              const badge = badges.get(w.id);
+              const starred = favourites.includes(w.id);
+              return (
+                <Fragment key={`${w.group}/${w.id}`}>
+                  {w.group !== list[i - 1]?.group && (
+                    <span className="mx-2 mt-2.5 mb-[3px] text-[10px] tracking-[0.07em] text-muted uppercase">
+                      {w.group}
+                    </span>
+                  )}
+                  <div
+                    className={`group flex h-[25px] shrink-0 items-center gap-1.5 rounded-md pr-1 pl-2 ${
+                      w.id === picked
+                        ? "bg-active text-fg"
+                        : "text-fg/75 hover:bg-hover hover:text-fg"
+                    }`}
                   >
-                    {w.label}
-                  </BaseButton>
-                  {badge && <CountBadge badge={badge} />}
-                  <BaseButton
-                    aria-label={starred ? `Unstar ${w.label}` : `Star ${w.label}`}
-                    onClick={() => star(w.id)}
-                    className={`rounded p-0.5 ${starred ? "text-warn" : "text-muted/0 group-hover:text-muted/50 hover:text-muted! pointer-coarse:text-muted/50"}`}
-                  >
-                    <StarIcon
-                      aria-hidden="true"
-                      className="size-3"
-                      fill={starred ? "currentColor" : "none"}
-                    />
-                  </BaseButton>
-                </div>
-              </Fragment>
-            );
-          })}
-          {!list.length && <p className="px-2 py-3 text-muted">No window matches.</p>}
+                    <BaseButton
+                      aria-current={w.id === picked}
+                      onClick={() => setPicked(w.id)}
+                      className="h-full min-w-0 flex-1 truncate text-left"
+                    >
+                      {w.label}
+                    </BaseButton>
+                    {badge && <CountBadge badge={badge} />}
+                    <BaseButton
+                      aria-label={starred ? `Unstar ${w.label}` : `Star ${w.label}`}
+                      onClick={() => star(w.id)}
+                      className={`rounded p-0.5 ${starred ? "text-warn" : "text-muted/0 group-hover:text-muted/50 hover:text-muted! pointer-coarse:text-muted/50"}`}
+                    >
+                      <StarIcon
+                        aria-hidden="true"
+                        className="size-3"
+                        fill={starred ? "currentColor" : "none"}
+                      />
+                    </BaseButton>
+                  </div>
+                </Fragment>
+              );
+            })}
+            {!list.length && <p className="px-2 py-3 text-muted">No window matches.</p>}
+          </div>
         </nav>
         <main className="@container flex min-h-0 min-w-0 flex-1 flex-col gap-2.5 overflow-y-auto px-3 pt-3 pb-4 sm:px-[18px] sm:pt-3.5 sm:pb-[18px]">
           <ConfirmKeyDialog />
