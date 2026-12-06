@@ -4,6 +4,7 @@
 //! Obstacles:
 //! - the active, not inverted zones that keep out (no access, faction no access: the 5-x maps'
 //!   debris) or hurt (radiation); a mine field's mines one by one, not the field;
+//! - NPCs set to Avoid in the NPC table, 1500 around where each is and is heading;
 //! - mines, 200 around (500 for the Frozen Labyrinth's, type 21), with "Avoid mines";
 //! - hostile battle stations' weapon modules, 800 around, with "Avoid CBs" (only laser and
 //!   rocket modules, of clans hostile to ours).
@@ -16,8 +17,9 @@
 use std::collections::{BinaryHeap, HashMap};
 
 use super::world::{Ms, World};
-use crate::api::{Profile, ZoneShape};
+use crate::api::{NpcFlag, Profile, ZoneShape};
 use crate::game::geometry::{Nearest, dist, distance};
+use crate::game::modules::npc_killer::npc_key;
 
 /// Points around a circle are this far apart.
 const POINT_DISTANCE: f64 = 100.0;
@@ -26,6 +28,8 @@ const MARGIN: f64 = 25.0;
 /// A battle station's weapon module shoots this far.
 const STATION_RANGE: f64 = 800.0;
 const MINE_RANGE: f64 = 200.0;
+/// An NPC set to Avoid is flown around this far off.
+const AVOID_RANGE: f64 = 1500.0;
 /// The Frozen Labyrinth's mines reach further.
 const FROZEN_LAB_MINE: &str = "21";
 const FROZEN_LAB_MINE_RANGE: f64 = 500.0;
@@ -140,6 +144,20 @@ pub fn obstacles(world: &World, profile: &Profile) -> Vec<Area> {
         }
     }
     areas.extend(zones(world));
+    // NPCs set to Avoid: where each is and where it's heading, a wide berth around both.
+    for ship in world.ships.values().filter(|s| s.npc) {
+        let avoid = (profile.npc_killer.npcs.get(&npc_key(&ship.name)))
+            .is_some_and(|row| row.flags.contains(&NpcFlag::Avoid));
+        if avoid {
+            for (x, y) in [ship.motion.from, ship.motion.to] {
+                areas.push(Area::Circle {
+                    x: f64::from(x),
+                    y: f64::from(y),
+                    r: AVOID_RANGE,
+                });
+            }
+        }
+    }
     if settings.avoid_mines {
         for mine in world.entities.values().filter(|e| e.kind == "mine") {
             let r = if mine.detail == FROZEN_LAB_MINE {
@@ -446,6 +464,39 @@ mod tests {
 
     fn circle(x: f64, y: f64, r: f64) -> Area {
         Area::Circle { x, y, r }
+    }
+
+    #[test]
+    fn an_npc_set_to_avoid_is_flown_around() {
+        use crate::api::NpcRow;
+        use orbiter_protocol::{Message, ShipCreateCommand};
+        let mut world = World::default();
+        world.apply(
+            &Message::ShipCreateCommand(ShipCreateCommand {
+                userId: 9,
+                userName: "-=[ Battleray ]=-".into(),
+                npc: true,
+                x: 5000,
+                y: 5000,
+                ..Default::default()
+            }),
+            0,
+        );
+        let mut profile = Profile::default();
+        assert!(obstacles(&world, &profile).is_empty());
+        let key = npc_key("-=[ Battleray ]=-");
+        let row = NpcRow {
+            flags: vec![NpcFlag::Avoid],
+            ..NpcRow::default()
+        };
+        profile.npc_killer.npcs.insert(key, row);
+        let areas = obstacles(&world, &profile);
+        assert!(areas.contains(&circle(5000.0, 5000.0, AVOID_RANGE)));
+        let way = plan(&areas, (2000, 5000), (8000, 5000), (21000, 13100));
+        assert!(
+            way.len() > 1 && clear_of(&areas, (2000, 5000), &way),
+            "{way:?}"
+        );
     }
 
     /// 5-1's debris maze comes as no-access rectangles of four corners (seen live: the ship

@@ -3,4 +3,4 @@
 /**
  * How an NPC is fought.
  */
-export type NpcFlag = "aggressiveFollow" | "attackSecond" | "ignoreAttacked" | "ignoreBoxes" | "ignoreOwnership" | "leechOnly" | "noCircle" | "noSab" | "passive" | "petLocator" | "useRcb" | "useRsb" | "oppositeConfig" | "useOrcus" | "formationChanger" | "ignoreAggressiveFollow" | "dodgeAfterAbility" | "berserkerMode" | "carefulTarget" | "dragToSpot";
+export type NpcFlag = "aggressiveFollow" | "attackSecond" | "ignoreAttacked" | "ignoreBoxes" | "ignoreOwnership" | "leechOnly" | "noCircle" | "noSab" | "passive" | "petLocator" | "useRcb" | "useRsb" | "oppositeConfig" | "useOrcus" | "formationChanger" | "ignoreAggressiveFollow" | "dodgeAfterAbility" | "berserkerMode" | "carefulTarget" | "dragToSpot" | "avoid";

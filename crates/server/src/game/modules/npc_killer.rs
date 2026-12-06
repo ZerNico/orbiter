@@ -1017,6 +1017,7 @@ impl NpcKiller {
             && !ish
             && !ship.name.contains("Rabbit")
             && row.kill
+            && !flags.contains(&NpcFlag::Avoid)
             && (!flags.contains(&NpcFlag::LeechOnly) || leech(world, now))
             && (flags.contains(&NpcFlag::IgnoreOwnership) || free(world, ship, now))
             && preferred_ok

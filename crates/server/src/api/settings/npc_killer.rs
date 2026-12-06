@@ -134,6 +134,8 @@ pub enum NpcFlag {
     CarefulTarget,
     /// Led to the drag spot before it's fought.
     DragToSpot,
+    /// Flown around, a wide berth off (the 5-3 Battleray, say).
+    Avoid,
 }
 
 /// Where an NPC flagged Drag to spot is led: the company's base, the

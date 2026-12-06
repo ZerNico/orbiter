@@ -106,6 +106,7 @@ const FLAGS: Record<NpcFlag, string> = {
   berserkerMode: "Berserker",
   carefulTarget: "Careful",
   dragToSpot: "Drag to spot",
+  avoid: "Avoid",
 };
 
 const FLAG_HINTS: Record<NpcFlag, string> = {
@@ -129,6 +130,7 @@ const FLAG_HINTS: Record<NpcFlag, string> = {
   berserkerMode: "Berserker orbit on it (Eternal Blacklight (Hagel))",
   carefulTarget: "Kept at the safe radius while it moves (Eternal Blacklight (Hagel))",
   dragToSpot: "Led to the drag spot before it's fought",
+  avoid: "Flown around, 1,500 off, wherever it is",
 };
 
 const DRAG_SPOTS: Record<DragSpot, string> = { base: "Base", portal: "Portal", safety: "Safety" };
