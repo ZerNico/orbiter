@@ -84,7 +84,7 @@ function Items({ stats }: { stats: StatsView }) {
             >
               {change === 0 ? "" : `${change > 0 ? "+" : ""}${num(change)}`}
             </span>
-            <span className="w-14 text-right tabular-nums">{num(r.now)}</span>
+            <span className="min-w-14 text-right tabular-nums">{num(r.now)}</span>
           </div>
         );
       })}

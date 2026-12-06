@@ -52,7 +52,9 @@ export type Runner = {
 
 const segment =
   "h-5 rounded-[5px] px-2.5 text-[11.5px] whitespace-nowrap text-muted data-checked:bg-white/10 data-checked:text-fg";
-const segmented = "inline-flex shrink-0 gap-0.5 rounded-md border border-line bg-panel p-0.5";
+/** Its segments wrap where the row is too narrow for them (a shop's tabs on a phone). */
+const segmented =
+  "inline-flex max-w-full shrink-0 flex-wrap gap-0.5 rounded-md border border-line bg-panel p-0.5";
 
 /** The page's form fields as edited, by field, and how to edit one. */
 export const FormEdits = createContext<{

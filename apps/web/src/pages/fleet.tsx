@@ -16,6 +16,7 @@ import {
 import {
   CheckIcon,
   ChevronDownIcon,
+  Columns3Icon,
   EllipsisIcon,
   GripVerticalIcon,
   PauseIcon,
@@ -195,10 +196,11 @@ export function FleetPage() {
             </div>
           ) : (
             <>
-              <div className="flex items-center gap-1.5 overflow-x-auto px-4 pt-2.5 [scrollbar-width:none] lg:hidden">
+              <div className="flex flex-wrap items-center gap-1.5 px-4 pt-2.5 lg:hidden">
                 {chips}
               </div>
-              <div className="flex items-center gap-1.5 px-4 pt-2.5 pb-2 sm:pl-5">
+              {/* On a phone the search takes a line of its own, under the view and menus. */}
+              <div className="flex flex-wrap items-center gap-1.5 px-4 pt-2.5 pb-2 sm:pl-5">
                 <SegmentedControl
                   aria-label="View"
                   value={view}
@@ -219,9 +221,9 @@ export function FleetPage() {
                       label="Filter accounts"
                       value={query}
                       onValueChange={setQuery}
-                      className="min-w-0 flex-1 sm:w-50 sm:flex-none"
+                      className="min-w-0 max-sm:order-last max-sm:basis-full sm:w-50"
                     />
-                    <span className="flex-1 max-sm:hidden" />
+                    <span className="flex-1" />
                     <ColumnsMenu columns={columns} setColumns={setColumns} />
                     <Button variant="ghost" onClick={() => setGroupsOpen(true)}>
                       Groups…
@@ -555,9 +557,10 @@ function ColumnsMenu({
 }) {
   return (
     <Menu>
-      <MenuTrigger className={buttonClass("ghost")}>
-        Columns
-        <ChevronDownIcon aria-hidden="true" className="text-muted" />
+      <MenuTrigger className={buttonClass("ghost")} title="Columns">
+        <Columns3Icon aria-hidden="true" className="sm:hidden" />
+        <span className="max-sm:sr-only">Columns</span>
+        <ChevronDownIcon aria-hidden="true" className="text-muted max-sm:hidden" />
       </MenuTrigger>
       <MenuContent align="end" className={`${popup} max-h-(--available-height) overflow-y-auto`}>
         {COLUMNS.map((c) => (
