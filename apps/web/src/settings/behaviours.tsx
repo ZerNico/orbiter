@@ -224,6 +224,20 @@ export function BehavioursPage({
       settings: <Upgrade value={b.upgrade} owned={details?.upgradeable} set={edit("upgrade")} />,
     },
     {
+      name: "Avoid NPCs",
+      about: "Keeps the ship away from the chosen NPCs",
+      info: "behaviours.avoidNpcs.enabled",
+      on: b.avoidNpcs.enabled,
+      turn: (enabled) => edit("avoidNpcs")({ enabled }),
+      settings: (
+        <AvoidNpcs
+          value={b.avoidNpcs}
+          table={Object.keys(profile.npcKiller.npcs)}
+          set={edit("avoidNpcs")}
+        />
+      ),
+    },
+    {
       name: "Bonus Calendar",
       about: "Automatically claims the daily login calendar reward",
       info: "behaviours.bonusCalendar.enabled",
@@ -254,20 +268,6 @@ export function BehavioursPage({
       on: b.crowd.enabled,
       turn: (enabled) => edit("crowd")({ enabled }),
       settings: <Crowd value={b.crowd} set={edit("crowd")} />,
-    },
-    {
-      name: "Avoid NPCs",
-      about: "Keeps the ship away from the chosen NPCs",
-      info: "behaviours.avoidNpcs.enabled",
-      on: b.avoidNpcs.enabled,
-      turn: (enabled) => edit("avoidNpcs")({ enabled }),
-      settings: (
-        <AvoidNpcs
-          value={b.avoidNpcs}
-          table={Object.keys(profile.npcKiller.npcs)}
-          set={edit("avoidNpcs")}
-        />
-      ),
     },
     {
       name: "Custom Events",
