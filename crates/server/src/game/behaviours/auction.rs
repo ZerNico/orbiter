@@ -1,8 +1,10 @@
 //! Auto Auction: inside a slot's last minutes
 //! (as set), the lots set to bid on get a bid, one at a time: the max at once, or the smallest
 //! raise over the highest bid up to it. A lot we lead is left alone; outbid, it's bid on again.
-//! A refused lot waits until it changes. The list comes every 5 minutes, every 15 s near a
-//! window or once a round is over (for its results).
+//! A refused lot waits until it changes; one refused for being under its minimum (an opening
+//! bid's is above the smallest bid now and then) is bid on again at twice that, up to the max.
+//! The list comes every 5 minutes, every 15 s near a window or once a round is over (for its
+//! results).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -38,8 +40,10 @@ pub enum AuctionOrder {
 #[derive(Default)]
 pub struct AutoAuction {
     list_asked: Option<(Ms, u32)>,
-    /// The bid waiting for its answer: the answers counted then, when, its lot.
-    bid: Option<(u32, Ms, String)>,
+    /// The bid waiting for its answer: the answers counted then, when, its lot, its price.
+    bid: Option<(u32, Ms, String, i64)>,
+    /// Lots whose bid was under their minimum: the least the next bid on them is.
+    floor: BTreeMap<String, i64>,
     hold_for_list_after: Option<u32>,
     refresh_now: bool,
     too_fast_at: Option<Ms>,
@@ -81,7 +85,7 @@ impl AutoAuction {
         {
             self.list_asked = None;
         }
-        if let Some((answers, sent, lot)) = self.bid.take() {
+        if let Some((answers, sent, lot, price)) = self.bid.take() {
             match world.auction.answer.filter(|&(seq, ..)| seq > answers) {
                 Some((_, true, _)) => {
                     self.leading.insert(lot);
@@ -89,6 +93,12 @@ impl AutoAuction {
                 Some((_, false, key)) => {
                     if is_too_fast(key) {
                         self.too_fast_at = Some(now);
+                    } else if key == BaseKey::auction_bid_minBid_not_reached {
+                        let next = price.saturating_mul(2);
+                        tracing::info!(
+                            "auction: bid {price} on {lot} is under its minimum; trying {next}"
+                        );
+                        self.floor.insert(lot, next);
                     } else {
                         let state = (world.auction.lots.iter())
                             .find(|l| key_of(l) == lot)
@@ -105,7 +115,7 @@ impl AutoAuction {
                     self.hold_for_list_after = Some(world.auction.lists);
                 }
                 None => {
-                    self.bid = Some((answers, sent, lot));
+                    self.bid = Some((answers, sent, lot, price));
                     return;
                 }
             }
@@ -137,9 +147,13 @@ impl AutoAuction {
                 continue;
             }
             if let Some((order, lot)) = self.pick(world, s, slot, kind, label) {
+                let price = match &order {
+                    AuctionOrder::Bid { price, .. } => *price,
+                    AuctionOrder::List => 0,
+                };
                 orders.auction.push(order);
                 let answers = world.auction.answer.map_or(0, |(seq, ..)| seq);
-                self.bid = Some((answers, now, lot));
+                self.bid = Some((answers, now, lot, price));
                 return;
             }
         }
@@ -179,12 +193,20 @@ impl AutoAuction {
                 self.refused.remove(&key);
             }
             let max = i64::from(entry.max_bid);
+            let floor = self.floor.get(&key).copied().unwrap_or(MIN_BID);
             let price = if s.bid_max {
                 max
             } else {
                 let step = i64::from(s.raise_step).max(MIN_BID);
-                max.min((lot.highest.max(0) + step).max(MIN_BID))
+                max.min((lot.highest.max(0) + step).max(floor))
             };
+            if floor > MIN_BID && price < floor && floor / 2 >= max {
+                self.say(
+                    &key,
+                    format!("skip {name}: its minimum bid is above your max {max}"),
+                );
+                continue;
+            }
             if price < MIN_BID {
                 self.say(
                     &key,
@@ -308,6 +330,48 @@ mod tests {
         // Outbid: again, over the new highest.
         world.auction.lots = vec![lot("ship_goliath", 80_000, 3, 60_000)];
         assert_eq!(tick(&world, 43_000), vec![bid(90_000)]);
+    }
+
+    #[test]
+    fn a_bid_under_the_minimum_is_doubled_up_to_the_max() {
+        let mut world = with_hero(ShipInitializationCommand {
+            userId: 7,
+            credits: 1_000_000,
+            ..Default::default()
+        });
+        let mut profile = Profile::default();
+        let a = &mut profile.behaviours.auction;
+        (a.enabled, a.hourly.enabled) = (true, true);
+        let entry = AuctionLot {
+            bid: true,
+            max_bid: 30_000,
+            group: String::new(),
+        };
+        a.hourly.items.insert("ship_goliath".into(), entry);
+        let mut auction = AutoAuction::default();
+        let mut tick = |world: &World, now| {
+            let mut orders = Orders::default();
+            auction.tick(world, &profile, now, &mut orders);
+            orders.auction
+        };
+        let bid = |price| AuctionOrder::Bid {
+            loot: "ship_goliath".into(),
+            kind: "hour".into(),
+            price,
+        };
+        // No bid yet: the smallest, under this lot's minimum.
+        world.auction.lots = vec![lot("ship_goliath", 0, 0, 0)];
+        world.auction.left = [40, 5000, 50_000];
+        (world.auction.at, world.auction.lists) = (Some(0), 1);
+        assert_eq!(tick(&world, 1000), vec![bid(10_000)]);
+        let minimum = BaseKey::auction_bid_minBid_not_reached;
+        world.auction.answer = Some((1, false, minimum));
+        assert_eq!(tick(&world, 2000), vec![bid(20_000)]);
+        // Twice that is over the max: the max, once.
+        world.auction.answer = Some((2, false, minimum));
+        assert_eq!(tick(&world, 3000), vec![bid(30_000)]);
+        world.auction.answer = Some((3, false, minimum));
+        assert_eq!(tick(&world, 4000), vec![]);
     }
 
     #[test]
