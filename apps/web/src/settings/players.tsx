@@ -28,7 +28,7 @@ import { BareCheckbox } from "../ui/checkbox";
 import { withItem } from "../ui/list";
 import { Pill } from "../ui/pill";
 import { inputBase, popup, popupItem } from "../ui/styles";
-import { type Save, Section, SubLabel } from "./fields";
+import { type Save, Section, SubLabel, Table } from "./fields";
 import { dropTag, tagUses } from "./player-tags";
 
 /** The tag colours. */
@@ -221,7 +221,7 @@ export function PlayersPage({
             {filter === null ? "No players kept yet." : `No player has ${filter}.`}
           </p>
         ) : (
-          <table className="w-full text-left">
+          <Table>
             <thead className="text-xs text-muted">
               <tr className="border-b border-line">
                 <th className="w-7 py-1.5">
@@ -302,7 +302,7 @@ export function PlayersPage({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         )}
       </Section>
     </>

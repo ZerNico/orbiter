@@ -201,13 +201,43 @@ export function Toggles<T extends string | number>({
   );
 }
 
-/** A settings table's head: its columns' names. */
-export function TableHead({ columns }: { columns: string[] }) {
+/** A settings table, as wide as its box. Where its columns can't fit (a phone), it scrolls
+ * sideways in its own box, not the page. Its cells keep a gap between them; a head's words
+ * wrap. */
+export function Table({
+  fit = false,
+  className = "",
+  children,
+}: {
+  /** As wide as its columns, not its box. */
+  fit?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="max-w-full overflow-x-auto">
+      <table
+        className={`${fit ? "" : "w-full"} text-left [&_td]:pr-2 [&_td:last-child]:pr-0 [&_th]:pr-2 [&_th]:align-bottom [&_th:last-child]:pr-0 ${className}`}
+      >
+        {children}
+      </table>
+    </div>
+  );
+}
+
+/** Hides a table's cell in a narrow box (a phone), where its row shows it another way. */
+export const wideOnly = "@max-lg:hidden";
+/** Shows something only in a narrow box: a hidden column's value, under the row's name. */
+export const narrowOnly = "@lg:hidden";
+
+/** A settings table's head: its columns' names; those in `wide` only where there's room (their
+ * cells take `wideOnly`). */
+export function TableHead({ columns, wide = [] }: { columns: string[]; wide?: string[] }) {
   return (
     <thead className="text-xs text-muted">
       <tr className="border-b border-line">
         {columns.map((c) => (
-          <th key={c} className="py-1.5 font-medium">
+          <th key={c} className={`py-1.5 font-medium ${wide.includes(c) ? wideOnly : ""}`}>
             {c}
           </th>
         ))}
@@ -216,13 +246,19 @@ export function TableHead({ columns }: { columns: string[] }) {
   );
 }
 
+/** A number's width in a table cell: narrow in a narrow box (a phone), wider where there's
+ * room. */
+export const cellNumber = "w-18 @lg:w-32";
+/** And a small number's (a priority, a count). */
+export const cellSmall = "w-14 @lg:w-18";
+
 /** A surface of rows: each child a row, whatever it is. A page's wrapper around rows (a
  * setting with its sub-settings, say) gives way, so its rows are the surface's too. Each row
  * draws its line above; the surface's edge hides the first one's. */
 export function Rows({ children }: { children: ReactNode }) {
   return (
     <div className="@container overflow-hidden rounded-lg border border-line bg-panel">
-      <div className="-mt-px flex flex-col [&_:has(>[data-row])]:contents [:is(&>*,&_:has(>[data-row])>*):not(:has(>[data-row]))]:border-t [:is(&>*,&_:has(>[data-row])>*):not(:has(>[data-row]))]:border-line/60 [:is(&>*,&_:has(>[data-row])>*):not(:has(>[data-row]))]:px-3 [:is(&>*,&_:has(>[data-row])>*):not(:has(>[data-row]))]:py-[5px] [&>table]:mx-3 [&>table]:w-[calc(100%-1.5rem)]">
+      <div className="-mt-px flex flex-col [&_:has(>[data-row])]:contents [:is(&>*,&_:has(>[data-row])>*):not(:has(>[data-row]))]:border-t [:is(&>*,&_:has(>[data-row])>*):not(:has(>[data-row]))]:border-line/60 [:is(&>*,&_:has(>[data-row])>*):not(:has(>[data-row]))]:px-3 [:is(&>*,&_:has(>[data-row])>*):not(:has(>[data-row]))]:py-[5px]">
         {children}
       </div>
     </div>
@@ -489,7 +525,7 @@ export function Choice<T extends string | number>({
       name={named ?? ((o) => itemName(String(o)))}
       renderIcon={renderIcon ?? (named ? undefined : (o) => itemOptionIcon(String(o)))}
       none={none}
-      className={`${selectTrigger} ${width ?? (compact ? "w-28" : selectWidth)}`}
+      className={`${selectTrigger} max-w-full min-w-0 ${width ?? (compact ? "w-28" : selectWidth)}`}
       onChange={onChange}
     />
   );

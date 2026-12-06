@@ -111,7 +111,7 @@ const LIST_PAGES: readonly Page[] = [
   "mapZones",
   "loadouts",
 ];
-/** List pages that fill the pane's height, their lists scrolling inside. */
+/** List pages that fill the pane's height where it's wide, their lists scrolling inside. */
 const FULL_HEIGHT: readonly Page[] = ["modules", "behaviours", "tasks"];
 
 /** How the saves of the profile shown are going. */
@@ -261,7 +261,7 @@ function Body({ accountId }: { accountId: string | undefined }) {
             takes the width. */}
         <div ref={pane} data-settings-pane className="@container min-h-0 flex-1 overflow-y-auto">
           <div
-            className={`flex flex-col gap-5 p-3 sm:p-5 ${FULL_HEIGHT.includes(page) ? "h-full" : ""} ${
+            className={`flex flex-col gap-5 p-3 sm:p-5 ${FULL_HEIGHT.includes(page) ? "@2xl:h-full" : ""} ${
               list ? "" : "[&>section:not(.wide)]:max-w-[680px]"
             }`}
           >

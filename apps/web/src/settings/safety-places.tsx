@@ -4,7 +4,7 @@
 import type { MapPlace } from "../generated/MapPlace";
 import type { Profile } from "../generated/Profile";
 import type { SafetyPlace } from "../generated/SafetyPlace";
-import { Choice, type Save, TableHead } from "./fields";
+import { Choice, type Save, TableHead, Table } from "./fields";
 import { capitalize } from "../ui/names";
 
 const RUN_MODES = ["always", "enemyFleeOnly", "repairOnly", "refresh", "never"];
@@ -62,7 +62,7 @@ export function SafetyPlaces({
     return <p className="text-xs text-muted">Places show once the account is on this map.</p>;
   }
   return (
-    <table className="w-full text-left">
+    <Table>
       <TableHead columns={["Place", "Position", "Use condition", "Portal - Jump condition"]} />
       <tbody>
         {places
@@ -98,6 +98,6 @@ export function SafetyPlaces({
             </tr>
           ))}
       </tbody>
-    </table>
+    </Table>
   );
 }

@@ -8,7 +8,16 @@ import type { AuctionSlot } from "../generated/AuctionSlot";
 import { BareCheckbox } from "../ui/checkbox";
 import { compact } from "../ui/format";
 import { GameIcon, itemIcon } from "../ui/game-icon";
-import { Cell, Checkbox, Choice, Info, NumberField, type Setter } from "./fields";
+import {
+  Cell,
+  Checkbox,
+  Choice,
+  Info,
+  NumberField,
+  type Setter,
+  Table,
+  cellNumber,
+} from "./fields";
 
 /** The auction's slots: their settings' key, wire name and label. */
 const AUCTION_SLOTS = [
@@ -120,7 +129,7 @@ function AuctionSlotFields({
           No lots yet: an account running this profile with Auto Auction on lists them.
         </p>
       ) : (
-        <table className="w-full text-left">
+        <Table>
           <thead className="text-xs text-muted">
             <tr className="border-b border-line">
               <th className="py-1.5 font-medium">
@@ -156,7 +165,7 @@ function AuctionSlotFields({
                       value={e.maxBid}
                       min={10000}
                       max={2000000000}
-                      width="w-32"
+                      width={cellNumber}
                       onCommit={(maxBid) => setLot(loot, group, { maxBid })}
                     />
                   </td>
@@ -171,7 +180,7 @@ function AuctionSlotFields({
               );
             })}
           </tbody>
-        </table>
+        </Table>
       )}
     </div>
   );

@@ -24,6 +24,10 @@ import {
   sub,
   TableHead,
   TextRow,
+  Table,
+  cellNumber,
+  narrowOnly,
+  wideOnly,
 } from "./fields";
 import { FeatureList, type Feature } from "./feature-list";
 import { Skylab } from "./skylab";
@@ -139,7 +143,7 @@ function AutoBuyBooster({
       />
       <div className="flex flex-col gap-2">
         <Search label="Search boosters" value={search} set={setSearch} />
-        <table className="w-full text-left">
+        <Table>
           <TableHead columns={["Booster", "Auto buy", "Remaining"]} />
           <tbody>
             {shown.map((b) => {
@@ -164,7 +168,7 @@ function AutoBuyBooster({
               );
             })}
           </tbody>
-        </table>
+        </Table>
       </div>
     </>
   );
@@ -206,17 +210,28 @@ function AutoBuyItems({
       </Checkbox>
       <div className="flex flex-col gap-2">
         <Search label="Search items" value={search} set={setSearch} />
-        <table className="w-full text-left">
-          <TableHead columns={["Name", "Enabled", "Have", "Min Stock", "Buy Amount"]} />
+        <Table>
+          <TableHead
+            columns={["Name", "Enabled", "Have", "Min Stock", "Buy Amount"]}
+            wide={["Have"]}
+          />
           <tbody>
             {shown.map((r) => {
               const n = have(r.loot);
+              const owned = n === undefined ? "–" : num(n);
               return (
                 <tr key={r.loot} className="border-b border-line/60">
-                  <td className="py-1 pr-2 whitespace-nowrap">
+                  <td className="min-w-28 py-1 pr-2">
                     <span className="flex items-center gap-1.5">
                       <GameIcon icon={itemIcon(r.loot)} px={18} />
-                      {r.name}
+                      <span>
+                        {r.name}
+                        {n !== undefined && (
+                          <span className={`block text-xs text-muted tabular-nums ${narrowOnly}`}>
+                            have {owned}
+                          </span>
+                        )}
+                      </span>
                     </span>
                   </td>
                   <td className="py-1 pr-2">
@@ -226,16 +241,14 @@ function AutoBuyItems({
                       onChange={(enabled) => setRow(r.loot, { enabled })}
                     />
                   </td>
-                  <td className="py-1 pr-2 text-muted tabular-nums">
-                    {n === undefined ? "–" : num(n)}
-                  </td>
+                  <td className={`py-1 pr-2 text-muted tabular-nums ${wideOnly}`}>{owned}</td>
                   <td className="py-1 pr-2">
                     <Cell
                       label={`${r.name} min stock`}
                       value={r.minStock}
                       min={0}
                       max={2000000000}
-                      width="w-32"
+                      width={cellNumber}
                       onCommit={(minStock) => setRow(r.loot, { minStock })}
                     />
                   </td>
@@ -245,7 +258,7 @@ function AutoBuyItems({
                       value={r.buyAmount}
                       min={1}
                       max={2000000000}
-                      width="w-32"
+                      width={cellNumber}
                       onCommit={(buyAmount) => setRow(r.loot, { buyAmount })}
                     />
                   </td>
@@ -253,7 +266,7 @@ function AutoBuyItems({
               );
             })}
           </tbody>
-        </table>
+        </Table>
       </div>
     </>
   );
@@ -307,7 +320,7 @@ function ClanCredits({
         onCommit={(reason) => set({ reason })}
       />
       <div className="flex flex-col gap-2">
-        <table className="w-full text-left">
+        <Table>
           <thead className="text-xs text-muted">
             <tr className="border-b border-line">
               <th className="py-1.5 font-medium">Name</th>
@@ -338,7 +351,7 @@ function ClanCredits({
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
         <div className="flex items-center gap-3">
           <Button
             disabled={!details || !accountId}

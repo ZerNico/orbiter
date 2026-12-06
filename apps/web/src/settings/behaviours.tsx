@@ -36,6 +36,8 @@ import {
   sub,
   SubLabel,
   TableHead,
+  Table,
+  cellSmall,
 } from "./fields";
 import { Abilities, LearnedRanges } from "./abilities";
 import { AmmoRulesSettings } from "./ammo-rules";
@@ -811,7 +813,7 @@ function Nova({
       {sorted.length === 0 ? (
         <p className="text-xs text-muted">Captains show once the account's bot asked for them.</p>
       ) : (
-        <table className="w-full text-left">
+        <Table>
           <TableHead columns={["Name", "Perk 1", "Perk 2", "Enabled", "Priority", "Status"]} />
           <tbody>
             {sorted.map((c) => (
@@ -832,7 +834,7 @@ function Nova({
                     value={row(c.id).priority}
                     min={0}
                     max={9999}
-                    width="w-18"
+                    width={cellSmall}
                     onCommit={(priority) => setRow(c.id, { priority })}
                   />
                 </td>
@@ -842,7 +844,7 @@ function Nova({
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
     </>
   );

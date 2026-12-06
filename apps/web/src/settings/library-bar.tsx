@@ -83,11 +83,11 @@ export function LibraryBar({
 
   if (naming) {
     return (
-      <form onSubmit={(e) => void submit(e)} className="flex h-8 items-center gap-2">
+      <form onSubmit={(e) => void submit(e)} className="flex min-h-8 flex-wrap items-center gap-2">
         <span className="text-muted">
           {{ new: `New ${noun}`, copy: "Duplicate as", rename: "Rename to" }[naming.kind]}
         </span>
-        <div className="w-56">
+        <div className="w-56 max-w-full">
           <Input
             aria-label="Name"
             value={naming.value}
@@ -116,7 +116,7 @@ export function LibraryBar({
   }
 
   return (
-    <div className="flex h-8 items-center gap-2">
+    <div className="flex min-h-8 flex-wrap items-center gap-2">
       <span className="text-muted">{label}</span>
       <Choice
         compact

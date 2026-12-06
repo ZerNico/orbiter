@@ -33,6 +33,7 @@ import {
   Section,
   section,
   sub,
+  Table,
 } from "./fields";
 import { FORMATIONS, FormationIcon, formationName } from "./formation-icons";
 import { mapName } from "./maps";
@@ -398,20 +399,24 @@ function NpcTable({
         />
         <span className="text-xs text-muted">Lower priority first</span>
       </div>
-      <table className="w-full table-fixed text-left">
+      <Table className="table-fixed">
         <thead className="text-xs text-muted">
           <tr className="border-b border-line">
-            <th className="w-64 py-1.5 font-medium">Name</th>
+            {/* Narrow (a phone), the name takes what's left and the overrides show their
+                button alone. */}
+            <th className="py-1.5 font-medium @lg:w-64">Name</th>
             <th className="w-12 py-1.5 font-medium">Kill</th>
-            <th className="w-24 py-1.5 font-medium">Priority</th>
-            <th className="w-24 py-1.5 font-medium">Radius</th>
-            <th className="py-1.5 pl-2 font-medium">Overrides</th>
+            <th className="w-16 py-1.5 font-medium @lg:w-24">Priority</th>
+            <th className="w-16 py-1.5 font-medium @lg:w-24">Radius</th>
+            <th className="w-9 py-1.5 font-medium @lg:w-auto @lg:pl-2">
+              <span className="@max-lg:sr-only">Overrides</span>
+            </th>
           </tr>
         </thead>
         <tbody>
           {rows.map(([name, row]) => (
             <tr key={name} className="border-b border-line/60">
-              <td className="truncate py-1 pr-2">{name}</td>
+              <td className="py-1 pr-2 break-words">{name}</td>
               <td className="py-1">
                 <BareCheckbox
                   label={`Kill ${name}`}
@@ -438,9 +443,9 @@ function NpcTable({
                   onCommit={(radius) => onEdit(name, { radius })}
                 />
               </td>
-              <td className="py-1 pl-2">
+              <td className="py-1 @lg:pl-2">
                 <div className="flex items-center gap-2">
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 @max-lg:hidden">
                     <Overrides row={row} />
                   </div>
                   <Dialog>
@@ -481,7 +486,7 @@ function NpcTable({
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 }

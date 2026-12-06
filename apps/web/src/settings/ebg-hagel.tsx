@@ -18,6 +18,7 @@ import {
   sub,
   SubLabel,
   TextRow,
+  Table,
 } from "./fields";
 import type { InfoKey } from "./info";
 import { BareCheckbox } from "../ui/checkbox";
@@ -412,7 +413,7 @@ function Wave({ w, names, set }: { w: EbgHagelWave; names: string[]; set: Setter
         max={1000}
         onCommit={(berserkerModeWave) => set({ berserkerModeWave })}
       />
-      <table className="text-left">
+      <Table fit>
         <thead className="text-xs text-muted">
           <tr className="border-b border-line">
             <th className="py-1.5 pr-6 font-medium">NPC</th>
@@ -439,7 +440,7 @@ function Wave({ w, names, set }: { w: EbgHagelWave; names: string[]; set: Setter
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </>
   );
 }

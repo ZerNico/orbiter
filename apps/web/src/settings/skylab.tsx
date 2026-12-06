@@ -4,7 +4,7 @@
 import type { SkylabModule } from "../generated/SkylabModule";
 import type { SkylabModuleView } from "../generated/SkylabModuleView";
 import type { SkylabSettings } from "../generated/SkylabSettings";
-import { Checkbox, NumberField, type Setter, TableHead } from "./fields";
+import { Checkbox, NumberField, type Setter, TableHead, Table } from "./fields";
 import { hms } from "../ui/format";
 
 /** The modules in table order. */
@@ -52,7 +52,7 @@ export function Skylab({
       >
         Buy collector robots
       </Checkbox>
-      <table className="w-full text-left">
+      <Table>
         <TableHead columns={["Module", "Upgrade", "Level", "Status", "Robots", "Time left"]} />
         <tbody>
           {MODULES.map(([module, name]) => {
@@ -82,7 +82,7 @@ export function Skylab({
             );
           })}
         </tbody>
-      </table>
+      </Table>
     </>
   );
 }

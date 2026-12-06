@@ -21,6 +21,7 @@ import {
   section,
   type Setter,
   sub,
+  Table,
 } from "./fields";
 import { mapName } from "./maps";
 import { attempt } from "../ui/attempt";
@@ -153,37 +154,35 @@ const GATES: Record<BoardGate, string> = {
 function Board({ board }: { board: BoardEntry[] }) {
   if (board.length === 0) return null;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left whitespace-nowrap">
-        <caption className="pb-1 text-left text-xs font-medium text-muted">Group board</caption>
-        <thead className="text-xs text-muted">
-          <tr className="border-b border-line">
-            <th className="w-6 py-1.5 font-medium">★</th>
-            <th className="py-1.5 font-medium">Account</th>
-            <th className="py-1.5 font-medium">Gate</th>
-            <th className="py-1.5 font-medium">Stage</th>
-            <th className="py-1.5 font-medium">Map</th>
-            <th className="py-1.5 font-medium">Group</th>
+    <Table className="whitespace-nowrap">
+      <caption className="pb-1 text-left text-xs font-medium text-muted">Group board</caption>
+      <thead className="text-xs text-muted">
+        <tr className="border-b border-line">
+          <th className="w-6 py-1.5 font-medium">★</th>
+          <th className="py-1.5 font-medium">Account</th>
+          <th className="py-1.5 font-medium">Gate</th>
+          <th className="py-1.5 font-medium">Stage</th>
+          <th className="py-1.5 font-medium">Map</th>
+          <th className="py-1.5 font-medium">Group</th>
+        </tr>
+      </thead>
+      <tbody>
+        {board.map((e) => (
+          <tr key={e.userId} className="border-b border-line/60">
+            <td className="py-1">{e.leader ? "★" : ""}</td>
+            <td className="py-1 pr-2">{e.account}</td>
+            <td className="py-1 pr-2">{GATES[e.gate]}</td>
+            <td className="py-1 pr-2 text-muted">{e.stage || "–"}</td>
+            <td className="py-1 pr-2 text-muted">{e.map ? mapName(e.map) : "–"}</td>
+            <td className="py-1 text-muted">
+              {e.groupLeader === 0
+                ? "–"
+                : (board.find((b) => b.userId === e.groupLeader)?.account ?? e.groupLeader)}
+            </td>
           </tr>
-        </thead>
-        <tbody>
-          {board.map((e) => (
-            <tr key={e.userId} className="border-b border-line/60">
-              <td className="py-1">{e.leader ? "★" : ""}</td>
-              <td className="py-1 pr-2">{e.account}</td>
-              <td className="py-1 pr-2">{GATES[e.gate]}</td>
-              <td className="py-1 pr-2 text-muted">{e.stage || "–"}</td>
-              <td className="py-1 pr-2 text-muted">{e.map ? mapName(e.map) : "–"}</td>
-              <td className="py-1 text-muted">
-                {e.groupLeader === 0
-                  ? "–"
-                  : (board.find((b) => b.userId === e.groupLeader)?.account ?? e.groupLeader)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+        ))}
+      </tbody>
+    </Table>
   );
 }
 

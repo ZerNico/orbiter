@@ -46,6 +46,10 @@ import {
   SubLabel,
   TableHead,
   TextRow,
+  Table,
+  cellSmall,
+  narrowOnly,
+  wideOnly,
 } from "./fields";
 import type { InfoKey } from "./info";
 import { MODULES } from "./scheduler";
@@ -774,7 +778,7 @@ export function EternalBlacklight({
       <Checkbox checked={e.autoBooster} onChange={(autoBooster) => set({ autoBooster })}>
         Buy boosters automatically
       </Checkbox>
-      <table className="text-left">
+      <Table fit>
         <thead className="text-xs text-muted">
           <tr className="border-b border-line">
             <th className="py-1.5 pr-6 font-medium">Booster priority</th>
@@ -791,14 +795,14 @@ export function EternalBlacklight({
                   value={e.boosterPriority[key]}
                   min={0}
                   max={99}
-                  width="w-18"
+                  width={cellSmall}
                   onCommit={(value) => priority(key, value)}
                 />
               </td>
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       <Checkbox checked={e.playSafe} onChange={(playSafe) => set({ playSafe })}>
         Play safe
       </Checkbox>
@@ -1214,9 +1218,10 @@ export function GalaxyGate({
 }) {
   return (
     <Section title="Galaxy Gate">
-      <table className="w-full text-left">
+      <Table>
         <TableHead
           columns={["Gate", "Enabled", "Priority", "Min lives", "Jump out wave", "Lives"]}
+          wide={["Lives"]}
         />
         <tbody>
           {GATES.map(({ key, name, mode, priority }) => {
@@ -1224,7 +1229,14 @@ export function GalaxyGate({
             const lives = details?.ggGates.find((x) => x.name === mode)?.lives;
             return (
               <tr key={key} className="border-b border-line/60">
-                <td className="py-1 pr-2">{name}</td>
+                <td className="py-1 pr-2">
+                  {name}
+                  {lives !== undefined && (
+                    <span className={`block text-xs text-muted tabular-nums ${narrowOnly}`}>
+                      {lives} lives
+                    </span>
+                  )}
+                </td>
                 <td className="py-1 pr-2">
                   <BareCheckbox
                     label={`Run ${name}`}
@@ -1238,7 +1250,7 @@ export function GalaxyGate({
                     value={r.priority}
                     min={0}
                     max={999}
-                    width="w-18"
+                    width={cellSmall}
                     onCommit={(p) => setRow(key, priority, { priority: p })}
                   />
                 </td>
@@ -1248,7 +1260,7 @@ export function GalaxyGate({
                     value={r.minLives}
                     min={0}
                     max={99}
-                    width="w-18"
+                    width={cellSmall}
                     onCommit={(minLives) => setRow(key, priority, { minLives })}
                   />
                 </td>
@@ -1258,16 +1270,16 @@ export function GalaxyGate({
                     value={r.jumpOutWave}
                     min={0}
                     max={99}
-                    width="w-18"
+                    width={cellSmall}
                     onCommit={(jumpOutWave) => setRow(key, priority, { jumpOutWave })}
                   />
                 </td>
-                <td className="py-1 text-muted tabular-nums">{lives ?? "–"}</td>
+                <td className={`py-1 text-muted tabular-nums ${wideOnly}`}>{lives ?? "–"}</td>
               </tr>
             );
           })}
         </tbody>
-      </table>
+      </Table>
       <Checkbox checked={g.autoBuild} onChange={(autoBuild) => set({ autoBuild })}>
         Build gates automatically
       </Checkbox>

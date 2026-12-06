@@ -5,7 +5,7 @@ import type { BoxSettings } from "../generated/BoxSettings";
 import type { CollectSettings } from "../generated/CollectSettings";
 import type { Profile } from "../generated/Profile";
 import { Checkbox as Tick } from "../ui/checkbox";
-import { Cell, Checkbox, NumberField, type Save, Section, section } from "./fields";
+import { Cell, Checkbox, NumberField, type Save, Section, section, Table } from "./fields";
 import { SearchField } from "../ui/search-field";
 import { sentence } from "../ui/names";
 
@@ -109,7 +109,7 @@ function BoxTable({
         onValueChange={setFilter}
         className="w-48"
       />
-      <table className="w-full text-left">
+      <Table>
         <thead className="text-xs text-muted">
           <tr className="border-b border-line">
             <th className="py-1.5 font-medium">Name</th>
@@ -151,7 +151,7 @@ function BoxTable({
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 }

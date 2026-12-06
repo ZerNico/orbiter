@@ -20,6 +20,8 @@ import {
   sub,
   SubLabel,
   TableHead,
+  Table,
+  cellSmall,
 } from "./fields";
 import { capitalize } from "../ui/names";
 import { GateCombatFields, NoAttemptsFields } from "./gates";
@@ -116,7 +118,7 @@ export function GalaxyTrekDailies({
   return (
     <Section title="Galaxy Trek Dailies">
       <SubLabel info="galaxyTrekDailies.quests">Quests</SubLabel>
-      <table className="w-full text-left">
+      <Table>
         <TableHead columns={["Quest", "Enabled", "Priority"]} />
         <tbody>
           {TREK_QUESTS.map(([q, name]) => {
@@ -135,7 +137,7 @@ export function GalaxyTrekDailies({
                     value={r.priority}
                     min={0}
                     max={99}
-                    width="w-18"
+                    width={cellSmall}
                     onCommit={(priority) => setRow(q, { priority })}
                   />
                 </td>
@@ -143,7 +145,7 @@ export function GalaxyTrekDailies({
             );
           })}
         </tbody>
-      </table>
+      </Table>
       <Choice
         label="Mine type"
         info="galaxyTrekDailies.mineType"

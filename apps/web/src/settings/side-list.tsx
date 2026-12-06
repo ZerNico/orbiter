@@ -1,6 +1,7 @@
 // A page that lists things on the left and shows the one picked beside it, as the Modules and
 // Behaviours pages do: groups, a mark or a switch per row, the list and the detail scrolling
-// apart. Narrow, the list is a select above the detail.
+// apart. Narrow, the list is a select above the detail. It goes in the settings pane, an
+// `@container` its layout follows.
 
 import { Button as BaseButton } from "@ui-sdk/react/button";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
@@ -64,8 +65,11 @@ export function SideList({
 }) {
   const detail = useKeptScroll<HTMLDivElement>(`scroll:${label}:${picked}`);
   return (
-    <div className="@container h-full">
-      <div className="flex h-full flex-col gap-4 @2xl:grid @2xl:grid-cols-[14rem_1fr] @2xl:grid-rows-[minmax(0,1fr)] @2xl:gap-6">
+    // Sized by the settings pane's container: wide, the list and the detail scroll apart in the
+    // pane's height; narrow, the select and the detail scroll with the pane, so nothing is cut
+    // at the edge of a second, small scroller.
+    <div className="h-full">
+      <div className="flex flex-col gap-4 @2xl:grid @2xl:h-full @2xl:grid-cols-[14rem_1fr] @2xl:grid-rows-[minmax(0,1fr)] @2xl:gap-6">
         <div className="@2xl:hidden">
           <Choice
             label={label}
@@ -104,7 +108,10 @@ export function SideList({
             </Fragment>
           ))}
         </nav>
-        <div ref={detail} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto">
+        <div
+          ref={detail}
+          className="flex min-w-0 flex-col gap-3 @2xl:min-h-0 @2xl:flex-1 @2xl:overflow-y-auto"
+        >
           {children}
         </div>
       </div>

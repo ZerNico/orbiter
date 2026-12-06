@@ -22,7 +22,7 @@ import { Button } from "../ui/button";
 import { BareCheckbox, Checkbox as Tick } from "../ui/checkbox";
 import { inputBase, popup } from "../ui/styles";
 import { useLatestSave } from "../ui/latest-save";
-import { Checkbox, Choice, Info, keys, NumberField, Section } from "./fields";
+import { Checkbox, Choice, Info, keys, NumberField, Section, Table } from "./fields";
 import type { InfoKey } from "./info";
 import { MODULES } from "./scheduler";
 import { attempt } from "../ui/attempt";
@@ -247,7 +247,7 @@ function DailyResetRow({ account }: { account: AccountView }) {
       call({ type: "SetDailyReset", id: account.id, reset: { ...reset, ...change } }),
     );
   return (
-    <div className="flex h-8 items-center gap-2">
+    <div className="flex min-h-8 flex-wrap items-center gap-2">
       <span className="text-muted">Daily reset at</span>
       <Choice
         compact
@@ -255,7 +255,7 @@ function DailyResetRow({ account }: { account: AccountView }) {
         value={reset.hour}
         options={HOURS}
         name={(h) => `${pad(h)}:00`}
-        width="w-20"
+        width="w-24"
         onChange={(hour) => hour !== null && save({ hour })}
       />
       <Choice
@@ -290,7 +290,7 @@ function Ships({
   const hangars = account.session?.hangars ?? [];
   const row = (label: string, info: InfoKey, target: ModeTarget, set: (t: ModeTarget) => void) => (
     <div className="flex items-center gap-2">
-      <span className="w-24 text-muted">
+      <span className="w-24 shrink-0 text-muted">
         {label} <Info k={info} />
       </span>
       <Choice
@@ -336,7 +336,7 @@ function Ships({
       )}
       {row("Farming", "shipSwitcher.farming", rotation.farming, (farming) => save({ farming }))}
       <div className="flex items-center gap-2">
-        <span className="w-24 text-muted">Command</span>
+        <span className="w-24 shrink-0 text-muted">Command</span>
         {keys(COMMANDS).map((mode) => (
           <Button
             key={mode}
@@ -524,7 +524,7 @@ function PlanEditor({
       </Section>
 
       <Section title="Rules: checked top to bottom, the first that is due wins" wide>
-        <table className="w-full text-left">
+        <Table>
           <thead className="text-xs text-muted">
             <tr className="[&>th]:px-1.5 [&>th]:pb-1.5 [&>th]:font-medium">
               <th className="w-6">#</th>
@@ -656,7 +656,7 @@ function PlanEditor({
               );
             })}
           </tbody>
-        </table>
+        </Table>
       </Section>
     </>
   );

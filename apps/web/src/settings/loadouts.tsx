@@ -31,7 +31,7 @@ import { Button } from "../ui/button";
 import { GameIcon, itemIcon } from "../ui/game-icon";
 import { inputBase, popup, popupItem, sectionLabel } from "../ui/styles";
 import { useLatestSave } from "../ui/latest-save";
-import { Cell, Choice, keys } from "./fields";
+import { Cell, Choice, keys, Table } from "./fields";
 import { attempt } from "../ui/attempt";
 import { itemName, shipName } from "../ui/names";
 import { useCall } from "../ui/call";
@@ -179,33 +179,47 @@ export function LoadoutsPage({ accountId }: { accountId: string | undefined }) {
   }
 
   return (
-    <div className="grid min-h-[28rem] grid-cols-[12rem_1fr] overflow-hidden rounded-lg border border-line">
-      <div className="flex flex-col gap-0.5 border-r border-line bg-panel p-2">
-        <span className={heading}>Templates</span>
-        {loadouts.map((t) => (
-          <BaseButton
-            key={t.name}
-            aria-current={t.name === open?.name}
-            onClick={() => pick(t.name)}
-            className={entry}
-          >
-            <span className="w-full truncate">{t.name}</span>
-            <span className="text-xs text-muted">{t.hull ? shipName(t.hull) : "Any hull"}</span>
-          </BaseButton>
-        ))}
-        {stock.length > 0 && <span className={`${heading} pt-3`}>Recommended</span>}
-        {stock.map((t) => (
-          <BaseButton
-            key={t.name}
-            aria-current={t.name === open?.name}
-            onClick={() => pick(t.name)}
-            className={entry}
-            title={t.name}
-          >
-            <span className="w-full truncate">{t.name.replace(STOCK_PREFIX, "")}</span>
-          </BaseButton>
-        ))}
-        <div className="mt-auto flex flex-col gap-1 pt-3">
+    // Narrow (a phone), the list is a select over the editor.
+    <div className="grid min-h-[28rem] overflow-hidden rounded-lg border border-line @2xl:grid-cols-[12rem_1fr]">
+      <div className="flex flex-col gap-0.5 border-line bg-panel p-2 @max-2xl:border-b @2xl:border-r">
+        <div className="@2xl:hidden">
+          <Choice
+            label="Template"
+            compact
+            width="w-full"
+            value={open?.name ?? null}
+            options={all.map((t) => t.name)}
+            name={(n) => n.replace(STOCK_PREFIX, "")}
+            onChange={(n) => n && pick(n)}
+          />
+        </div>
+        <div className="@max-2xl:hidden @2xl:contents">
+          <span className={heading}>Templates</span>
+          {loadouts.map((t) => (
+            <BaseButton
+              key={t.name}
+              aria-current={t.name === open?.name}
+              onClick={() => pick(t.name)}
+              className={entry}
+            >
+              <span className="w-full truncate">{t.name}</span>
+              <span className="text-xs text-muted">{t.hull ? shipName(t.hull) : "Any hull"}</span>
+            </BaseButton>
+          ))}
+          {stock.length > 0 && <span className={`${heading} pt-3`}>Recommended</span>}
+          {stock.map((t) => (
+            <BaseButton
+              key={t.name}
+              aria-current={t.name === open?.name}
+              onClick={() => pick(t.name)}
+              className={entry}
+              title={t.name}
+            >
+              <span className="w-full truncate">{t.name.replace(STOCK_PREFIX, "")}</span>
+            </BaseButton>
+          ))}
+        </div>
+        <div className="mt-auto flex gap-1 pt-2 @max-2xl:flex-wrap @2xl:flex-col @2xl:pt-3">
           <Button
             onClick={() =>
               create({
@@ -426,7 +440,7 @@ function Editor({
         </div>
       )}
 
-      <table className="w-full text-left">
+      <Table>
         <thead className="text-xs text-muted">
           <tr className="border-b border-line">
             {!readOnly && <th className="w-14 py-1.5 font-medium" />}
@@ -496,7 +510,7 @@ function Editor({
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
 
       {readOnly ? null : editing === null ? (
         <Button className="w-fit" onClick={() => setEditing(rows.length)}>

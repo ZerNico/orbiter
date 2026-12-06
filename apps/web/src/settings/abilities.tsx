@@ -5,7 +5,7 @@ import { RulerIcon } from "lucide-react";
 import type { AbilitySettings } from "../generated/AbilitySettings";
 import type { LearnedRangeView } from "../generated/LearnedRangeView";
 import { popup, popupItem } from "../ui/styles";
-import { Checkbox, NumberField, type Setter } from "./fields";
+import { Checkbox, NumberField, type Setter, Table } from "./fields";
 
 type Flag = "emp" | "pld8" | "orcus" | "ish" | "energyLeech" | "solace" | "solaceGroup";
 type Percent =
@@ -93,7 +93,7 @@ export function LearnedRanges({
   return (
     <>
       <span className="text-xs text-muted">Learned range: {overall ?? "–"}</span>
-      <table className="w-full text-left text-xs">
+      <Table className="text-xs">
         <thead className="text-muted">
           <tr className="border-b border-line">
             <th className="py-1.5 pr-2 font-medium">NPC</th>
@@ -149,7 +149,7 @@ export function LearnedRanges({
             );
           })}
         </tbody>
-      </table>
+      </Table>
     </>
   );
 }

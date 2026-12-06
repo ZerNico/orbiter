@@ -5,7 +5,16 @@ import type { DispatchGateView } from "../generated/DispatchGateView";
 import type { DispatchSettings } from "../generated/DispatchSettings";
 import type { GateDispatchSettings } from "../generated/GateDispatchSettings";
 import { Checkbox as Tick } from "../ui/checkbox";
-import { Cell, Checkbox, type Setter, TableHead } from "./fields";
+import {
+  Cell,
+  Checkbox,
+  type Setter,
+  TableHead,
+  Table,
+  cellSmall,
+  narrowOnly,
+  wideOnly,
+} from "./fields";
 
 /** The dispatch's retrievers: each kind's tiers, how long out. */
 const RETRIEVERS = [
@@ -52,18 +61,24 @@ export function Dispatch({
       <Checkbox checked={d.logStatus} onChange={(logStatus) => set({ logStatus })}>
         Log status
       </Checkbox>
-      <table className="w-full text-left">
+      <Table>
         <TableHead
           columns={["Retriever", "Type", "Duration", "Hire", "Quick", "Amount", "Priority"]}
+          wide={["Type", "Duration"]}
         />
         <tbody>
           {RETRIEVERS.map((r) => {
             const e = row(r.icon, r.tier);
             return (
               <tr key={r.icon} className="border-b border-line/60">
-                <td className="py-1 pr-2">{r.name}</td>
-                <td className="py-1 pr-2 text-muted">{r.type}</td>
-                <td className="py-1 pr-2 text-muted tabular-nums">{r.hours}h 0m</td>
+                <td className="py-1 pr-2">
+                  {r.name}
+                  <span className={`block text-xs text-muted ${narrowOnly}`}>
+                    {r.type} · {r.hours}h 0m
+                  </span>
+                </td>
+                <td className={`py-1 pr-2 text-muted ${wideOnly}`}>{r.type}</td>
+                <td className={`py-1 pr-2 text-muted tabular-nums ${wideOnly}`}>{r.hours}h 0m</td>
                 <td className="py-1 pr-2">
                   <Tick checked={e.hire} onChange={(hire) => setRow(r.icon, r.tier, { hire })}>
                     <span className="sr-only">Hire {r.name}</span>
@@ -83,7 +98,7 @@ export function Dispatch({
                     value={e.amount}
                     min={0}
                     max={5}
-                    width="w-18"
+                    width={cellSmall}
                     onCommit={(amount) => setRow(r.icon, r.tier, { amount })}
                   />
                 </td>
@@ -93,7 +108,7 @@ export function Dispatch({
                     value={e.priority}
                     min={0}
                     max={99}
-                    width="w-18"
+                    width={cellSmall}
                     onCommit={(priority) => setRow(r.icon, r.tier, { priority })}
                   />
                 </td>
@@ -101,7 +116,7 @@ export function Dispatch({
             );
           })}
         </tbody>
-      </table>
+      </Table>
     </>
   );
 }
@@ -145,7 +160,7 @@ export function GateDispatch({
       <Checkbox checked={g.logStatus} onChange={(logStatus) => set({ logStatus })}>
         Log status
       </Checkbox>
-      <table className="w-full text-left">
+      <Table>
         <TableHead columns={["Gate", "Status", "Enabled", "Priority"]} />
         <tbody>
           {DISPATCH_GATES.map(({ key, name, id }) => (
@@ -168,14 +183,14 @@ export function GateDispatch({
                   value={row(key).priority}
                   min={0}
                   max={99}
-                  width="w-18"
+                  width={cellSmall}
                   onCommit={(priority) => setRow(key, { priority })}
                 />
               </td>
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </>
   );
 }
