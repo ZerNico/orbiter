@@ -380,6 +380,9 @@ pub struct TrainBuilder {
     gap: Option<String>,
     fillers: BTreeSet<i32>,
     infos_read_at: Option<u32>,
+    /// The kill quests the home giver last offered: off the giver (each map a new connection,
+    /// a new world) the list has the running quests only, and these would read as none.
+    offers: BTreeSet<i32>,
     /// Accepts sent: the quest, the last, how many.
     accepts: (i32, Ms, u32),
     /// Selections asked: the quest, the last, how many.
@@ -424,6 +427,7 @@ impl TrainBuilder {
             gap: None,
             fillers: BTreeSet::new(),
             infos_read_at: None,
+            offers: BTreeSet::new(),
             accepts: (0, 0, 0),
             selects: (0, 0, 0),
             joined_at: None,
@@ -827,6 +831,15 @@ impl TrainBuilder {
             || self.need(world, id, level).is_some()
     }
 
+    /// The home giver's offers read in full at `level`: the kill quests on offer kept.
+    fn read_offers(&mut self, world: &World, level: u32) {
+        self.infos_read_at = Some(level);
+        self.offers = (world.quest_list.iter())
+            .filter(|(id, q)| q.status == AVAILABLE && !mission(**id))
+            .map(|(&id, _)| id)
+            .collect();
+    }
+
     /// The level a quest not held needs, when the list has it (or last had it) locked above
     /// `level`.
     fn need(&self, world: &World, id: i32, level: u32) -> Option<u32> {
@@ -1015,17 +1028,25 @@ impl TrainBuilder {
         // One at a time, while there's a slot (the missions need theirs back).
         let one_held = world.quests.keys().any(|id| self.fillers.contains(id));
         let slots = world.quest_slots.is_none_or(|n| n > 0);
-        let offer = (world.quest_list.iter())
-            .filter(|(id, q)| {
-                q.status == AVAILABLE
-                    && !mission(**id)
-                    && !world.quests.contains_key(*id)
-                    && !self.gone(world, **id, level)
+        let live = (world.quest_list.iter())
+            .filter(|(_, q)| q.status == AVAILABLE)
+            .map(|(&id, _)| id);
+        let offer = (self.offers.iter().copied().chain(live))
+            .filter(|id| {
+                // The list read here and now has the last word.
+                let listed = world.quest_list.get(id);
+                listed.is_none_or(|q| q.status == AVAILABLE)
+                    && !mission(*id)
+                    && !world.quests.contains_key(id)
+                    && !world.completed_quests.contains(id)
+                    && !self.gone(world, *id, level)
             })
-            .filter_map(|(&id, _)| Some((easy(world.quest_infos.get(&id)?)?, id)))
+            .filter_map(|id| Some((easy(world.quest_infos.get(&id)?)?, id)))
             .min();
         if let (Some((_, id)), false, true) = (offer, one_held, slots) {
             self.fillers.insert(id);
+            // Taken (or found not on offer after all): not offered again until read again.
+            self.offers.remove(&id);
             return (
                 Plan::Giver {
                     map: home,
@@ -1096,7 +1117,7 @@ impl TrainBuilder {
                 let infos = (world.quest_list.iter())
                     .all(|(id, q)| q.status != AVAILABLE || world.quest_infos.contains_key(id));
                 if infos || now >= since + INFOS_WAIT {
-                    self.infos_read_at = Some(level);
+                    self.read_offers(world, level);
                 }
             }
             // A quest to hand in: the giver approached again (the crew's visit approaches it
@@ -2104,7 +2125,21 @@ mod tests {
             w.quest_list.insert(id, slim(1, AVAILABLE));
             w.quest_infos.insert(id, q);
         }
-        train.infos_read_at = Some(8);
+        train.read_offers(&w, 8);
+        // On another map (a new connection: the list has only what runs, the definitions are
+        // carried over): the offer is still known.
+        let mut away = world(8);
+        away.completed_quests.insert(MISSION_101001);
+        away.quest_infos = w.quest_infos.clone();
+        assert_eq!(
+            train.plan(&away, &p, 0),
+            Plan::Giver {
+                map: 1,
+                take: Some(2001)
+            }
+        );
+        train.fillers.clear();
+        train.offers.insert(2001);
         assert_eq!(
             train.plan(&w, &p, 0),
             Plan::Giver {

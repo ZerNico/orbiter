@@ -28,13 +28,15 @@ impl World {
             .map(|(id, _, _)| *id)
     }
 
-    /// What was asked for by hand that a new connection goes on with: every map change is a new
-    /// game server and connection, so a Dock & switch or a stay at the dock outlives this world.
+    /// What a new connection goes on with: every map change is a new game server and
+    /// connection, so a Dock & switch or a stay at the dock outlives this world, and so do the
+    /// quest definitions read (they don't change, and reading them all again takes minutes).
     pub fn carried(&self) -> Carried {
         Carried {
             dock_switch: self.dock_switch.clone(),
             dock_stay: (self.by_hand)
                 .filter(|b| matches!(b, crate::game::manual::ByHand::Dock { .. })),
+            quest_infos: self.quest_infos.clone(),
         }
     }
 
@@ -44,6 +46,7 @@ impl World {
         if let Some(stay) = carried.dock_stay {
             self.by_hand = Some(stay);
         }
+        self.quest_infos = carried.quest_infos;
     }
 
     /// The ship picked on the Equipment page, while it isn't the flown one.
@@ -539,10 +542,12 @@ pub struct DockSwitch {
     pub since: Ms,
 }
 
-/// What was asked for by hand and isn't done yet, carried from one connection to the next (see
-/// [`World::carried`]): a Dock & switch, and a stay at the dock (only ever a `ByHand::Dock`).
+/// What is carried from one connection to the next (see [`World::carried`]): what was asked
+/// for by hand and isn't done yet (a Dock & switch, a stay at the dock: only ever a
+/// `ByHand::Dock`), and the quest definitions read.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Carried {
     pub dock_switch: Option<DockSwitch>,
     pub dock_stay: Option<crate::game::manual::ByHand>,
+    pub quest_infos: BTreeMap<i32, super::Quest>,
 }
