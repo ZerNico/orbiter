@@ -25,8 +25,10 @@ const TAB_RETRY: Ms = 60_000;
 /// Any shop list (it opens its tab) at most this often.
 const SHOP_GAP: Ms = 2_500;
 
-/// A page's read answered this long after asking, or it's taken as unanswered.
+/// A page's read answered this long after asking, or it's taken as unanswered…
 pub const NO_ANSWER: Ms = 30_000;
+/// …the clan record's this long: the server can take over a minute with it (seen live).
+const CLAN_NO_ANSWER: Ms = 120_000;
 /// Data with no time counts as being read this long after asking.
 const HELD_ASKING: Ms = 3_000;
 
@@ -55,6 +57,15 @@ pub enum Asked {
 }
 
 impl Load {
+    /// How long its read may take before it counts as unanswered.
+    fn no_answer(&self) -> Ms {
+        if self.key == "clan" {
+            CLAN_NO_ANSWER
+        } else {
+            NO_ANSWER
+        }
+    }
+
     /// Whether the last ask (`asked`) still waits for its answer at `now`.
     pub fn asked(&self, asked: Option<Ms>, now: Ms) -> Asked {
         let Some(asked) = asked else {
@@ -67,7 +78,7 @@ impl Load {
         };
         if !after {
             Asked::No
-        } else if now < asked + NO_ANSWER {
+        } else if now < asked + self.no_answer() {
             Asked::Waiting
         } else {
             Asked::Unanswered

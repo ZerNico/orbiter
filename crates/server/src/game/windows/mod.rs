@@ -731,8 +731,11 @@ mod tests {
         assert!(load(GameWindow::Clan, &mut world, 1_000).is_some());
         let v = view(GameWindow::Clan, &world, None, &context(), 2_000);
         assert!(matches!(v.page.state, PageState::Loading { kpis: 4, .. }));
-        // …then no answer in time: said, its Refresh to try again.
+        // …still awaited after the usual 30 s (the clan record can take over a minute)…
         let v = view(GameWindow::Clan, &world, None, &context(), 31_000);
+        assert!(matches!(v.page.state, PageState::Loading { .. }));
+        // …then no answer in time: said, its Refresh to try again.
+        let v = view(GameWindow::Clan, &world, None, &context(), 121_001);
         assert_eq!(waiting(&v).as_deref(), Some("No answer from the game"));
         assert!(matches!(v.page.state, PageState::Failed { .. }));
         // The record came; a Refresh by hand: the record shown, being read again.
@@ -744,11 +747,11 @@ mod tests {
             (v.page.state.clone(), v.page.update),
             (PageState::Ready, Update::Asking)
         );
-        let v = view(GameWindow::Clan, &world, None, &context(), 81_000);
+        let v = view(GameWindow::Clan, &world, None, &context(), 171_000);
         assert_eq!(v.page.update, Update::NoAnswer);
         // Out of a clan: nothing to read.
         world.clan.clanless = true;
-        let v = view(GameWindow::ClanMembers, &world, None, &context(), 82_000);
+        let v = view(GameWindow::ClanMembers, &world, None, &context(), 172_000);
         assert_eq!(
             v.page.state,
             PageState::Empty {
