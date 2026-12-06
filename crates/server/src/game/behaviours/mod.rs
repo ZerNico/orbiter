@@ -9,6 +9,7 @@ pub mod auto_cpu;
 pub mod auto_lab;
 pub mod auto_loadout;
 pub mod auto_range;
+pub mod avoid_npcs;
 pub mod calendar;
 pub mod captcha;
 pub mod crowd;

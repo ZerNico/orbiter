@@ -21,6 +21,7 @@ pub struct BehaviourSettings {
     /// Solve the captchas the server sets.
     pub captcha: bool,
     pub crowd: CrowdSettings,
+    pub avoid_npcs: AvoidNpcSettings,
     pub anti_push: AntiPushSettings,
     pub pvp_defense: PvpDefenseSettings,
     pub pvp_helper: PvpHelperSettings,
@@ -1117,6 +1118,27 @@ impl Default for CrowdSettings {
     }
 }
 
+/// Avoid NPCs: the NPCs listed (by the NPC table's key) are flown around this far off, never
+/// fought, and moved away from when they come nearer anyway.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct AvoidNpcSettings {
+    pub enabled: bool,
+    pub npcs: Vec<String>,
+    pub distance: u32,
+}
+
+impl Default for AvoidNpcSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            npcs: Vec::new(),
+            distance: 1500,
+        }
+    }
+}
+
 impl Default for BehaviourSettings {
     fn default() -> Self {
         Self {
@@ -1125,6 +1147,7 @@ impl Default for BehaviourSettings {
             stuck: StuckSettings::default(),
             captcha: true,
             crowd: CrowdSettings::default(),
+            avoid_npcs: AvoidNpcSettings::default(),
             anti_push: AntiPushSettings::default(),
             pvp_defense: PvpDefenseSettings::default(),
             pvp_helper: PvpHelperSettings::default(),

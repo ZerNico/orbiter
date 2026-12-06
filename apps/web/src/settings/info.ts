@@ -992,6 +992,9 @@ export const INFO = {
   "behaviours.trinity.redeemPass":
     "Auto-collect claimable Trinity Pass rewards (free pass, plus VIP pass if the account owns VIP)",
 
+  "behaviours.avoidNpcs.enabled":
+    "Every route goes around the chosen NPCs, the distance off where each is and where it is heading. They are never attacked, and NPCs and boxes within the distance of them are left. One that comes within the distance anyway is flown away from until it is out of reach. Not in galaxy gates.",
+
   // Auto CPU Selector
   "autoCpu.repairBot":
     "Keep the NC-RRB CPU selected so an equipped repair bot runs itself whenever the ship is missing HP.",

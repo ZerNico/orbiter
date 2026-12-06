@@ -22,10 +22,41 @@ pub struct CrowdAvoidance {
     flee: Option<Flee>,
 }
 
-struct Flee {
-    to: (i32, i32),
+/// A move away from something: to a point past it, until there, the map changes or it's given up
+/// ([`GIVE_UP`]). Avoid NPCs moves away the same way.
+pub(crate) struct Flee {
+    pub to: (i32, i32),
     map: Option<u32>,
     since: Ms,
+}
+
+impl Flee {
+    /// Away from `threat`, `reach` off it, kept within the map.
+    pub(crate) fn away(
+        world: &World,
+        threat: (i32, i32),
+        here: (i32, i32),
+        reach: f64,
+        now: Ms,
+    ) -> Self {
+        let (w, h) = world.size();
+        let away = along(threat, here, reach);
+        Self {
+            to: (
+                away.0.clamp(MAP_MARGIN, w - MAP_MARGIN),
+                away.1.clamp(MAP_MARGIN, h - MAP_MARGIN),
+            ),
+            map: world.map_id,
+            since: now,
+        }
+    }
+
+    /// Still under way: on the same map, not there yet, not given up.
+    pub(crate) fn going(&self, world: &World, here: (i32, i32), now: Ms) -> bool {
+        world.map_id == self.map
+            && distance(here, self.to) > ARRIVED
+            && now.saturating_sub(self.since) <= GIVE_UP
+    }
 }
 
 impl CrowdAvoidance {
@@ -69,11 +100,7 @@ impl CrowdAvoidance {
         let radius = f64::from(settings.radius);
         let count = settings.count as usize;
         if let Some(flee) = &self.flee {
-            let done = world.map_id != flee.map
-                || distance(here, flee.to) <= ARRIVED
-                || counted(radius + AWAY).len() < count
-                || now.saturating_sub(flee.since) > GIVE_UP;
-            if !done {
+            if flee.going(world, here, now) && counted(radius + AWAY).len() >= count {
                 orders.move_to = Some(flee.to);
                 return true;
             }
@@ -92,19 +119,10 @@ impl CrowdAvoidance {
         let Some(nearest) = crowd.iter().map(|s| s.motion.at(now)).nearest(here, |&p| p) else {
             return false;
         };
-        let (w, h) = world.size();
-        let away = along(nearest, here, radius + AWAY);
-        let to = (
-            away.0.clamp(MAP_MARGIN, w - MAP_MARGIN),
-            away.1.clamp(MAP_MARGIN, h - MAP_MARGIN),
-        );
+        let flee = Flee::away(world, nearest, here, radius + AWAY, now);
         tracing::info!("crowd: {} ships within {radius}, moving away", crowd.len());
-        self.flee = Some(Flee {
-            to,
-            map: world.map_id,
-            since: now,
-        });
-        orders.move_to = Some(to);
+        orders.move_to = Some(flee.to);
+        self.flee = Some(flee);
         true
     }
 }

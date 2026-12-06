@@ -40,6 +40,7 @@ use super::behaviours::auto_cpu::AutoCpu;
 use super::behaviours::auto_lab::AutoLab;
 use super::behaviours::auto_loadout::{AutoLoadout, EquipOrder};
 use super::behaviours::auto_range::AutoRange;
+use super::behaviours::avoid_npcs::AvoidNpcs;
 use super::behaviours::calendar::BonusCalendar;
 use super::behaviours::captcha::CaptchaSolver;
 use super::behaviours::crowd::CrowdAvoidance;
@@ -561,6 +562,7 @@ pub struct Crew {
     pub stuck: StuckDetector,
     pub captcha: CaptchaSolver,
     pub crowd: CrowdAvoidance,
+    pub avoid_npcs: AvoidNpcs,
     pub anti_push: AntiPush,
     pub pvp_defense: PvpDefense,
     pub pvp_helper: PvpHelper,
@@ -637,6 +639,7 @@ impl Crew {
             stuck: StuckDetector::default(),
             captcha: CaptchaSolver::default(),
             crowd: CrowdAvoidance::default(),
+            avoid_npcs: AvoidNpcs::default(),
             anti_push: AntiPush::default(),
             pvp_defense: PvpDefense::default(),
             pvp_helper: PvpHelper::new(seed.rotate_left(47)),
@@ -892,9 +895,17 @@ pub fn tick(
             }
             orders.mode = None;
             let mode = mode.unwrap_or(profile.configs.run);
-            // Crowd avoidance under any module that isn't temporary: the travel to the working
-            // map too.
-            Some(crowd(crew, world, profile, mode, now, &mut orders))
+            // Crowd avoidance and Avoid NPCs under any module that isn't temporary: the travel
+            // to the working map too.
+            Some(move_away(
+                crew,
+                world,
+                profile,
+                mode,
+                in_gate,
+                now,
+                &mut orders,
+            ))
         }
     } else {
         world.doing = Some(profile.module.name());
@@ -932,8 +943,17 @@ pub fn tick(
             crew.ore_seller.sell_for_quest(world, ore, now);
         }
         let mode = orders.mode.take().unwrap_or(profile.configs.roam);
-        // Crowd avoidance moves the hero on from the module's move, in a galaxy gate too.
-        Some(crowd(crew, world, profile, mode, now, &mut orders))
+        // Crowd avoidance moves the hero on from the module's move, in a galaxy gate too; Avoid
+        // NPCs outside one.
+        Some(move_away(
+            crew,
+            world,
+            profile,
+            mode,
+            in_gate,
+            now,
+            &mut orders,
+        ))
     };
     // A flight asked for by hand goes on where the bot asks for no other move.
     if !captcha {
@@ -1022,16 +1042,21 @@ fn group_tick(crew: &mut Crew, world: &mut World, profile: &Profile, now: Ms, or
     }
 }
 
-/// Crowd avoidance after the module (or its trip): its move over the module's, in the run
-/// config if so set; the config the ship flies in.
-fn crowd(
+/// Avoid NPCs (not in a galaxy gate), else crowd avoidance, after the module (or its trip): its
+/// move over the module's, a crowd fled in the run config if so set; the config the ship flies in.
+fn move_away(
     crew: &mut Crew,
     world: &mut World,
     profile: &Profile,
     mode: ShipMode,
+    in_gate: bool,
     now: Ms,
     orders: &mut Orders,
 ) -> ShipMode {
+    if !in_gate && crew.avoid_npcs.tick(world, profile, now, orders) {
+        world.doing = Some("Avoiding an NPC");
+        return mode;
+    }
     if !crew.crowd.tick(world, profile, now, orders) {
         return mode;
     }

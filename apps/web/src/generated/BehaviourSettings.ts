@@ -6,6 +6,7 @@ import type { AssemblySettings } from "./AssemblySettings";
 import type { AuctionSettings } from "./AuctionSettings";
 import type { AutoLabSettings } from "./AutoLabSettings";
 import type { AutoLoadoutSettings } from "./AutoLoadoutSettings";
+import type { AvoidNpcSettings } from "./AvoidNpcSettings";
 import type { BonusCalendarSettings } from "./BonusCalendarSettings";
 import type { CrowdSettings } from "./CrowdSettings";
 import type { CustomEventsSettings } from "./CustomEventsSettings";
@@ -34,4 +35,4 @@ autoRange: boolean, stuck: StuckSettings,
 /**
  * Solve the captchas the server sets.
  */
-captcha: boolean, crowd: CrowdSettings, antiPush: AntiPushSettings, pvpDefense: PvpDefenseSettings, pvpHelper: PvpHelperSettings, petGears: PetGearSettings, ammoRules: AmmoRulesSettings, bonusCalendar: BonusCalendarSettings, autoLab: AutoLabSettings, trinity: TrinitySettings, nova: NovaSettings, groupManager: GroupManagerSettings, dispatch: DispatchSettings, gateDispatch: GateDispatchSettings, ggSpinner: GgSpinnerSettings, auction: AuctionSettings, eventConfig: EventConfigSettings, customEvents: CustomEventsSettings, assembly: AssemblySettings, upgrade: UpgradeSettings, autoLoadout: AutoLoadoutSettings, urgentQuest: UrgentQuestSettings, };
+captcha: boolean, crowd: CrowdSettings, avoidNpcs: AvoidNpcSettings, antiPush: AntiPushSettings, pvpDefense: PvpDefenseSettings, pvpHelper: PvpHelperSettings, petGears: PetGearSettings, ammoRules: AmmoRulesSettings, bonusCalendar: BonusCalendarSettings, autoLab: AutoLabSettings, trinity: TrinitySettings, nova: NovaSettings, groupManager: GroupManagerSettings, dispatch: DispatchSettings, gateDispatch: GateDispatchSettings, ggSpinner: GgSpinnerSettings, auction: AuctionSettings, eventConfig: EventConfigSettings, customEvents: CustomEventsSettings, assembly: AssemblySettings, upgrade: UpgradeSettings, autoLoadout: AutoLoadoutSettings, urgentQuest: UrgentQuestSettings, };

@@ -6,6 +6,7 @@ import type { AutoCpuSettings } from "../generated/AutoCpuSettings";
 import type { AutoLabSettings } from "../generated/AutoLabSettings";
 import type { CaptainView } from "../generated/CaptainView";
 import { useClient } from "../client";
+import type { AvoidNpcSettings } from "../generated/AvoidNpcSettings";
 import type { CrowdSettings } from "../generated/CrowdSettings";
 import type { EventConfigSettings } from "../generated/EventConfigSettings";
 import type { EventEntry } from "../generated/EventEntry";
@@ -37,6 +38,7 @@ import {
   SubLabel,
   TableHead,
   Table,
+  Toggles,
   cellSmall,
 } from "./fields";
 import { Abilities, LearnedRanges } from "./abilities";
@@ -65,6 +67,7 @@ type Edited =
   | "autoLoadout"
   | "ammoRules"
   | "autoLab"
+  | "avoidNpcs"
   | "bonusCalendar"
   | "crowd"
   | "customEvents"
@@ -251,6 +254,20 @@ export function BehavioursPage({
       on: b.crowd.enabled,
       turn: (enabled) => edit("crowd")({ enabled }),
       settings: <Crowd value={b.crowd} set={edit("crowd")} />,
+    },
+    {
+      name: "Avoid NPCs",
+      about: "Keeps the ship away from the chosen NPCs",
+      info: "behaviours.avoidNpcs.enabled",
+      on: b.avoidNpcs.enabled,
+      turn: (enabled) => edit("avoidNpcs")({ enabled }),
+      settings: (
+        <AvoidNpcs
+          value={b.avoidNpcs}
+          table={Object.keys(profile.npcKiller.npcs)}
+          set={edit("avoidNpcs")}
+        />
+      ),
     },
     {
       name: "Custom Events",
@@ -973,6 +990,38 @@ function Crowd({ value: c, set }: { value: CrowdSettings; set: Setter<CrowdSetti
       <Checkbox checked={c.runConfig} onChange={(runConfig) => set({ runConfig })}>
         Use run config while avoiding
       </Checkbox>
+    </>
+  );
+}
+
+function AvoidNpcs({
+  value: a,
+  table,
+  set,
+}: {
+  value: AvoidNpcSettings;
+  /** The NPC table's keys. */
+  table: string[];
+  set: Setter<AvoidNpcSettings>;
+}) {
+  const names = [...new Set([...table, ...a.npcs])].toSorted((x, y) => x.localeCompare(y));
+  return (
+    <>
+      <Toggles
+        label="NPCs"
+        options={names}
+        name={(n) => n}
+        value={a.npcs}
+        onToggle={(n, on) => set((now) => ({ npcs: withItem(now.npcs, n, on) }))}
+      />
+      <NumberField
+        label="Distance"
+        value={a.distance}
+        min={500}
+        max={5000}
+        step={100}
+        onCommit={(distance) => set({ distance })}
+      />
     </>
   );
 }

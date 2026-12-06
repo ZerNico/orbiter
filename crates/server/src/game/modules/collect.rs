@@ -5,6 +5,7 @@ use orbiter_protocol::CollectBoxRequest;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::api::{BoxSettings, Profile, ShipKind};
+use crate::game::behaviours::avoid_npcs;
 use crate::game::bot::{Module, Orders};
 use crate::game::geometry::{Nearest, distance};
 use crate::game::items::CLOAK;
@@ -559,6 +560,7 @@ pub(crate) fn collectable<'w>(
             && !avoided.is_some_and(|z| z.contains(at, size))
             && !zones.iter().any(|z| z.contains(point))
             && !danger.iter().any(|&d| distance(d, at) < DANGER)
+            && !avoid_npcs::near_avoided(world, profile, at)
             && pathfinder::closest_distance(areas, at, size) <= REACHABLE
             && !(settings.ignore_contested && contested(world, at, ours, hero.speed, now))
     };

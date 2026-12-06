@@ -9,6 +9,7 @@ use super::Patrol;
 use super::gate_combat::{self, GateTuning, edge_distance, flee_corner_distance};
 use super::pvp;
 use crate::api::{Formation, NpcFlag, NpcRow, Profile, ShipMode};
+use crate::game::behaviours::avoid_npcs;
 use crate::game::behaviours::safety::drag_spot;
 use crate::game::bot::{Fire, Module, Orders, Select};
 use crate::game::condition;
@@ -1017,7 +1018,8 @@ impl NpcKiller {
             && !ish
             && !ship.name.contains("Rabbit")
             && row.kill
-            && !flags.contains(&NpcFlag::Avoid)
+            && !avoid_npcs::avoids(profile, &ship.name)
+            && !avoid_npcs::near_avoided(world, profile, at)
             && (!flags.contains(&NpcFlag::LeechOnly) || leech(world, now))
             && (flags.contains(&NpcFlag::IgnoreOwnership) || free(world, ship, now))
             && preferred_ok
@@ -1802,6 +1804,29 @@ mod tests {
             },
         );
         (world, profile)
+    }
+
+    /// With Avoid NPCs on, a listed NPC is never a target, nor one within its distance.
+    #[test]
+    fn an_npc_avoid_npcs_lists_and_those_near_it_are_never_targets() {
+        let (world, mut profile) = world();
+        let lordakia = "-=[ Lordakia ]=-".to_owned();
+        let row = NpcRow {
+            kill: true,
+            ..NpcRow::default()
+        };
+        profile.npc_killer.npcs.insert(lordakia.clone(), row);
+        profile.behaviours.avoid_npcs.npcs = vec![lordakia];
+        let k = NpcKiller::new(1);
+        let eligible = |profile: &Profile, id: i32| {
+            let areas = pathfinder::obstacles(&world, profile);
+            k.eligible(&world, profile, &world.ships[&id], &areas, 0)
+        };
+        assert!(eligible(&profile, 3) && eligible(&profile, 1));
+        profile.behaviours.avoid_npcs.enabled = true;
+        assert!(!eligible(&profile, 3));
+        assert!(!eligible(&profile, 1));
+        assert!(eligible(&profile, 2));
     }
 
     #[test]
