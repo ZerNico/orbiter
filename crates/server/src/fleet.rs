@@ -1574,6 +1574,8 @@ impl Fleet {
             live.drop_connection();
             live.game = None;
             live.faction = faction;
+            // A failed join is a lost connection: tried again, not left offline.
+            live.lost_since.get_or_insert_with(Instant::now);
             let task = self.sign_in_task(&state, id, Some(map), Duration::ZERO);
             state.live_mut(id).task = task;
             self.upserted(&state, id);
@@ -2567,6 +2569,10 @@ mod tests {
                 map_server: format!("127.0.0.1:{}", game_server().await),
                 hangars: Vec::new(),
             };
+            // Map 13's server can't be reached.
+            if map == Some(13) {
+                return Err(LoginError::Network("connection refused".into()));
+            }
             if let Some(dosid) = saved.filter(|d| d.dosid != "old") {
                 return Ok((dosid, session));
             }
@@ -3988,6 +3994,29 @@ mod tests {
         assert_eq!(account.session.unwrap().map_id, 5);
         // The new connection goes on with the account's clock, so the bot's times stay in order.
         assert_eq!(connection(&fleet).1, clock);
+        fleet
+            .call(Call::DisconnectAccount { id: id.clone() })
+            .unwrap();
+        fleet.call(Call::DisconnectAccount { id }).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_jump_whose_server_cant_be_reached_joins_again() {
+        let dir = TestDir::new();
+        let fleet = fleet_at(&dir).await;
+        let id = create(&fleet, password(Some("pw"), AccountOptions::default()));
+        fleet.call(Call::StartAccount { id: id.clone() }).unwrap();
+        assert_eq!(settled(&fleet, &id).await.status, AccountStatus::Running);
+        let number = (fleet.state.lock().unwrap().live[&id].connection.as_ref())
+            .unwrap()
+            .number;
+
+        fleet.game_ended(&id, number, Problem::ServerChange(13));
+        let problem = until_some("the join to fail", || view(&fleet, &id).problem).await;
+        let account = view(&fleet, &id);
+        assert_eq!(account.status, AccountStatus::Connecting, "{problem}");
+        assert!(account.running);
+        assert_eq!(settled(&fleet, &id).await.status, AccountStatus::Running);
         fleet
             .call(Call::DisconnectAccount { id: id.clone() })
             .unwrap();
