@@ -74,6 +74,13 @@ pub fn lots(world: &World) -> i64 {
     world.ores.get(&PALLADIUM).copied().unwrap_or(0) / LOT * LOT
 }
 
+/// Whether [`lots`] can be judged: the ores are known, or the cargo holds less than a lot of
+/// anything (the server needn't send the ores on a connection where none changes).
+fn lots_known(world: &World) -> bool {
+    world.ores_known
+        || (world.hero.as_ref()).is_some_and(|h| h.cargo_max > 0 && i64::from(h.cargo) < LOT)
+}
+
 /// Where travel takes the ship: the collect ship to 5-3, the sell ship to 5-2 (to log out in its
 /// base, if so set), else the working map.
 pub fn travel_target(world: &World, profile: &Profile, now: Ms) -> Option<u32> {
@@ -141,10 +148,12 @@ pub struct Palladium {
     farm: KillCollect,
     asked_at: Option<Ms>,
     said: Option<Role>,
-    /// Since when the cargo is known on this connection.
+    /// Since when the palladium aboard is known on this connection ([`lots_known`]).
     cargo_since: Option<Ms>,
     /// The way to the logout spot said.
     said_spot: bool,
+    /// Why the sell ship isn't switching back yet, said once each.
+    waiting: Option<&'static str>,
 }
 
 impl Palladium {
@@ -155,7 +164,16 @@ impl Palladium {
             said: None,
             cargo_since: None,
             said_spot: false,
+            waiting: None,
         }
+    }
+
+    /// The sell ship holds for `why` (none: it doesn't); each new reason said once.
+    fn wait(&mut self, why: Option<&'static str>) {
+        if why.is_some() && why != self.waiting {
+            tracing::info!("palladium: sell ship waiting: {}", why.unwrap_or_default());
+        }
+        self.waiting = why;
     }
 
     /// To the ship in hangar `to`; `safety`: flown to safety before logging out, else logged out
@@ -192,7 +210,10 @@ impl Module for Palladium {
     fn tick(&mut self, world: &World, profile: &Profile, now: Ms, orders: &mut Orders) {
         let p = &profile.palladium;
         let role = role(world, profile, now);
-        if world.ores_known {
+        if role != Role::Sell {
+            self.waiting = None;
+        }
+        if lots_known(world) {
             self.cargo_since.get_or_insert(now);
         }
         let Some((sell, collect)) = hangars(world, profile) else {
@@ -264,15 +285,26 @@ impl Module for Palladium {
                 // (from the 5-2 base, if so set: the logout flies there).
                 let there = !p.sell_ship_logout_in_base || world.map_id == Some(SELL_MAP);
                 let settled = self.cargo_since.is_some_and(|at| now >= at + SETTLE);
-                if lots(world) == 0 && settled && there {
+                let in_peace = world.hero.as_ref().is_some_and(|h| h.in_peace_area);
+                // The cargo settling is a moment's wait, not said.
+                let why = if !there {
+                    Some("not on 5-2 yet")
+                } else if lots(world) > 0 {
+                    Some("palladium aboard, for the Ore Seller")
+                } else if !lots_known(world) {
+                    Some("no ore count from the server yet")
+                } else if !settled {
+                    None
+                } else if self.hold_for_attacker(!in_peace, world, profile, now, orders) {
                     // An attacker fought off before logging out, out of a peace area.
-                    let in_peace = world.hero.as_ref().is_some_and(|h| h.in_peace_area);
-                    if !self.hold_for_attacker(!in_peace, world, profile, now, orders) {
-                        // Into the 5-2 base first if so set, else where it stands.
-                        let safety = p.sell_ship_logout_in_base;
-                        self.switch(collect, safety, "sell ship done", now, orders);
-                    }
-                }
+                    Some("fighting off an attacker")
+                } else {
+                    // Into the 5-2 base first if so set, else where it stands.
+                    let safety = p.sell_ship_logout_in_base;
+                    self.switch(collect, safety, "sell ship done", now, orders);
+                    None
+                };
+                self.wait(why);
             }
         }
     }
@@ -291,10 +323,16 @@ impl Module for Palladium {
         }
     }
 
+    /// What the sell ship waits for, if anything.
+    fn status(&self, _: &Profile) -> Option<String> {
+        self.waiting.map(|why| format!("Sell ship waiting: {why}"))
+    }
+
     fn joined(&mut self) {
         self.asked_at = None;
         self.cargo_since = None;
         self.said_spot = false;
+        self.waiting = None;
         self.farm.release_attacker();
     }
 }
@@ -394,6 +432,40 @@ mod tests {
         w.hangar_blocked_until = Some(300_000);
         assert_eq!(role(&w, &profile, 250_000), Role::Single);
         assert_eq!(role(&w, &profile, 300_000), Role::Collect);
+    }
+
+    #[test]
+    fn the_sell_ship_without_an_ore_count_switches_back_on_a_cargo_under_a_lot() {
+        let profile = profile();
+        // Docked on 5-2 after a map change or a login: 12 in the cargo, and the server sent no
+        // ore count on this connection.
+        let mut w = with_hero(ShipInitializationCommand {
+            userId: 7,
+            mapId: 92,
+            factionId: 1,
+            cargoSpace: 4988,
+            cargoSpaceMax: 5000,
+            ..Default::default()
+        });
+        w.hangar = Some(2);
+        w.hangars = [1, 2].map(|h| (h, String::new())).into();
+        w.hero.as_mut().unwrap().in_peace_area = true;
+        assert!(!w.ores_known);
+        let mut module = Palladium::new(1);
+        assert_eq!(orders_of(&mut module, &w, &profile, 1000).hangar, None);
+        assert_eq!(module.status(&profile), None);
+        assert_eq!(
+            orders_of(&mut module, &w, &profile, 6000).hangar,
+            Some((1, true))
+        );
+        // A lot's worth or more of something unknown: held, and the reason shown.
+        w.hero.as_mut().unwrap().cargo = 300;
+        let mut module = Palladium::new(1);
+        assert_eq!(orders_of(&mut module, &w, &profile, 60_000).hangar, None);
+        assert_eq!(
+            module.status(&profile).as_deref(),
+            Some("Sell ship waiting: no ore count from the server yet")
+        );
     }
 
     #[test]
