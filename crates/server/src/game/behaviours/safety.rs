@@ -191,6 +191,8 @@ struct FarSide {
     arrived: Option<(Ms, i64)>,
     /// On the way back to `from`.
     back: bool,
+    /// Fled from an enemy: not back before it's forgotten (Remember enemies).
+    until: Ms,
 }
 
 /// The map's portals safety would flee through by default: its own company's, to a known map,
@@ -585,6 +587,10 @@ impl Safety {
             orders.jump = true;
             self.jumped_at = Some(now);
             if let Some(from) = world.map_id {
+                let until = (self.remembered.values().copied())
+                    .filter(|&until| until > now)
+                    .max()
+                    .unwrap_or(0);
                 self.far_side.get_or_insert(FarSide {
                     from,
                     stay,
@@ -592,6 +598,7 @@ impl Safety {
                     jumped: now,
                     arrived: None,
                     back: false,
+                    until,
                 });
             }
         }
@@ -630,6 +637,29 @@ impl Safety {
             return Some(false);
         }
         let to = world.map_id.map_or_else(String::new, map_name);
+        // Fled from an enemy: kept here (repairing) until it's forgotten, not back into it.
+        if now < far.until {
+            if self.far_side.is_some_and(|f| f.arrived.is_none()) {
+                tracing::info!(
+                    "safety: Jumped clear to map {to} from an enemy - staying {}s before map {}",
+                    (far.until - now) / 1000,
+                    map_name(far.from)
+                );
+            }
+            if let Some(f) = &mut self.far_side {
+                f.arrived.get_or_insert((now, hero.hitpoints));
+            }
+            if self.under_attack(world, profile, now) {
+                tracing::info!(
+                    "safety: Taking damage on the far side - letting safety re-evaluate on map {to}"
+                );
+                self.far_side = None;
+                self.reset();
+                return None;
+            }
+            self.second(world, profile, now);
+            return Some(false);
+        }
         if !far.stay {
             tracing::info!(
                 "safety: Jumped clear to map {to} - returning to map {}",
@@ -1687,15 +1717,21 @@ mod tests {
         let mut orders = Orders::default();
         assert!(!safety.tick(&world, &profile, 0, &mut orders));
         assert!(orders.jump);
-        // Through and clear: straight back, the safety holding the ship on the way.
+        // Through and clear: it stays until the enemy's forgotten, not back into it…
         world.map_id = Some(901);
         world.ships.clear();
         assert!(!safety.tick(&world, &profile, 2000, &mut Orders::default()));
+        assert_eq!(safety.returning(), None);
+        let forgotten = secs(profile.running.remember_enemies_s) + 1000;
+        assert!(!safety.tick(&world, &profile, forgotten - 2000, &mut Orders::default()));
+        assert_eq!(safety.returning(), None);
+        // …then back, the safety holding the ship on the way.
+        assert!(!safety.tick(&world, &profile, forgotten, &mut Orders::default()));
         assert_eq!(safety.returning(), Some(900));
         // No way back known: it stays there.
         safety.stay_here();
         assert_eq!(safety.returning(), None);
-        assert!(safety.tick(&world, &profile, 2100, &mut Orders::default()));
+        assert!(safety.tick(&world, &profile, forgotten + 100, &mut Orders::default()));
 
         // Set to never jump there, it waits on the portal.
         world.map_id = Some(900);
@@ -1723,6 +1759,8 @@ mod tests {
         world.hero.as_mut().unwrap().motion = Motion::still(2000, 1000);
         fire(&mut world, 9, 2, 0);
         let mut profile = Profile::default();
+        // The enemy forgotten at once: the place's mode alone.
+        profile.running.remember_enemies_s = 0;
         profile.safety.repair_config.config = 2;
         profile.safety_places.insert(
             900,
@@ -1757,7 +1795,8 @@ mod tests {
         world.map_id = Some(900);
         world.hero.as_mut().unwrap().motion = Motion::still(2000, 1000);
         fire(&mut world, 9, 2, 0);
-        let profile = Profile::default();
+        let mut profile = Profile::default();
+        profile.running.remember_enemies_s = 0;
         let mut safety = Safety::new(1);
         safety.tick(&world, &profile, 0, &mut Orders::default());
         world.map_id = Some(901);
