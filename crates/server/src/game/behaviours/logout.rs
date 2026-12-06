@@ -107,10 +107,12 @@ impl Logout {
             orders.move_to = Some(exit);
             return false;
         }
-        // At a safe place: in a peace area, docked, by the base or the portal.
+        // At a safe place: in a peace area, docked (a station's dock: the 5-2 pirate base isn't
+        // a base it knows), by the base or the portal.
         let safe = self.here
             || hero.in_peace_area
             || hero.in_station
+            || world.equip_ready
             || place.is_some_and(|p| distance(here, p.at) < p.reach());
         let timed_out = now.saturating_sub(started) >= SAFETY_TIMEOUT;
         // The safety flies or waits somewhere: left to it, unless that's safe or it takes long.
@@ -344,6 +346,18 @@ mod tests {
         world.hero.as_mut().unwrap().motion = Motion::still(5000, 1000);
         assert!(!tick(&mut logout, &world, false, 2000).0.logout);
         assert!(tick(&mut logout, &world, false, 5000).0.logout);
+    }
+
+    /// The 5-2 pirate base isn't a base it knows: docked there, it logged out at a portal.
+    #[test]
+    fn docked_it_logs_out_where_it_stands() {
+        let mut world = world(false);
+        portal(&mut world);
+        world.equip_ready = true;
+        let mut logout = Logout::default();
+        let (orders, _) = tick(&mut logout, &world, false, 0);
+        assert_eq!((orders.move_to, orders.logout), (None, false));
+        assert!(tick(&mut logout, &world, false, 3000).0.logout);
     }
 
     #[test]
