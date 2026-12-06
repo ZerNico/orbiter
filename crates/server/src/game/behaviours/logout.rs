@@ -100,6 +100,13 @@ impl Logout {
                 return now > sent + countdown + ANSWER_MARGIN;
             }
         }
+        // In a zone that hurts (5-3's palladium field drains the shield, then the hull), every
+        // hit breaks the logout off: out of it first, wherever the logout is to be.
+        if !escaping && let Some(exit) = zone_exit(world, here) {
+            self.peace_since = None;
+            orders.move_to = Some(exit);
+            return false;
+        }
         // At a safe place: in a peace area, docked, by the base or the portal.
         let safe = self.here
             || hero.in_peace_area
@@ -146,6 +153,61 @@ impl Logout {
         }
         false
     }
+}
+
+/// Out of the zone that hurts the ship standing at `here` (damage, radiation): the nearest
+/// point past its edge, by its bounding box; none when in no such zone.
+fn zone_exit(world: &World, here: (i32, i32)) -> Option<(i32, i32)> {
+    use crate::api::ZoneShape;
+    /// This far past the edge.
+    const PAST: i32 = 300;
+    let (x, y) = here;
+    let (w, h) = world.size();
+    let zone = (world.zones.values())
+        .filter(|z| z.active && !z.inverted && matches!(z.kind.as_str(), "damage" | "radiation"))
+        .find_map(|z| match &z.shape {
+            ZoneShape::Polygon { points } if !points.is_empty() => {
+                let xs = points.iter().map(|p| p.x);
+                let ys = points.iter().map(|p| p.y);
+                let (x1, x2) = (xs.clone().min()?, xs.max()?);
+                let (y1, y2) = (ys.clone().min()?, ys.max()?);
+                (x1..=x2).contains(&x).then_some(())?;
+                (y1..=y2).contains(&y).then_some(())?;
+                Some((x1, y1, x2, y2))
+            }
+            ZoneShape::Circle {
+                x: cx,
+                y: cy,
+                radius,
+            } => {
+                let d = f64::from(x - cx).hypot(f64::from(y - cy));
+                (d < f64::from(*radius)).then_some(())?;
+                let r = f64::from(radius + PAST);
+                let (dx, dy) = if d < 1.0 {
+                    (1.0, 0.0)
+                } else {
+                    (f64::from(x - cx) / d, f64::from(y - cy) / d)
+                };
+                let p = (cx + (dx * r) as i32, cy + (dy * r) as i32);
+                Some((p.0, p.1, p.0, p.1))
+            }
+            ZoneShape::Polygon { .. } => None,
+        })?;
+    let (x1, y1, x2, y2) = zone;
+    if (x1, y1) == (x2, y2) {
+        return Some((x1.clamp(0, w), y1.clamp(0, h)));
+    }
+    // The nearest edge that isn't the map's border.
+    [
+        (x - x1, (x1 - PAST, y)),
+        (x2 - x, (x2 + PAST, y)),
+        (y - y1, (x, y1 - PAST)),
+        (y2 - y, (x, y2 + PAST)),
+    ]
+    .into_iter()
+    .filter(|(_, (px, py))| (0..=w).contains(px) && (0..=h).contains(py))
+    .min_by_key(|(d, _)| *d)
+    .map(|(_, p)| p)
 }
 
 /// Where to log out: the nearest base (a base asset, or a space station's peace area), else
@@ -292,6 +354,36 @@ mod tests {
         assert_eq!((orders.move_to, orders.logout), (None, false));
         let (orders, _) = tick(&mut logout, &world, false, 3000);
         assert_eq!((orders.move_to, orders.logout), (None, true));
+    }
+
+    /// 5-3's palladium field drains the ship, and every hit broke the logout off (seen live:
+    /// a hangar switch that never logged out).
+    #[test]
+    fn in_a_damage_zone_it_leaves_it_before_logging_out_even_where_it_stands() {
+        let mut world = world(false);
+        world.apply(
+            &Message::MapAddPOICommand(MapAddPOICommand {
+                poiId: "ShieldDamage".into(),
+                poiType: Some(Box::new(POITypeModule {
+                    typeValue: POIType::DAMAGE,
+                })),
+                shape: ShapeType::RECTANGLE,
+                shapeCoordinates: vec![500, 800, 3000, 800, 3000, 5000, 500, 5000],
+                active: true,
+                ..Default::default()
+            }),
+            0,
+        );
+        let mut logout = Logout::new(true);
+        // Out by the nearest edge (the top, 200 off), 300 past it.
+        let (orders, _) = tick(&mut logout, &world, false, 0);
+        assert_eq!((orders.move_to, orders.logout), (Some((1000, 500)), false));
+        let (orders, _) = tick(&mut logout, &world, false, 3000);
+        assert!(!orders.logout);
+        // Out of it, quiet: the logout.
+        world.hero.as_mut().unwrap().motion = Motion::still(1000, 500);
+        assert!(!tick(&mut logout, &world, false, 4000).0.logout);
+        assert!(tick(&mut logout, &world, false, 7000).0.logout);
     }
 
     #[test]
