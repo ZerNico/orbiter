@@ -178,9 +178,11 @@ impl QuestGiver {
             return false;
         }
         // The Quest module's quests to take, available, while there are slots: the best fit.
-        let ticked = (profile.module == crate::api::ModuleKind::Quest)
-            .then_some(profile.quest.take.as_slice())
-            .unwrap_or_default();
+        let ticked = if profile.module == crate::api::ModuleKind::Quest {
+            profile.quest.take.as_slice()
+        } else {
+            &[]
+        };
         let take = pick(world, ticked, &self.taken);
         let slots = world.quest_slots.is_none_or(|n| n > 0);
         let take = take.filter(|_| slots);
