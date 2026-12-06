@@ -1,11 +1,12 @@
-//! The Quest Module: works the missions the account already holds, all at once, never accepting
-//! or aborting one. Every open kill and collect condition of every quest held is something Kill
-//! & Collect goes for (the NPCs named by `game.xml`'s ids, bonus or cargo boxes, ore) while it can
-//! be done on the map the ship is on. Only when nothing held can be done there does it move: to
-//! the map where the most open conditions can be done (its own company's first, then the nearest),
-//! a condition's own map counting for it alone; the working map instead, if respected. One of the
-//! quests progressed is selected in the HUD (three asks each, then left unselected). Push
-//! missions are worked once no other quest is. The server completes a quest by itself. With
+//! The Quest Module: works the missions the account already holds, never accepting or aborting
+//! one. Only the quest selected in the HUD counts a kill, so one is led with at a time: of the
+//! quests that can be done on the map the ship is on, the HUD's, else the one led with, else the
+//! lowest; it's selected (three asks each, then left unselected) and its open kill and collect
+//! conditions here are what Kill & Collect goes for (the NPCs named by `game.xml`'s ids, bonus or
+//! cargo boxes, ore). Only when nothing held can be done there does it move: to the map where the
+//! most open conditions can be done (its own company's first, then the nearest), a condition's
+//! own map counting for it alone; the working map instead, if respected. Push missions are worked
+//! once no other quest is. The server completes a quest by itself. With
 //! nothing to work, it waits at the nearest portal safety would flee through, else any.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -1222,20 +1223,20 @@ impl Module for QuestModule {
         if worked.is_empty() {
             worked = all.iter().collect();
         }
+        // Only the quest selected in the HUD counts a kill (seen live: five held, one moved), so
+        // only the lead's conditions here are gone for; holding several saves the giver trips.
+        let ids: BTreeSet<i32> = worked.iter().map(|n| n.quest).collect();
+        let lead = self.pick(world, &ids);
+        self.lead_with(world, lead);
         let mut t = Targets::default();
-        for q in &field {
+        if let Some(q) = field.iter().find(|q| Some(q.id) == lead) {
             let mine: BTreeSet<i32> = (worked.iter())
                 .filter(|n| n.quest == q.id)
                 .map(|n| n.condition)
                 .collect();
-            if !mine.is_empty() {
-                t.merge(targets_of(q, &|c| mine.contains(&c.id)));
-            }
+            t.merge(targets_of(q, &|c| mine.contains(&c.id)));
         }
         self.retarget(t);
-        let ids: BTreeSet<i32> = worked.iter().map(|n| n.quest).collect();
-        let lead = self.pick(world, &ids);
-        self.lead_with(world, lead);
         self.line = Some(line(&field));
         let said = format!(
             "working {ids:?}: kill {:?}{}, collect {:?}, on {:?}",
@@ -1290,8 +1291,7 @@ impl Module for QuestModule {
             }
             return;
         };
-        // The quest led with selected in the HUD, as the client tracks one; every quest held
-        // counts its kills meanwhile.
+        // The quest led with selected in the HUD: only the selected quest counts a kill.
         if world.quest_privileged == Some(id) {
             self.select = (None, 0);
         } else if self.only.is_none() && !self.unselected.contains(&id) {
@@ -1554,9 +1554,10 @@ mod tests {
         let (profile, atlas) = (Profile::default(), Atlas::known());
         let mut module = QuestModule::new(1);
         assert_eq!(module.travel(&world, &profile, &atlas, 0), Some(3));
+        // Only the HUD's quest counts a kill: its Saimons are gone for, led with, nothing to
+        // select.
         let t = module.targets();
-        assert_eq!(Vec::from_iter(t.kill.clone()), ["lordakia", "saimon"]);
-        // The HUD's quest is one of them: led with, nothing to select.
+        assert_eq!(Vec::from_iter(t.kill.clone()), ["saimon"]);
         assert_eq!(module.lead(), Some(8));
         assert_eq!(
             module.line.as_deref(),
@@ -1565,14 +1566,19 @@ mod tests {
         let mut orders = Orders::default();
         module.tick(&world, &profile, 0, &mut orders);
         assert!(orders.requests.is_empty());
+        // That one done: the Lordakias here next, selecting their quest.
+        done(world.quests.get_mut(&8).unwrap());
+        assert_eq!(module.travel(&world, &profile, &atlas, 600), Some(3));
+        assert_eq!(Vec::from_iter(module.targets().kill.clone()), ["lordakia"]);
+        assert_eq!(module.lead(), Some(7));
         // Those done: off to 1-1 for the Streuners, selecting that one.
         done(world.quests.get_mut(&7).unwrap());
         done(world.quests.get_mut(&8).unwrap());
-        assert_eq!(module.travel(&world, &profile, &atlas, 1000), Some(1));
+        assert_eq!(module.travel(&world, &profile, &atlas, 1200), Some(1));
         assert_eq!(Vec::from_iter(module.targets().kill.clone()), ["streuner"]);
         assert_eq!(module.lead(), Some(9));
         let mut orders = Orders::default();
-        module.tick(&world, &profile, 1000, &mut orders);
+        module.tick(&world, &profile, 1200, &mut orders);
         assert_eq!(orders.requests, [requests::track_quest(9)]);
     }
 
