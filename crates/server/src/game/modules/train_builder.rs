@@ -10,8 +10,10 @@
 //!   (a quest giver on x-4, x-8, x-5) and worked step by step on its map, the kill-players ones as
 //!   push quests; at the end, it waits at the x-8 center. With no mission it can take or work
 //!   (locked below the level it needs, or not on offer), easy NPC-kill quests from the home giver
-//!   fill the gap, else anything killed on the home x-3; the missions come back once the level is
-//!   reached or the list offers them.
+//!   fill the gap: as many as there are free slots, taken in one visit, worked all at once, handed
+//!   in together; else anything killed on the home x-3. The missions come back once the level is
+//!   reached or the list offers them; short of slots for them, the kill quests it took are
+//!   finished when nearly done and cancelled otherwise.
 //! - Prometheus quests: 117041 to 117050, each taken at the x-8 center and worked on the x-BL,
 //!   ore upgrades in the lab included; Safe mode backs off to a portal while shooting.
 //! - Afterwards: the Quest module on the missions the account holds, on its own map and push
@@ -50,11 +52,15 @@ const FOLLOW_UPS: [i32; 3] = [105003, 105005, 105007];
 const STARTER: i16 = 1;
 const AVAILABLE: i16 = 1;
 const COMPLETED: i16 = 3;
-/// Accepts and selections: this far apart, given up after so many.
+/// Accepts, selections and cancels: this far apart, given up after so many.
 const RESEND: Ms = 5000;
 const ACCEPT_GAP: Ms = 2000;
 const MAX_ACCEPTS: u32 = 5;
 const MAX_SELECTS: u32 = 3;
+const MAX_CANCELS: u32 = 3;
+/// A gap kill quest this near done (kills left, on the map the ship is on) is finished before
+/// the missions, not cancelled.
+const NEARLY_DONE: i64 = 2;
 /// A visit to a giver asked again after this long (the crew's visit over, not in range).
 const VISIT_AGAIN: Ms = 20_000;
 /// The list at a giver awaited this long before it's read as having nothing on offer.
@@ -323,6 +329,10 @@ enum Plan {
         map: Option<u32>,
         select: bool,
     },
+    /// The gap's kill quests, worked all at once by the Quest module on the maps it picks.
+    Fill {
+        quests: Vec<i32>,
+    },
     /// An ore upgrade in the lab: slot (0 lasers, 1 rockets), `OreType`.
     Upgrade {
         quest: i32,
@@ -376,10 +386,15 @@ pub struct TrainBuilder {
     locked: BTreeMap<i32, u32>,
     /// How many quests were held at the last plan.
     held: usize,
-    /// The 7 - 17 gap: what it says it's doing; the kill quests it took; the level the home giver's
-    /// offers were last read in full at.
+    /// The 7 - 17 gap: what it says it's doing; the kill quests it took (only these are ever
+    /// cancelled); the level the home giver's offers were last read in full at.
     gap: Option<String>,
     fillers: BTreeSet<i32>,
+    /// Gap kill quests to cancel (room for the missions) and why; the cancels sent: when last, how
+    /// many.
+    cancel: BTreeSet<i32>,
+    cancel_why: String,
+    cancels: BTreeMap<i32, (Ms, u32)>,
     infos_read_at: Option<u32>,
     /// The kill quests the home giver last offered: off the giver (each map a new connection,
     /// a new world) the list has the running quests only, and these would read as none.
@@ -427,6 +442,9 @@ impl TrainBuilder {
             held: 0,
             gap: None,
             fillers: BTreeSet::new(),
+            cancel: BTreeSet::new(),
+            cancel_why: String::new(),
+            cancels: BTreeMap::new(),
             infos_read_at: None,
             offers: BTreeSet::new(),
             accepts: (0, 0, 0),
@@ -487,6 +505,7 @@ impl TrainBuilder {
             },
             respect_working_map,
             working_map,
+            maps: Vec::new(),
         }
     }
 
@@ -496,6 +515,9 @@ impl TrainBuilder {
             return Plan::Idle("waiting for the ship".into());
         };
         self.gap = None;
+        self.cancel.clear();
+        self.fillers
+            .retain(|id| !world.completed_quests.contains(id));
         // A quest held is done: its slot is free for those it couldn't take.
         if world.quests.len() < self.held {
             self.unavailable.clear();
@@ -866,10 +888,11 @@ impl TrainBuilder {
                 };
             }
             if !self.gone(world, MISSION_101001, level) {
-                return Plan::Giver {
+                let take = Plan::Giver {
                     map: x4,
                     take: Some(MISSION_101001),
                 };
+                return self.room(world, profile, level, faction, 1, take);
             }
             // Locked below a level: the gap until then. Not on offer: passed over, as before.
             waited = true;
@@ -896,10 +919,14 @@ impl TrainBuilder {
                 .find(|id| !running(id) && !self.gone(world, **id, level))
                 .copied();
             if let Some(id) = takeable {
-                return Plan::Giver {
+                let needed = (open.iter())
+                    .filter(|id| !running(id) && !self.gone(world, **id, level))
+                    .count();
+                let take = Plan::Giver {
                     map: center,
                     take: Some(id),
                 };
+                return self.room(world, profile, level, faction, needed, take);
             }
             for q in batch
                 .steps
@@ -977,7 +1004,9 @@ impl TrainBuilder {
         plan
     }
 
-    /// What fills the gap, and its words.
+    /// What fills the gap, and its words: the easy kill quests held worked all at once; once none
+    /// is left to work, those done handed in and the free slots filled in the same visit; at the
+    /// home giver anyway, the same.
     fn filler(
         &mut self,
         world: &World,
@@ -991,50 +1020,67 @@ impl TrainBuilder {
         // Taken: no longer on offer (one not on offer after all is `unavailable`).
         self.offers.retain(|id| !world.quests.contains_key(id));
         let easy = |q: &Quest| filler_map(q, profile, level, faction);
-        // A kill quest held (taken here or by hand), easiest first.
-        let held = (world.quests.values())
+        // The kill quests held (taken here or by hand) and their maps; those taken here done.
+        let held: BTreeMap<i32, u32> = (world.quests.values())
             .filter(|q| !mission(q.id) && !self.skipped.contains(&q.id))
-            .filter_map(|q| Some((easy(q)?, q.id)))
-            .min();
-        if let Some((map, quest)) = held {
-            return (
-                Plan::Work {
-                    quest,
-                    map: Some(map),
-                    select: true,
-                },
-                format!("working kill quest {quest}"),
-            );
+            .filter_map(|q| Some((q.id, easy(q)?)))
+            .collect();
+        let done: Vec<i32> = (world.quests.values())
+            .filter(|q| self.fillers.contains(&q.id) && handed_in(q))
+            .map(|q| q.id)
+            .collect();
+        let giver = |take| Plan::Giver { map: home, take };
+        let hand_in = |done: &[i32]| (giver(None), format!("handing in kill quests {done:?}"));
+        let read = self.infos_read_at == Some(level);
+        let at_home = world.map_id == Some(home) && !world.quest_givers.is_empty();
+        if at_home && read {
+            if !done.is_empty() {
+                return hand_in(&done);
+            }
+            if let Some(id) = self.offer(world, profile, &held, level, faction) {
+                self.fillers.insert(id);
+                return (giver(Some(id)), format!("taking kill quest {id}"));
+            }
         }
-        // One taken here, its kills done, to hand in.
-        let hand_in = (self.fillers.iter())
-            .find(|id| world.quests.get(id).is_some_and(handed_in))
-            .copied();
-        if let Some(id) = hand_in {
-            return (
-                Plan::Giver {
-                    map: home,
-                    take: None,
-                },
-                format!("handing in kill quest {id}"),
-            );
+        if !held.is_empty() {
+            let quests: Vec<i32> = held.keys().copied().collect();
+            let words = format!("working kill quests {quests:?}");
+            return (Plan::Fill { quests }, words);
         }
-        if self.infos_read_at != Some(level) {
-            return (
-                Plan::Giver {
-                    map: home,
-                    take: None,
-                },
-                "reading the kill quests on offer".into(),
-            );
+        if !done.is_empty() {
+            return hand_in(&done);
         }
-        // One at a time, while there's a slot (the missions need theirs back).
-        let one_held = world.quests.keys().any(|id| self.fillers.contains(id));
-        let slots = world.quest_slots.is_none_or(|n| n > 0);
+        if !read {
+            return (giver(None), "reading the kill quests on offer".into());
+        }
+        if let Some(id) = self.offer(world, profile, &held, level, faction) {
+            self.fillers.insert(id);
+            return (giver(Some(id)), format!("taking kill quest {id}"));
+        }
+        let table = profile.train_builder.levels_7_17.respect_npc_table;
+        (
+            Plan::Grind { map: x3, table },
+            format!("no kill quest, killing NPCs on {}", map_name(x3)),
+        )
+    }
+
+    /// The next kill quest to take while there's a free slot: on a map one held is on first (worked
+    /// together), then the easiest (the lowest map).
+    fn offer(
+        &self,
+        world: &World,
+        profile: &Profile,
+        held: &BTreeMap<i32, u32>,
+        level: u32,
+        faction: i32,
+    ) -> Option<i32> {
+        if world.quest_slots.is_some_and(|n| n <= 0) {
+            return None;
+        }
         let live = (world.quest_list.iter())
             .filter(|(_, q)| q.status == AVAILABLE)
             .map(|(&id, _)| id);
-        let offer = (self.offers.iter().copied().chain(live))
+        (self.offers.iter().copied().chain(live))
             .filter(|id| {
                 // The list read here and now has the last word.
                 let listed = world.quest_list.get(id);
@@ -1043,24 +1089,127 @@ impl TrainBuilder {
                     && !world.quests.contains_key(id)
                     && !world.completed_quests.contains(id)
                     && !self.gone(world, *id, level)
+                    // Not taken after every accept: not again at this level, listed or not.
+                    && self.unavailable.get(id) != Some(&level)
             })
-            .filter_map(|id| Some((easy(world.quest_infos.get(&id)?)?, id)))
-            .min();
-        if let (Some((_, id)), false, true) = (offer, one_held, slots) {
-            self.fillers.insert(id);
-            return (
-                Plan::Giver {
-                    map: home,
-                    take: Some(id),
-                },
-                format!("taking kill quest {id}"),
-            );
+            .filter_map(|id| {
+                let map = filler_map(world.quest_infos.get(&id)?, profile, level, faction)?;
+                let apart = !held.values().any(|&m| m == map);
+                Some((apart, map, id))
+            })
+            .min()
+            .map(|(_, _, id)| id)
+    }
+
+    /// Room for `needed` missions before `take`: with too few free slots, the gap's kill quests it
+    /// took (never a mission or one taken by hand) are finished and handed in when nearly done
+    /// (their kills done, or two or fewer left on this map) and cancelled otherwise; `take` once
+    /// none is left, or the slots are enough.
+    fn room(
+        &mut self,
+        world: &World,
+        profile: &Profile,
+        level: u32,
+        faction: i32,
+        needed: usize,
+        take: Plan,
+    ) -> Plan {
+        let free = (world.quest_slots).map_or(needed, |n| usize::try_from(n).unwrap_or(0));
+        let ours: Vec<&Quest> = (world.quests.values())
+            .filter(|q| self.fillers.contains(&q.id) && !mission(q.id))
+            .collect();
+        if free >= needed || ours.is_empty() {
+            return take;
         }
-        let table = profile.train_builder.levels_7_17.respect_npc_table;
-        (
-            Plan::Grind { map: x3, table },
-            format!("no kill quest, killing NPCs on {}", map_name(x3)),
-        )
+        let Some(home) = home_map(faction) else {
+            return take;
+        };
+        let nearly = |q: &Quest| {
+            let left: i64 = (q.conditions.values())
+                .filter(|c| c.open() && kill_type(c.kind))
+                .map(|c| (c.goal - c.progress).max(0))
+                .sum();
+            let here = filler_map(q, profile, level, faction) == world.map_id;
+            handed_in(q) || (left <= NEARLY_DONE && here)
+        };
+        let (keep, cancel): (Vec<&Quest>, Vec<&Quest>) = ours.into_iter().partition(|q| nearly(q));
+        let missions = match &take {
+            Plan::Giver { take: Some(id), .. } => format!("mission {id}"),
+            _ => "the missions".into(),
+        };
+        self.cancel = cancel.iter().map(|q| q.id).collect();
+        self.cancel_why = format!(
+            "{missions} can be taken and {free} of {needed} slots are free: cancelling kill \
+             quests {:?} taken to fill the gap",
+            self.cancel
+        );
+        let working: Vec<i32> = (keep.iter())
+            .filter(|q| !handed_in(q))
+            .map(|q| q.id)
+            .collect();
+        let gap = if working.is_empty() && keep.is_empty() {
+            Plan::Idle(format!(
+                "making room for {missions}: cancelling kill quests"
+            ))
+        } else if working.is_empty() {
+            Plan::Giver {
+                map: home,
+                take: None,
+            }
+        } else {
+            Plan::Fill { quests: working }
+        };
+        let kept: Vec<i32> = keep.iter().map(|q| q.id).collect();
+        let said = format!(
+            "7-17: making room for {missions}: finishing kill quests {kept:?}, cancelling {:?}",
+            self.cancel
+        );
+        self.say(said.clone());
+        self.gap = Some(said);
+        gap
+    }
+
+    /// The gap's kill quests to cancel, cancelled (paced, given up after a few: then no longer
+    /// counted as its own, so the missions are taken anyway).
+    fn cancel_fillers(&mut self, world: &World, now: Ms, orders: &mut Orders) {
+        let gone: Vec<i32> = (self.cancels.keys())
+            .filter(|id| !world.quests.contains_key(id))
+            .copied()
+            .collect();
+        for id in gone {
+            self.cancels.remove(&id);
+            if self.fillers.remove(&id) {
+                self.say(format!("kill quest {id} cancelled"));
+            }
+        }
+        let cancel: Vec<i32> = (self.cancel.iter())
+            // Never a mission, never one it didn't take.
+            .filter(|id| {
+                !mission(**id) && world.quests.contains_key(id) && self.fillers.contains(id)
+            })
+            .copied()
+            .collect();
+        for id in cancel {
+            let (last, tries) = self.cancels.get(&id).copied().unwrap_or((0, 0));
+            if tries > 0 && now < last + RESEND {
+                continue;
+            }
+            if tries >= MAX_CANCELS {
+                self.say(format!(
+                    "kill quest {id} still held after {tries} QuestCancelRequests: keeping it"
+                ));
+                self.fillers.remove(&id);
+                self.cancels.remove(&id);
+                continue;
+            }
+            if tries == 0 {
+                let why = self.cancel_why.clone();
+                self.say(why);
+            }
+            self.say(format!("Sent QuestCancelRequest for kill quest {id}"));
+            orders.request(requests::cancel_quest(id));
+            self.cancels.insert(id, (now, tries + 1));
+        }
     }
 
     /// Prometheus quests: one at a time, taken at the x-8 center, worked on the x-BL.
@@ -1146,12 +1295,13 @@ impl TrainBuilder {
             self.accepts = (0, 0, 0);
             return;
         }
-        let gap = if tries == 0 {
-            0
-        } else {
-            ACCEPT_GAP.max(RESEND)
+        // Another quest's accept 2 s after the last; the same again after 5 s.
+        let gap = match (quest == id, tries) {
+            (false, _) => ACCEPT_GAP,
+            (true, 0) => 0,
+            _ => ACCEPT_GAP.max(RESEND),
         };
-        if quest != id || now >= last + gap {
+        if quest == 0 || now >= last + gap {
             self.say(format!("Sent QuestAcceptRequest for quest {id}"));
             for m in requests::accept_quest(id) {
                 orders.request(m);
@@ -1242,6 +1392,49 @@ impl TrainBuilder {
         }
     }
 
+    /// The Quest module on the gap's kill quests, on the maps they're taken for.
+    fn fill_host(&mut self, world: &World, profile: &Profile, choice: Choice, quests: &[i32]) {
+        let (level, faction) = world.hero.as_ref().map_or((0, 0), |h| (h.level, h.faction));
+        self.work.host = Some(QuestHost {
+            maps: low_maps(level, faction),
+            ..Self::quest_host(profile, choice)
+        });
+        self.work.only = Some(quests.iter().copied().collect());
+    }
+
+    /// Kills and boxes by the Quest module: a marked NPC flown to first, when none of its targets
+    /// is in sight.
+    fn field_tick(
+        &mut self,
+        world: &World,
+        profile: &Profile,
+        choice: Choice,
+        now: Ms,
+        orders: &mut Orders,
+    ) {
+        let here = world.hero_at(now);
+        let targets = self.work.targets();
+        let in_sight = (world.ships.values())
+            .any(|s| s.npc && (targets.kill_any || targets.kill.contains(&bare(&s.name))));
+        let mark = here.and_then(|h| Self::mark(world, h, now));
+        if let (Some(mark), false, None) = (mark, in_sight, world.attacking) {
+            let quest = self
+                .work
+                .lead()
+                .map_or_else(String::new, |q| format!(" for quest {q}"));
+            self.say(format!(
+                "Flying to a marked NPC at ({}, {}){quest}",
+                mark.0, mark.1
+            ));
+            orders.move_to = Some(mark);
+        } else {
+            self.work.tick(world, profile, now, orders);
+            if choice == Choice::Prometheus && profile.train_builder.prometheus.safe_mode {
+                self.safe_mode(world, now, orders);
+            }
+        }
+    }
+
     /// The running missions' objectives, a line each, at most eight.
     fn quest_lines(world: &World) -> Vec<String> {
         (world.quests.values())
@@ -1313,10 +1506,7 @@ fn filler_map(q: &Quest, profile: &Profile, level: u32, faction: i32) -> Option<
             return None;
         }
     }
-    let low: Vec<u32> = (1..=4)
-        .filter_map(|n| slot_map(n, faction))
-        .filter(|&m| level >= levels::required(m, faction, &BTreeMap::new()))
-        .collect();
+    let low = low_maps(level, faction);
     match mission_map(q) {
         Some(m) => low.contains(&m).then_some(m),
         None if t.kill.is_empty() => slot_map(HUNT_SLOT, faction).filter(|m| low.contains(m)),
@@ -1326,6 +1516,14 @@ fn filler_map(q: &Quest, profile: &Profile, level: u32, faction: i32) -> Option<
                 .find(|m| maps.iter().all(|on| on.contains(m)))
         }
     }
+}
+
+/// The company's x-1 to x-4 the hero may enter: where the gap's kill quests are worked.
+fn low_maps(level: u32, faction: i32) -> Vec<u32> {
+    (1..=4)
+        .filter_map(|n| slot_map(n, faction))
+        .filter(|&m| level >= levels::required(m, faction, &BTreeMap::new()))
+        .collect()
 }
 
 /// Its kills done, only the way back to the giver open.
@@ -1356,6 +1554,11 @@ impl Module for TrainBuilder {
             | Plan::Clan
             | Plan::Sell(_)
             | Plan::Stop => world.map_id,
+            Plan::Fill { quests } => {
+                let quests = quests.clone();
+                self.fill_host(world, profile, choice, &quests);
+                self.work.travel(world, profile, atlas, now)
+            }
             Plan::Giver { map, .. } | Plan::Fly { map, .. } | Plan::Gate { map, .. } => {
                 // The crew's visit flies to a giver; here only once in its range.
                 if matches!(self.plan, Plan::Giver { .. }) && world.quest_givers.is_empty() {
@@ -1367,7 +1570,7 @@ impl Module for TrainBuilder {
             Plan::Grind { map, .. } => Some(*map),
             Plan::Work { quest, map, .. } => {
                 self.work.host = Some(Self::quest_host(profile, choice));
-                self.work.only = Some(*quest);
+                self.work.only = Some(BTreeSet::from([*quest]));
                 let own = self.work.travel(world, profile, atlas, now);
                 // The push missions: the Push quests' maps (the Quest module's), else here.
                 let push = world.quests.get(quest).is_some_and(pushable);
@@ -1388,6 +1591,7 @@ impl Module for TrainBuilder {
             Vec::new()
         };
         let plan = self.plan.clone();
+        self.cancel_fillers(world, now, orders);
         if !matches!(plan, Plan::Giver { .. }) {
             self.at_giver_since = None;
         }
@@ -1413,30 +1617,28 @@ impl Module for TrainBuilder {
                 if *select && !self.selected(world, *quest, now, orders) {
                     format!("selecting mission {quest}")
                 } else {
-                    let here = world.hero_at(now);
-                    let targets = world.quests.get(quest).map(targets).unwrap_or_default();
-                    let in_sight = (world.ships.values()).any(|s| {
-                        s.npc && (targets.kill_any || targets.kill.contains(&bare(&s.name)))
-                    });
-                    let mark = here.and_then(|h| Self::mark(world, h, now));
-                    if let (Some(mark), false, None) = (mark, in_sight, world.attacking) {
-                        self.say(format!(
-                            "Flying to a marked NPC at ({}, {}) for quest {quest}",
-                            mark.0, mark.1
-                        ));
-                        orders.move_to = Some(mark);
-                    } else {
-                        self.work.host = Some(Self::quest_host(profile, choice));
-                        self.work.only = Some(*quest);
-                        self.work.tick(world, profile, now, orders);
-                        if choice == Choice::Prometheus
-                            && profile.train_builder.prometheus.safe_mode
-                        {
-                            self.safe_mode(world, now, orders);
-                        }
-                    }
+                    self.work.host = Some(Self::quest_host(profile, choice));
+                    self.work.only = Some(BTreeSet::from([*quest]));
+                    self.field_tick(world, profile, choice, now, orders);
                     format!("working quest {quest}")
                 }
+            }
+            Plan::Fill { quests } => {
+                self.fill_host(world, profile, choice, quests);
+                // The quest led with selected (a few asks, none skipped for it: the others' kills
+                // count meanwhile).
+                if let Some(lead) = self.work.lead()
+                    && world.quest_privileged != Some(lead)
+                {
+                    let (quest, last, tries) = self.selects;
+                    let tries = if quest == lead { tries } else { 0 };
+                    if tries < MAX_SELECTS && (quest != lead || now >= last + RESEND) {
+                        orders.request(requests::track_quest(lead));
+                        self.selects = (lead, now, tries + 1);
+                    }
+                }
+                self.field_tick(world, profile, choice, now, orders);
+                format!("working kill quests {quests:?}")
             }
             Plan::Upgrade { quest, slot, ore } => {
                 let held = world.ores.get(ore).copied().unwrap_or(0);
@@ -2155,19 +2357,12 @@ mod tests {
                 take: Some(2001)
             }
         );
-        // Taken: worked on its map, selected.
+        // Taken (away from the giver): worked by the Quest module.
         w.quests.insert(2001, kill_quest(2001, &["2"], Some("2")));
-        assert_eq!(
-            train.plan(&w, &p, 0),
-            Plan::Work {
-                quest: 2001,
-                map: Some(2),
-                select: true
-            }
-        );
+        assert_eq!(train.plan(&w, &p, 0), Plan::Fill { quests: vec![2001] });
         assert_eq!(
             train.gap.as_deref(),
-            Some("7-17: no mission until level 10, working kill quest 2001")
+            Some("7-17: no mission until level 10, working kill quests [2001]")
         );
         // Its kills done, back to the giver to hand it in.
         let q = w.quests.get_mut(&2001).unwrap();
@@ -2347,5 +2542,180 @@ mod tests {
         );
         // A mission of the stage is never one.
         assert!(mission(114001) && mission(117050) && !mission(2001));
+    }
+
+    /// At the home giver (1-1), level 9, 101001 done and the first batch locked until 14, the
+    /// offers read.
+    fn at_home_giver(train: &mut TrainBuilder) -> World {
+        let mut w = world(9);
+        w.quest_givers = BTreeSet::from([1]);
+        w.completed_quests.insert(MISSION_101001);
+        for &id in BATCHES_7_17[0].quests {
+            w.quest_list.insert(id, slim(14, 0));
+        }
+        train.infos_read_at = Some(9);
+        w
+    }
+
+    fn offer(w: &mut World, q: Quest) {
+        w.quest_list.insert(q.id, slim(1, AVAILABLE));
+        w.quest_infos.insert(q.id, q);
+    }
+
+    /// Taken: held, a slot less.
+    fn take(w: &mut World, q: Quest) {
+        w.quest_list.remove(&q.id);
+        w.quests.insert(q.id, q);
+        w.quest_slots = w.quest_slots.map(|n| n - 1);
+    }
+
+    #[test]
+    fn the_gap_takes_kill_quests_for_every_free_slot_in_one_visit() {
+        let mut train = TrainBuilder::new(1);
+        let p = profile_7_17();
+        let mut w = at_home_giver(&mut train);
+        w.quest_slots = Some(3);
+        // Lordakias (2) on 1-3, Streuners (1) and Lordakias on 1-2, Saimons (6) on 1-3.
+        let quests = [
+            kill_quest(2001, &["2"], Some("3")),
+            kill_quest(2002, &["1"], Some("2")),
+            kill_quest(2003, &["2"], Some("2")),
+            kill_quest(2004, &["6"], Some("3")),
+        ];
+        for q in &quests {
+            offer(&mut w, q.clone());
+        }
+        // The easiest first (1-2), then those on its map, then the next map's.
+        let took = |plan| match plan {
+            Plan::Giver { map: 1, take } => take,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(took(train.plan(&w, &p, 0)), Some(2002));
+        take(&mut w, quests[1].clone());
+        assert_eq!(took(train.plan(&w, &p, 0)), Some(2003));
+        take(&mut w, quests[2].clone());
+        assert_eq!(took(train.plan(&w, &p, 0)), Some(2001));
+        take(&mut w, quests[0].clone());
+        // No slot left: all three worked at once.
+        assert_eq!(
+            train.plan(&w, &p, 0),
+            Plan::Fill {
+                quests: vec![2001, 2002, 2003]
+            }
+        );
+        // Away, two done and one still to work: worked first; then both handed in together.
+        w.quest_givers.clear();
+        w.map_id = Some(2);
+        for id in [2002, 2003] {
+            let q = w.quests.get_mut(&id).unwrap();
+            q.conditions.get_mut(&1).unwrap().completed = true;
+            q.conditions
+                .insert(3, condition(3, C::VISIT_QUEST_GIVER, &[], vec![]));
+        }
+        assert_eq!(train.plan(&w, &p, 0), Plan::Fill { quests: vec![2001] });
+        let q = w.quests.get_mut(&2001).unwrap();
+        q.conditions.get_mut(&1).unwrap().completed = true;
+        q.conditions
+            .insert(3, condition(3, C::VISIT_QUEST_GIVER, &[], vec![]));
+        assert_eq!(train.plan(&w, &p, 0), Plan::Giver { map: 1, take: None });
+        assert_eq!(
+            train.gap.as_deref(),
+            Some("7-17: no mission until level 14, handing in kill quests [2001, 2002, 2003]")
+        );
+        // At the giver: handed in, then the free slots filled again (2004 left on offer).
+        w.map_id = Some(1);
+        w.quest_givers = BTreeSet::from([1]);
+        assert_eq!(train.plan(&w, &p, 0), Plan::Giver { map: 1, take: None });
+        for id in [2001, 2002, 2003] {
+            w.quests.remove(&id);
+            w.completed_quests.insert(id);
+        }
+        w.quest_slots = Some(3);
+        assert_eq!(took(train.plan(&w, &p, 0)), Some(2004));
+    }
+
+    #[test]
+    fn short_of_slots_for_a_batch_the_gap_quests_are_finished_or_cancelled() {
+        let mut train = TrainBuilder::new(1);
+        let p = profile_7_17();
+        let mut w = at_home_giver(&mut train);
+        // Level 14: the first batch on offer, five slots wanted, two free.
+        for &id in BATCHES_7_17[0].quests {
+            w.quest_list.insert(id, slim(14, AVAILABLE));
+        }
+        w.hero.as_mut().unwrap().level = 14;
+        w.quest_givers.clear();
+        w.map_id = Some(2);
+        w.quest_slots = Some(2);
+        // Taken here: 2001 one kill short on 1-2 (here), 2002 far off. 2003 taken by hand.
+        let mut nearly = kill_quest(2001, &["2"], Some("2"));
+        nearly.conditions.get_mut(&1).unwrap().progress = 9;
+        w.quests.insert(2001, nearly);
+        w.quests.insert(2002, kill_quest(2002, &["2"], Some("3")));
+        w.quests.insert(2003, kill_quest(2003, &["1"], Some("2")));
+        train.fillers = BTreeSet::from([2001, 2002]);
+        train.plan = train.plan(&w, &p, 0);
+        assert_eq!(train.plan, Plan::Fill { quests: vec![2001] });
+        assert_eq!(train.cancel, BTreeSet::from([2002]));
+        // Only 2002 cancelled, once until the resend.
+        let mut orders = Orders::default();
+        train.tick(&w, &p, 0, &mut orders);
+        assert_eq!(orders.requests, [requests::cancel_quest(2002)]);
+        let mut orders = Orders::default();
+        train.tick(&w, &p, 1000, &mut orders);
+        assert!(orders.requests.is_empty());
+        // Cancelled: no longer its own.
+        w.quests.remove(&2002);
+        w.quest_slots = Some(3);
+        train.plan = train.plan(&w, &p, 2000);
+        train.tick(&w, &p, 2000, &mut Orders::default());
+        assert!(!train.fillers.contains(&2002));
+        // 2001's kills done: handed in at the home giver first.
+        let q = w.quests.get_mut(&2001).unwrap();
+        q.conditions.get_mut(&1).unwrap().completed = true;
+        q.conditions
+            .insert(3, condition(3, C::VISIT_QUEST_GIVER, &[], vec![]));
+        assert_eq!(train.plan(&w, &p, 0), Plan::Giver { map: 1, take: None });
+        // Handed in: the batch, though 2003 (by hand) still holds a slot.
+        w.quests.remove(&2001);
+        w.completed_quests.insert(2001);
+        w.quest_slots = Some(4);
+        assert_eq!(
+            train.plan(&w, &p, 0),
+            Plan::Giver {
+                map: 4,
+                take: Some(114001)
+            }
+        );
+        assert!(train.cancel.is_empty());
+        let mut orders = Orders::default();
+        train.tick(&w, &p, 9000, &mut orders);
+        assert!(!orders.requests.contains(&requests::cancel_quest(2003)));
+    }
+
+    #[test]
+    fn a_mission_or_a_quest_taken_by_hand_is_never_cancelled() {
+        let mut train = TrainBuilder::new(1);
+        let p = profile_7_17();
+        let mut w = world(8);
+        // 101001 on offer, no slot free: a held batch mission and a quest taken by hand.
+        w.quest_slots = Some(0);
+        w.quests
+            .insert(114001, kill_quest(114001, &["2"], Some("4")));
+        w.quests.insert(2003, kill_quest(2003, &["1"], Some("2")));
+        // Even if once listed as its own, a mission isn't one.
+        train.fillers = BTreeSet::from([114001]);
+        assert_eq!(
+            train.plan(&w, &p, 0),
+            Plan::Giver {
+                map: 4,
+                take: Some(MISSION_101001)
+            }
+        );
+        assert!(train.cancel.is_empty());
+        let mut orders = Orders::default();
+        train.cancel = BTreeSet::from([114001, 2003]);
+        train.cancel_fillers(&w, 0, &mut orders);
+        assert!(orders.requests.is_empty());
     }
 }

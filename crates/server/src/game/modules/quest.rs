@@ -1,10 +1,12 @@
-//! The Quest Module: works the missions the account already holds, one at a time, never accepting
-//! or aborting one. The quest worked on is the one it had, else the one selected in the HUD, else
-//! the lowest id; it's selected in the HUD (three tries, then left alone). Its open kill and
-//! collect conditions become what Kill & Collect goes for: the NPCs named (by `game.xml`'s ids),
-//! bonus or cargo boxes, ore; on the condition's map, else the nearest map that has them, else the
-//! working map. The server completes a quest by itself. With nothing to work, it waits at the
-//! nearest portal safety would flee through, else any.
+//! The Quest Module: works the missions the account already holds, all at once, never accepting
+//! or aborting one. Every open kill and collect condition of every quest held is something Kill
+//! & Collect goes for (the NPCs named by `game.xml`'s ids, bonus or cargo boxes, ore) while it can
+//! be done on the map the ship is on. Only when nothing held can be done there does it move: to
+//! the map where the most open conditions can be done (its own company's first, then the nearest),
+//! a condition's own map counting for it alone; the working map instead, if respected. One of the
+//! quests progressed is selected in the HUD (three asks each, then left unselected). Push
+//! missions are worked once no other quest is. The server completes a quest by itself. With
+//! nothing to work, it waits at the nearest portal safety would flee through, else any.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{LazyLock, RwLock};
@@ -356,10 +358,32 @@ pub struct Targets {
     pub unmapped: Vec<String>,
 }
 
+impl Targets {
+    /// Something to go for.
+    pub fn any(&self) -> bool {
+        self.kill_any || !self.kill.is_empty() || !self.boxes.is_empty()
+    }
+
+    /// Another quest's too.
+    fn merge(&mut self, t: Targets) {
+        self.kill.extend(t.kill);
+        self.kill_any |= t.kill_any;
+        self.boxes.extend(t.boxes);
+        self.fields.extend(t.fields);
+        self.from_table |= t.from_table;
+        self.unmapped.extend(t.unmapped);
+    }
+}
+
 pub fn targets(q: &Quest) -> Targets {
+    targets_of(q, &|_| true)
+}
+
+/// What the open conditions `keep` passes want.
+fn targets_of(q: &Quest, keep: &dyn Fn(&QuestCondition) -> bool) -> Targets {
     let mut t = Targets::default();
     let (mut has_kill, mut ship_loot) = (false, false);
-    for c in q.conditions.values().filter(|c| c.open()) {
+    for c in q.conditions.values().filter(|c| c.open() && keep(c)) {
         if c.kind == C::FINISH_STARTER_GATE {
             (t.kill_any, has_kill) = (true, true);
         } else if kill_type(c.kind) {
@@ -423,10 +447,9 @@ pub fn pushable(q: &Quest) -> bool {
 
 /// A quest this module can work: in the field, no players to kill, and something to go for.
 pub fn workable(q: &Quest) -> bool {
-    let t = targets(q);
     in_field(q)
         && !(q.conditions.values()).any(|c| c.open() && player_kill(c.kind))
-        && (t.kill_any || !t.kill.is_empty() || !t.boxes.is_empty())
+        && targets(q).any()
 }
 
 /// The map an open kill or collect condition names (its "on map" child), lowest condition first.
@@ -446,13 +469,18 @@ pub(super) fn condition_map(q: &Quest, c: &QuestCondition) -> Option<u32> {
 /// An NPC's name without its decoration: `-=[ Lordakia ]=-` is `lordakia`, as `\\ Attend IX //` is
 /// `attend ix`.
 pub fn bare(name: &str) -> String {
+    plain(name).to_lowercase()
+}
+
+/// An NPC's name without its decoration, its case kept: `-=[ Lordakia ]=-` is `Lordakia`.
+fn plain(name: &str) -> String {
     let name = name.trim().trim_end_matches(" *");
     let inner = match (name.find(['[', '{']), name.rfind([']', '}'])) {
         (Some(a), Some(b)) if a < b => &name[a + 1..b],
         _ => name,
     };
     let ends = |c: char| !c.is_alphanumeric() && !matches!(c, '(' | ')');
-    inner.trim_matches(ends).to_lowercase()
+    inner.trim_matches(ends).to_owned()
 }
 
 /// The maps a work map is picked from: x-1 to x-8 and x-BL, 4-1 to 4-5, 5-1 to 5-3.
@@ -484,38 +512,136 @@ fn best_map(
         .map(|(_, m)| m)
 }
 
-/// The nearest map (fewest jumps, the enemy's last) that has a target: one where its NPCs were
-/// seen, else one with its boxes.
-fn auto_map(
-    t: &Targets,
-    world: &World,
-    profile: &Profile,
-    atlas: &Atlas,
-    allowed: &dyn Fn(u32) -> bool,
-) -> Option<u32> {
-    let best = |has: &dyn Fn(u32) -> bool| best_map(world, atlas, allowed, has);
-    let mut npc_maps: BTreeSet<u32> = (profile.npc_killer.npcs.iter())
-        .filter(|(key, _)| t.kill.contains(&bare(key)))
-        .flat_map(|(_, row)| row.maps.iter().copied())
-        .collect();
-    npc_maps.extend(t.kill.iter().flat_map(|name| spawns(name)));
-    if let Some(m) = best(&|m| npc_maps.contains(&m)) {
-        return Some(m);
+/// Where a condition can be done: any map, or these (none known: looked for).
+#[derive(Clone, Debug, PartialEq)]
+enum Places {
+    Any,
+    Maps(BTreeSet<u32>),
+}
+
+impl Places {
+    fn has(&self, map: u32) -> bool {
+        match self {
+            Places::Any => true,
+            Places::Maps(maps) => maps.contains(&map),
+        }
     }
-    let spots = |kind: &str, m: u32| match kind {
+}
+
+/// An open condition of a quest held, to do in space: where; `named` when the quest (or the
+/// working map, respected) says the map, not the NPC lists.
+#[derive(Clone, Debug, PartialEq)]
+struct Need {
+    quest: i32,
+    condition: i32,
+    places: Places,
+    named: bool,
+}
+
+/// Bonus boxes lie about on the x-N maps; an ore on its fields.
+fn spots(kind: &str, m: u32) -> bool {
+    match kind {
         BONUS => slot_of(m).is_some(),
         ore => ore_field(ore).is_some_and(|f| {
             f.contains(&m) || slot_of(m).is_some_and(|n| f.contains(&n)) && m < 91
         }),
-    };
-    let spotted: Vec<&String> = (t.boxes.iter())
-        .filter(|b| *b == BONUS || ore_field(b).is_some())
-        .collect();
-    if spotted.is_empty() {
-        return None;
     }
-    best(&|m| spotted.iter().all(|b| spots(b, m)))
-        .or_else(|| best(&|m| spotted.iter().any(|b| spots(b, m))))
+}
+
+/// What a quest's open conditions need, each where it can be done: its "on map" child's map,
+/// else the working map when `pinned`, else anywhere (any NPC, the NPC table's cargo), else the
+/// maps its NPCs were seen or spawn on and its boxes lie on.
+fn needs(q: &Quest, profile: &Profile, pinned: Option<u32>) -> Vec<Need> {
+    let wanted = |c: &&QuestCondition| {
+        c.open() && (kill_type(c.kind) || collect_type(c.kind) || c.kind == C::FINISH_STARTER_GATE)
+    };
+    let need = |places, named, c: &QuestCondition| Need {
+        quest: q.id,
+        condition: c.id,
+        places,
+        named,
+    };
+    let mut out = Vec::new();
+    for c in q.conditions.values().filter(wanted) {
+        let t = targets_of(q, &|x| x.id == c.id);
+        if !t.any() {
+            continue;
+        }
+        if let Some(m) = condition_map(q, c).or(pinned) {
+            out.push(need(Places::Maps(BTreeSet::from([m])), true, c));
+            continue;
+        }
+        if t.kill_any || t.from_table {
+            out.push(need(Places::Any, false, c));
+            continue;
+        }
+        let mut maps: BTreeSet<u32> = (profile.npc_killer.npcs.iter())
+            .filter(|(key, _)| t.kill.contains(&bare(key)))
+            .flat_map(|(_, row)| row.maps.iter().copied())
+            .collect();
+        maps.extend(t.kill.iter().flat_map(|name| spawns(name)));
+        for b in t
+            .boxes
+            .iter()
+            .filter(|b| *b == BONUS || ore_field(b).is_some())
+        {
+            maps.extend(candidates().filter(|&m| spots(b, m)));
+        }
+        out.push(need(Places::Maps(maps), false, c));
+    }
+    out
+}
+
+/// An enemy company's map.
+fn enemy(world: &World, m: u32) -> bool {
+    let faction = world.faction();
+    (1..=3).contains(&faction) && company_of(m).is_some_and(|c| c != faction)
+}
+
+/// Whether a need can be done on the map the ship is on: on another company's map, or off the
+/// maps it may pick, only when it names the map.
+fn here_ok(n: &Need, world: &World, fits: &dyn Fn(u32) -> bool) -> bool {
+    world
+        .map_id
+        .is_some_and(|here| n.places.has(here) && (n.named || (!enemy(world, here) && fits(here))))
+}
+
+/// The map where the most needs can be done: the company's own (and the neutral ones) first, then
+/// the most, then the fewest jumps. A map a need names counts even without a way there known;
+/// others only when `allowed` (the levels) and `fits` (the maps it may pick).
+fn busiest(
+    needs: &[Need],
+    world: &World,
+    atlas: &Atlas,
+    allowed: &dyn Fn(u32) -> bool,
+    fits: &dyn Fn(u32) -> bool,
+) -> Option<u32> {
+    let from = world.map_id?;
+    let named: BTreeSet<u32> = (needs.iter().filter(|n| n.named))
+        .flat_map(|n| match &n.places {
+            Places::Maps(maps) => maps.clone(),
+            Places::Any => BTreeSet::new(),
+        })
+        .collect();
+    let maps: BTreeSet<u32> = candidates().chain(named.iter().copied()).collect();
+    maps.into_iter()
+        .filter_map(|m| {
+            let count = (needs.iter())
+                .filter(|n| n.places.has(m) && (n.named || (fits(m) && (m == from || allowed(m)))))
+                .count();
+            if count == 0 {
+                return None;
+            }
+            let jumps = match atlas.jumps_through(from, m, allowed) {
+                _ if m == from => 0,
+                Some(j) => j,
+                None if named.contains(&m) => usize::MAX / 2,
+                None => return None,
+            };
+            Some(((enemy(world, m), std::cmp::Reverse(count), jumps, m), m))
+        })
+        .min()
+        .map(|(_, m)| m)
 }
 
 /// Cargo boxes by the NPC table: with no NPC marked to kill there (a fresh profile's), any NPC,
@@ -704,13 +830,15 @@ pub fn views(world: &World) -> Vec<QuestView> {
 }
 
 /// An owner's say over the Quest page, read in place of it (Train Builder's stages): its NPC
-/// table, push and working map settings, and no quest taken at the giver.
+/// table, push and working map settings, the maps it may pick (none: any), and no quest taken at
+/// the giver.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct QuestHost {
     pub respect_npc_table: bool,
     pub push: PushQuestSettings,
     pub respect_working_map: bool,
     pub working_map: Option<u32>,
+    pub maps: Vec<u32>,
 }
 
 /// The Quest page as worked.
@@ -719,6 +847,7 @@ struct Page<'a> {
     push: &'a PushQuestSettings,
     respect_working_map: bool,
     working_map: Option<u32>,
+    maps: &'a [u32],
     take: &'a [i32],
 }
 
@@ -730,6 +859,7 @@ fn page<'a>(host: &'a Option<QuestHost>, profile: &'a Profile) -> Page<'a> {
             push: &h.push,
             respect_working_map: h.respect_working_map,
             working_map: h.working_map,
+            maps: &h.maps,
             take: &[],
         },
         None => Page {
@@ -737,13 +867,44 @@ fn page<'a>(host: &'a Option<QuestHost>, profile: &'a Profile) -> Page<'a> {
             push: &profile.quest.push,
             respect_working_map: profile.quest.respect_working_map,
             working_map: profile.working_map,
+            maps: &[],
             take: &profile.quest.take,
         },
     }
 }
 
+/// The quests worked and what each still needs: `2001: Lordakia 3/10`.
+fn line(quests: &[&Quest]) -> String {
+    let brief = |c: &QuestCondition| {
+        let what = if kill_type(c.kind) && !c.matches.is_empty() {
+            let names: Vec<String> = (c.matches.iter())
+                .map(|m| {
+                    NPC_NAMES
+                        .get(m)
+                        .map_or_else(|| format!("NPC #{m}"), |n| plain(n))
+                })
+                .collect();
+            names.join(", ")
+        } else {
+            describe(c)
+        };
+        format!("{what} {}/{}", c.progress, c.goal)
+    };
+    (quests.iter())
+        .map(|q| {
+            let open: Vec<String> = (q.conditions.values())
+                .filter(|c| c.open() && (kill_type(c.kind) || collect_type(c.kind)))
+                .map(brief)
+                .collect();
+            format!("{}: {}", q.id, open.join(", "))
+        })
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
 pub struct QuestModule {
     farm: KillCollect,
+    /// The quest led with: selected in the HUD, its push mission worked.
     quest: Option<i32>,
     picked_at: Option<Ms>,
     work_map: Option<u32>,
@@ -751,22 +912,23 @@ pub struct QuestModule {
     /// The farm holds the rows for `targets`, built with this Respect NPC table (again when
     /// either changes).
     farmed: Option<bool>,
-    /// Selection asks for the quest: when last, how many.
+    /// Selection asks for the quest led with: when last, how many; the quests never selected.
     select: (Option<Ms>, u32),
-    skipped: BTreeSet<i32>,
-    /// What's been said, so it's said once: the quests left alone, each worked quest's targets,
-    /// nothing to do.
+    unselected: BTreeSet<i32>,
+    /// What's been said, so it's said once: the quests left alone, the work, nothing to do.
     left_alone: BTreeSet<i32>,
-    said: BTreeMap<i32, String>,
+    said: String,
     said_none: bool,
-    /// Looking for the NPCs on a map (since when there), and the maps tried.
+    /// The quests worked and what each still needs, for the status.
+    line: Option<String>,
+    /// Looking for NPCs on a map (since when there), the maps tried, the NPCs looked for.
     exploring: Option<(u32, Option<Ms>)>,
     explored: BTreeSet<u32>,
-    explored_for: Option<i32>,
+    explored_for: BTreeSet<String>,
     visited_at: Option<Ms>,
-    /// Only this quest (for the Urgent quest): no other picked, none selected in the HUD, none
-    /// taken at the giver.
-    pub only: Option<i32>,
+    /// Only these quests (the Urgent quest, a Train Builder step): no other worked, none selected
+    /// in the HUD, none taken at the giver.
+    pub only: Option<BTreeSet<i32>>,
     pub host: Option<QuestHost>,
     /// Push quests: the killer for players; the push map and since when; when last shooting;
     /// the player shot at.
@@ -787,13 +949,14 @@ impl QuestModule {
             farmed: None,
             host: None,
             select: (None, 0),
-            skipped: BTreeSet::new(),
+            unselected: BTreeSet::new(),
             left_alone: BTreeSet::new(),
-            said: BTreeMap::new(),
+            said: String::new(),
             said_none: false,
+            line: None,
             exploring: None,
             explored: BTreeSet::new(),
-            explored_for: None,
+            explored_for: BTreeSet::new(),
             visited_at: None,
             only: None,
             killer: NpcKiller::new(seed.rotate_left(3)),
@@ -803,24 +966,40 @@ impl QuestModule {
         }
     }
 
-    /// The quest's targets now; the farm's rows go with a change.
+    /// The quest led with (selected in the HUD).
+    pub fn lead(&self) -> Option<i32> {
+        self.quest
+    }
+
+    /// What's gone for now: the NPCs and boxes of the quests progressed.
+    pub fn targets(&self) -> &Targets {
+        &self.targets
+    }
+
+    /// The targets now; the farm's rows go with a change.
     fn retarget(&mut self, t: Targets) {
         if self.targets != t {
             (self.targets, self.farmed) = (t, None);
         }
     }
 
-    /// No map known to have its NPCs: the nearest not tried, a while on each (the NPC table learns
-    /// where they are, and the quest goes there then).
+    /// No map known to have these NPCs: the nearest not tried, a while on each (the NPC table
+    /// learns where they are, and the quests go there then).
     fn explore(
         &mut self,
+        kill: &BTreeSet<String>,
         world: &World,
         atlas: &Atlas,
         allowed: &dyn Fn(u32) -> bool,
         now: Ms,
     ) -> Option<u32> {
-        if self.targets.kill.is_empty() {
+        if kill.is_empty() {
             return None;
+        }
+        // Other NPCs: looked for anew.
+        if self.explored_for != *kill {
+            self.explored_for = kill.clone();
+            (self.exploring, self.explored) = (None, BTreeSet::new());
         }
         if let Some((map, since)) = self.exploring {
             if world.map_id != Some(map) {
@@ -836,11 +1015,7 @@ impl QuestModule {
         }
         let tried = &self.explored;
         let next = best_map(world, atlas, allowed, &|m| !tried.contains(&m))?;
-        tracing::info!(
-            "quest: looking for {:?} on {}",
-            self.targets.kill,
-            map_name(next)
-        );
+        tracing::info!("quest: looking for {kill:?} on {}", map_name(next));
         self.exploring = Some((next, None));
         Some(next)
     }
@@ -912,21 +1087,15 @@ impl QuestModule {
         }
     }
 
-    /// The quest to work: the one worked, the HUD's, the lowest id.
-    fn pick(&mut self, world: &World, push: bool) -> Option<i32> {
-        let only = self.only;
-        let ok = |q: &Quest| {
-            !self.skipped.contains(&q.id)
-                && (workable(q) || (push && pushable(q)))
-                && only.is_none_or(|id| id == q.id)
-        };
-        for q in world.quests.values() {
-            // One `only` passes over isn't unworkable.
-            if !ok(q)
-                && !self.skipped.contains(&q.id)
-                && only.is_none_or(|id| id == q.id)
-                && self.left_alone.insert(q.id)
-            {
+    /// The quests it works: those with something to do in space (with `push`, the push missions
+    /// too); one with nothing is said to be left alone, once.
+    fn held<'w>(&mut self, world: &'w World, push: bool) -> Vec<&'w Quest> {
+        let only = self.only.as_ref();
+        let mut out = Vec::new();
+        for q in (world.quests.values()).filter(|q| only.is_none_or(|o| o.contains(&q.id))) {
+            if workable(q) || (push && pushable(q)) {
+                out.push(q);
+            } else if self.left_alone.insert(q.id) {
                 let players = (q.conditions.values()).any(|c| c.open() && player_kill(c.kind));
                 let why = if players { " (kill players)" } else { "" };
                 tracing::info!(
@@ -935,16 +1104,46 @@ impl QuestModule {
                 );
             }
         }
-        let held = |id: Option<i32>| id.filter(|id| world.quests.get(id).is_some_and(ok));
-        held(self.quest)
-            .or_else(|| held(world.quest_privileged))
-            .or_else(|| world.quests.values().find(|q| ok(q)).map(|q| q.id))
+        out
+    }
+
+    /// The quest to lead with, of `ids`: the HUD's, else the one led with, else the lowest; one
+    /// that can be selected before one that can't.
+    fn pick(&self, world: &World, ids: &BTreeSet<i32>) -> Option<i32> {
+        let ok = |id: &i32| ids.contains(id) && !self.unselected.contains(id);
+        (world.quest_privileged.filter(|id| ids.contains(id)))
+            .or(self.quest.filter(ok))
+            .or_else(|| ids.iter().copied().find(ok))
+            .or_else(|| ids.first().copied())
+    }
+
+    /// Leading with `lead` now: a new one is said, and selected afresh.
+    fn lead_with(&mut self, world: &World, lead: Option<i32>) {
+        if lead != self.quest {
+            self.select = (None, 0);
+            if let Some(q) = lead.and_then(|id| world.quests.get(&id)) {
+                let conditions: Vec<String> = (q.conditions.values())
+                    .map(|c| {
+                        let state = if c.completed { "done" } else { "pending" };
+                        format!("{:?}{:?}({state})", c.kind, c.matches)
+                    })
+                    .collect();
+                tracing::info!(
+                    "quest: leading with mission {} - conditions: {}",
+                    q.id,
+                    conditions.join(", ")
+                );
+                self.said_none = false;
+            }
+        }
+        self.quest = lead;
     }
 }
 
 impl Module for QuestModule {
-    /// The quest picked (every half second), and its work map: the condition's, else the best
-    /// with its targets (not with Respect working map), else the working map.
+    /// The quests worked (looked at every half second) and the map: this one while any of them
+    /// can be done here, else the one where the most can, else one looked through for NPCs no
+    /// map is known for, else the working map. With none, a push mission, on its map.
     fn travel(&mut self, world: &World, profile: &Profile, atlas: &Atlas, now: Ms) -> Option<u32> {
         let settings = page(&self.host, profile);
         let respect_working_map = settings.respect_working_map;
@@ -956,44 +1155,25 @@ impl Module for QuestModule {
             return self.work_map.or(base);
         }
         self.picked_at = Some(now);
-        // Worked alone (the Urgent quest's, which has no players to kill; the Train Builder's
-        // steps): pushed too.
         let push = settings.push.enabled;
-        let picked = self.pick(world, push);
-        if picked != self.quest {
-            self.select = (None, 0);
-            if let Some(q) = picked.and_then(|id| world.quests.get(&id)) {
-                let conditions: Vec<String> = (q.conditions.values())
-                    .map(|c| {
-                        let state = if c.completed { "done" } else { "pending" };
-                        format!("{:?}{:?}({state})", c.kind, c.matches)
-                    })
-                    .collect();
-                tracing::info!(
-                    "quest: working mission {} - conditions: {}",
-                    q.id,
-                    conditions.join(", ")
-                );
-                self.said_none = false;
-            }
-        }
-        self.quest = picked;
-        // Another quest: its NPCs looked for anew.
-        if picked.is_some() && picked != self.explored_for {
-            self.explored_for = picked;
-            (self.exploring, self.explored) = (None, BTreeSet::new());
-        }
-        let Some(q) = picked.and_then(|id| world.quests.get(&id)) else {
-            if !self.said_none {
-                self.said_none = true;
-                tracing::info!("quest: no mission left to work: waiting at a portal");
-            }
-            self.retarget(Targets::default());
-            self.work_map = None;
-            return base;
-        };
-        self.retarget(targets(q));
-        if push && pushable(q) {
+        let fit_maps = settings.maps.to_vec();
+        let held = self.held(world, push);
+        let field: Vec<&Quest> = held.iter().copied().filter(|q| workable(q)).collect();
+        if field.is_empty() {
+            self.line = None;
+            let ids = held.iter().map(|q| q.id).collect();
+            let lead = self.pick(world, &ids);
+            self.lead_with(world, lead);
+            let Some(q) = lead.and_then(|id| world.quests.get(&id)) else {
+                if !self.said_none {
+                    self.said_none = true;
+                    tracing::info!("quest: no mission left to work: waiting at a portal");
+                }
+                self.retarget(Targets::default());
+                self.work_map = None;
+                return base;
+            };
+            self.retarget(targets(q));
             self.work_map = self
                 .push_map(world, profile, now)
                 .or(mission_map(q))
@@ -1006,28 +1186,67 @@ impl Module for QuestModule {
                 || level == 0
                 || level >= levels::required(m, faction, &BTreeMap::new())
         };
-        self.work_map = mission_map(q)
-            .or_else(|| {
-                (!respect_working_map)
-                    .then(|| auto_map(&self.targets, world, profile, atlas, &allowed))
-                    .flatten()
+        let fits = |m: u32| fit_maps.is_empty() || fit_maps.contains(&m);
+        let pinned = respect_working_map.then_some(base).flatten();
+        let all: Vec<Need> = (field.iter())
+            .flat_map(|q| needs(q, profile, pinned))
+            .collect();
+        // NPCs no map is known for.
+        let lost: BTreeSet<String> = (all.iter())
+            .filter(|n| n.places == Places::Maps(BTreeSet::new()))
+            .filter_map(|n| {
+                let q = world.quests.get(&n.quest)?;
+                Some(targets_of(q, &|c| c.id == n.condition).kill)
             })
+            .flatten()
+            .collect();
+        let here = (world.map_id).filter(|_| all.iter().any(|n| here_ok(n, world, &fits)));
+        self.work_map = here
+            .or_else(|| busiest(&all, world, atlas, &allowed, &fits))
             .or_else(|| {
                 (!respect_working_map)
-                    .then(|| self.explore(world, atlas, &allowed, now))
+                    .then(|| self.explore(&lost, world, atlas, &|m| allowed(m) && fits(m), now))
                     .flatten()
             })
             .or(base);
+        // Worked: what can be done here, else on the map flown to, else everything.
+        let on = |m: Option<u32>| -> Vec<&Need> {
+            m.map_or_else(Vec::new, |m| {
+                all.iter().filter(|n| n.places.has(m)).collect()
+            })
+        };
+        let mut worked = on(here);
+        if worked.is_empty() {
+            worked = on(self.work_map);
+        }
+        if worked.is_empty() {
+            worked = all.iter().collect();
+        }
+        let mut t = Targets::default();
+        for q in &field {
+            let mine: BTreeSet<i32> = (worked.iter())
+                .filter(|n| n.quest == q.id)
+                .map(|n| n.condition)
+                .collect();
+            if !mine.is_empty() {
+                t.merge(targets_of(q, &|c| mine.contains(&c.id)));
+            }
+        }
+        self.retarget(t);
+        let ids: BTreeSet<i32> = worked.iter().map(|n| n.quest).collect();
+        let lead = self.pick(world, &ids);
+        self.lead_with(world, lead);
+        self.line = Some(line(&field));
         let said = format!(
-            "kill {:?}{}, collect {:?}, on {:?}",
+            "working {ids:?}: kill {:?}{}, collect {:?}, on {:?}",
             self.targets.kill,
             if self.targets.kill_any { " or any" } else { "" },
             self.targets.boxes,
             self.work_map
         );
-        if self.said.get(&q.id) != Some(&said) {
-            tracing::info!("quest: mission {}: {said}", q.id);
-            self.said.insert(q.id, said);
+        if self.said != said {
+            tracing::info!("quest: {said}");
+            self.said = said;
         }
         self.work_map
     }
@@ -1071,24 +1290,23 @@ impl Module for QuestModule {
             }
             return;
         };
-        // Selected in the HUD first, as the client works the tracked quest.
-        if self.only.is_none() && world.quest_privileged != Some(id) {
+        // The quest led with selected in the HUD, as the client tracks one; every quest held
+        // counts its kills meanwhile.
+        if world.quest_privileged == Some(id) {
+            self.select = (None, 0);
+        } else if self.only.is_none() && !self.unselected.contains(&id) {
             let (at, tries) = self.select;
-            if !due(at, SELECT_GAP, now) {
-                return;
+            if due(at, SELECT_GAP, now) {
+                if tries >= SELECT_TRIES {
+                    tracing::info!("quest: mission {id} not selected after {tries} asks: left so");
+                    self.unselected.insert(id);
+                    self.picked_at = None;
+                } else {
+                    self.select = (Some(now), tries + 1);
+                    orders.request(requests::track_quest(id));
+                }
             }
-            if tries >= SELECT_TRIES {
-                tracing::info!("quest: mission {id} not selected after {tries} asks: skipping it");
-                self.skipped.insert(id);
-                self.quest = None;
-                self.picked_at = None;
-                return;
-            }
-            self.select = (Some(now), tries + 1);
-            orders.request(requests::track_quest(id));
-            return;
         }
-        self.select = (None, 0);
         let pushing =
             page(&self.host, profile).push.enabled && world.quests.get(&id).is_some_and(pushable);
         if pushing {
@@ -1106,10 +1324,13 @@ impl Module for QuestModule {
 
     fn status(&self, profile: &Profile) -> Option<String> {
         let id = self.quest.filter(|_| profile.quest.show_status)?;
-        Some(format!("Quest {id}"))
+        Some(match &self.line {
+            Some(line) => format!("Quests {line}"),
+            None => format!("Quest {id}"),
+        })
     }
 
-    /// A new connection: the quest (and the maps tried for it) kept, picked again at once.
+    /// A new connection: the quests (and the maps tried) kept, looked at again at once.
     fn joined(&mut self) {
         self.picked_at = None;
         self.select = (None, 0);
@@ -1276,15 +1497,119 @@ mod tests {
         };
         world.quests = BTreeMap::from([(7, kill), (8, players.clone())]);
         let mut module = QuestModule::new(1);
-        module.only = Some(8);
-        assert_eq!(module.pick(&world, false), None);
+        let ids = |held: Vec<&Quest>| held.iter().map(|q| q.id).collect::<Vec<_>>();
+        module.only = Some(BTreeSet::from([8]));
+        assert!(module.held(&world, false).is_empty());
         assert_eq!(module.left_alone, BTreeSet::from([8]));
-        // Once worked, a quest left alone later is still said to be.
+        // A push mission, when those are worked.
+        assert_eq!(ids(module.held(&world, true)), [8]);
         module.only = None;
-        module.said.insert(9, "kill [], collect [], on None".into());
         world.quests.insert(9, Quest { id: 9, ..players });
-        module.pick(&world, false);
+        assert_eq!(ids(module.held(&world, false)), [7]);
         assert!(module.left_alone.contains(&9));
+    }
+
+    /// On this map (of MMO), level 20.
+    fn world_on(map: i32) -> World {
+        use orbiter_protocol::{Message, ShipInitializationCommand};
+        let mut w = World::default();
+        let init = ShipInitializationCommand {
+            userId: 7,
+            mapId: map,
+            factionId: 1,
+            level: 20,
+            ..Default::default()
+        };
+        w.apply(&Message::ShipInitializationCommand(init), 0);
+        w
+    }
+
+    /// Kill this NPC (by `game.xml` id), on this map if one.
+    fn kill(id: i32, npc: &str, map: Option<&str>) -> Quest {
+        let mut conditions = vec![condition(1, C::KILL_NPC, &[npc], vec![])];
+        if let Some(map) = map {
+            conditions[0].children = vec![2];
+            conditions.push(condition(2, C::ON_MAP, &[map], vec![]));
+        }
+        Quest {
+            id,
+            ..quest(conditions)
+        }
+    }
+
+    fn done(q: &mut Quest) {
+        q.conditions.get_mut(&1).unwrap().completed = true;
+    }
+
+    #[test]
+    fn every_quest_held_is_worked_on_the_map_it_can_be_done_on() {
+        // On 1-3: Lordakias (2) and Saimons (6) are here, Streuners (1) wanted on 1-1.
+        let mut world = world_on(3);
+        world.quests = BTreeMap::from([
+            (7, kill(7, "2", None)),
+            (8, kill(8, "6", None)),
+            (9, kill(9, "1", Some("1"))),
+        ]);
+        world.quest_privileged = Some(8);
+        let (profile, atlas) = (Profile::default(), Atlas::known());
+        let mut module = QuestModule::new(1);
+        assert_eq!(module.travel(&world, &profile, &atlas, 0), Some(3));
+        let t = module.targets();
+        assert_eq!(Vec::from_iter(t.kill.clone()), ["lordakia", "saimon"]);
+        // The HUD's quest is one of them: led with, nothing to select.
+        assert_eq!(module.lead(), Some(8));
+        assert_eq!(
+            module.line.as_deref(),
+            Some("7: Lordakia 0/10 · 8: Saimon 0/10 · 9: Streuner 0/10")
+        );
+        let mut orders = Orders::default();
+        module.tick(&world, &profile, 0, &mut orders);
+        assert!(orders.requests.is_empty());
+        // Those done: off to 1-1 for the Streuners, selecting that one.
+        done(world.quests.get_mut(&7).unwrap());
+        done(world.quests.get_mut(&8).unwrap());
+        assert_eq!(module.travel(&world, &profile, &atlas, 1000), Some(1));
+        assert_eq!(Vec::from_iter(module.targets().kill.clone()), ["streuner"]);
+        assert_eq!(module.lead(), Some(9));
+        let mut orders = Orders::default();
+        module.tick(&world, &profile, 1000, &mut orders);
+        assert_eq!(orders.requests, [requests::track_quest(9)]);
+    }
+
+    #[test]
+    fn with_nothing_to_do_here_it_moves_where_the_most_can_be_done() {
+        let (profile, atlas) = (Profile::default(), Atlas::known());
+        // On 1-1, Lordakias (x-2 to x-5) and Saimons (x-3, x-4): 1-3 and 1-4 have both, 1-3 is
+        // nearer.
+        let mut world = world_on(1);
+        world.quests = BTreeMap::from([(7, kill(7, "2", None)), (8, kill(8, "6", None))]);
+        let mut module = QuestModule::new(1);
+        assert_eq!(module.travel(&world, &profile, &atlas, 0), Some(3));
+        // Mordons on 1-4 named too: 1-4 has all three.
+        world.quests.insert(9, kill(9, "4", Some("4")));
+        let mut module = QuestModule::new(1);
+        assert_eq!(module.travel(&world, &profile, &atlas, 0), Some(4));
+        // Streuners named on 1-2: it has two to do (they and the Lordakias) as 1-3 has, and is
+        // nearer.
+        world.quests.remove(&9);
+        world.quests.insert(9, kill(9, "1", Some("2")));
+        let mut module = QuestModule::new(1);
+        assert_eq!(module.travel(&world, &profile, &atlas, 0), Some(2));
+        // Kept to the maps the owner allows: 1-2 for the Lordakias.
+        let mut module = QuestModule::new(1);
+        module.host = Some(QuestHost {
+            maps: vec![1, 2],
+            ..QuestHost::default()
+        });
+        world.quests.remove(&9);
+        assert_eq!(module.travel(&world, &profile, &atlas, 0), Some(2));
+        assert_eq!(Vec::from_iter(module.targets().kill.clone()), ["lordakia"]);
+        // On another company's map with them: back to the own.
+        let mut world = world_on(7);
+        world.quests = BTreeMap::from([(7, kill(7, "2", None))]);
+        let mut module = QuestModule::new(1);
+        let map = module.travel(&world, &profile, &atlas, 0);
+        assert!(map.is_some_and(|m| (2..=4).contains(&m)), "{map:?}");
     }
 
     #[test]

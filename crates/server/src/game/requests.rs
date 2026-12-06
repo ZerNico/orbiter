@@ -8,9 +8,9 @@ use orbiter_protocol::{
     ApotheosisProgressRequest, ApplyClanRequest, CaptchaCollectRequest, ClanSearchNameTagRequest,
     DiminishingQuestAcceptQuestRequest, EternalBlacklightChooseOptionRequest,
     MapAssetActivationRequest, Message, MiniClientRewardClaimRequest, PublicWorldBossRequest,
-    QuestAcceptRequest, QuestInfoRequest, QuestListRequest, QuestPrivilegeRequest,
-    SkylabActionRequest, SlotBarConfigSetRequest, SpaceSearchRequest, SpaceSearchRequestAction,
-    StrikeAndExitInfoRequest, UIButtonTriggerRequest,
+    QuestAcceptRequest, QuestCancelRequest, QuestInfoRequest, QuestListRequest,
+    QuestPrivilegeRequest, SkylabActionRequest, SlotBarConfigSetRequest, SpaceSearchRequest,
+    SpaceSearchRequestAction, StrikeAndExitInfoRequest, UIButtonTriggerRequest,
 };
 
 /// A map asset used: a station, a quest giver, a refinery.
@@ -130,4 +130,9 @@ pub fn skylab(construction: &str, subaction: &str, promerium: i32, seprom: i32) 
         countSeprom: seprom,
         ..SkylabActionRequest::default()
     })
+}
+
+/// A quest given up (`QuestCancelRequest`): its slot free again.
+pub fn cancel_quest(id: i32) -> Message {
+    Message::QuestCancelRequest(QuestCancelRequest { questId: id })
 }

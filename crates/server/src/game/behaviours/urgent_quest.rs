@@ -10,6 +10,8 @@
 //! sold is collected first, then the Ore Seller sells it (a quest wanting more than the hold has
 //! and it collects is left).
 
+use std::collections::BTreeSet;
+
 use orbiter_protocol::ConditionType as C;
 
 use crate::api::{ModuleKind, Profile, ServerRestart};
@@ -442,7 +444,7 @@ impl UrgentQuest {
             ));
             return;
         }
-        self.work.only = Some(u.quest.id);
+        self.work.only = Some(BTreeSet::from([u.quest.id]));
         let map = self.work.travel(world, profile, atlas, now);
         if travel.tick_to(map, world, profile, atlas, now, orders) {
             self.work.tick(world, profile, now, orders);
