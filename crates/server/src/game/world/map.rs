@@ -198,10 +198,13 @@ impl World {
                 self.zones.remove(&remove.poiId);
             }
             Message::MoveCommand(move_) => {
+                let pet = self.pet.id != 0 && move_.userId == self.pet.id;
                 let motion = if let Some(hero) = self.hero_if(move_.userId) {
                     &mut hero.motion
                 } else if let Some(ship) = self.ships.get_mut(&move_.userId) {
                     &mut ship.motion
+                } else if let Some(motion) = self.pet.motion.as_mut().filter(|_| pet) {
+                    motion
                 } else {
                     return;
                 };

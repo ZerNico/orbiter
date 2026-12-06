@@ -16,11 +16,16 @@ impl World {
                 self.pet.repaired = init.petIsAlive;
             }
             Message::PetPurchasedCommand(_) => self.pet.has_pet = true,
-            Message::PetHeroActivationCommand(pet) => self.pet_out(pet.ownerId, pet.petId),
-            Message::PetActivationCommand(pet) => self.pet_out(pet.ownerId, pet.petId),
+            Message::PetHeroActivationCommand(pet) => {
+                self.pet_out(pet.ownerId, pet.petId, (pet.x, pet.y), &pet.petName);
+            }
+            Message::PetActivationCommand(pet) => {
+                self.pet_out(pet.ownerId, pet.petId, (pet.x, pet.y), &pet.petName);
+            }
             Message::PetDeactivationCommand(pet) if pet.petId == self.pet.id => {
                 self.pet.active = false;
                 self.pet.gear = None;
+                self.pet.motion = None;
             }
             Message::PetStatusCommand(status)
                 if status.petId != 0 && status.petId == self.pet.id =>
@@ -119,4 +124,6 @@ pub struct Pet {
     pub level: i32,
     pub name: String,
     pub loot: String,
+    /// Where it flies, while out (its moves come like a ship's).
+    pub motion: Option<super::Motion>,
 }

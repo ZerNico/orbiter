@@ -1165,12 +1165,16 @@ impl World {
     }
 
     /// A P.E.T. out: the hero's, if `owner` is the hero.
-    fn pet_out(&mut self, owner: i32, id: i32) {
+    fn pet_out(&mut self, owner: i32, id: i32, (x, y): (i32, i32), name: &str) {
         if self.hero_is(owner) {
             self.pet.has_pet = true;
             self.pet.active = true;
             self.pet.repaired = true;
             self.pet.id = id;
+            self.pet.motion = Some(Motion::still(x, y));
+            if !name.is_empty() {
+                self.pet.name = name.to_owned();
+            }
         }
     }
 
@@ -1594,6 +1598,29 @@ impl World {
                     };
                     (s.user_id, ship)
                 })
+                .chain(
+                    (self.pet.motion.as_ref())
+                        .filter(|_| self.pet.active)
+                        .map(|m| {
+                            let (x, y) = m.at(now);
+                            let (target, arrives_in) = m.heading(now);
+                            let name = if self.pet.name.is_empty() {
+                                "P.E.T.".to_owned()
+                            } else {
+                                self.pet.name.clone()
+                            };
+                            let pet = MapShip {
+                                id: self.pet.id,
+                                name,
+                                kind: ShipKind::Pet,
+                                x,
+                                y,
+                                target,
+                                arrives_in,
+                            };
+                            (self.pet.id, pet)
+                        }),
+                )
                 .collect(),
             entities: self
                 .entities
@@ -3040,7 +3067,34 @@ mod view_tests {
         );
         world.note_log("Reward: +1 Credits".into(), 1000);
 
+        // The P.E.T. out, then on the move: on the map as the hero's own.
+        world.apply(
+            &Message::PetHeroActivationCommand(PetHeroActivationCommand {
+                ownerId: 7,
+                petId: 77,
+                petName: "Rex".into(),
+                x: 100,
+                y: 200,
+                ..Default::default()
+            }),
+            1000,
+        );
+        world.apply(
+            &Message::MoveCommand(MoveCommand {
+                userId: 77,
+                x: 1100,
+                y: 200,
+                timeToTarget: 2000,
+            }),
+            1000,
+        );
+
         let view = world.view(2000).unwrap();
+        let pet = &view.ships[&77];
+        assert_eq!(
+            (pet.name.as_str(), pet.kind, pet.x),
+            ("Rex", ShipKind::Pet, 600)
+        );
         assert_eq!(view.ship, "ship_aegis");
         assert_eq!(view.effects, ["SPEED_BOOST"]);
         let timers: Vec<_> = (view.timers.iter())

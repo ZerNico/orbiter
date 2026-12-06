@@ -815,6 +815,8 @@ pub enum ShipKind {
     /// A player of our faction, or of a clan allied with ours or in a pact with it.
     Ally,
     Enemy,
+    /// The hero's own P.E.T.
+    Pet,
 }
 
 /// A place on the map, in map units.

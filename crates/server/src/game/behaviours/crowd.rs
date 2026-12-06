@@ -60,6 +60,8 @@ impl CrowdAvoidance {
                         ShipKind::Enemy => settings.enemies && !in_group(s.user_id),
                         ShipKind::Ally if blacklisted => settings.enemies && !in_group(s.user_id),
                         ShipKind::Ally => settings.allies && (in_group(s.user_id) || own_clan),
+                        // Ships are never the hero's P.E.T.
+                        ShipKind::Pet => false,
                     }
                 })
                 .collect::<Vec<_>>()

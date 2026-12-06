@@ -47,6 +47,7 @@ const shipColor: Record<ShipKind, string> = {
   npc: "fill-danger/70",
   ally: "fill-ok",
   enemy: "fill-danger stroke-fg",
+  pet: "fill-accent",
 };
 
 /** Players without faction colors: all one. */
@@ -376,10 +377,17 @@ export function MapDrawing({
         {ships.map((ship) => {
           const p = at(ship, elapsed);
           const isNpc = ship.kind === "npc";
-          const color = isNpc || display.factionColors ? shipColor[ship.kind] : playerColor;
+          const own = ship.kind === "pet";
+          const color = isNpc || own || display.factionColors ? shipColor[ship.kind] : playerColor;
           return (
             <g key={ship.id}>
-              <circle cx={p.x} cy={p.y} r={unit * 1.5} className={color} strokeWidth={unit / 2}>
+              <circle
+                cx={p.x}
+                cy={p.y}
+                r={unit * (own ? 1 : 1.5)}
+                className={color}
+                strokeWidth={unit / 2}
+              >
                 <title>{ship.name}</title>
               </circle>
               {(isNpc ? display.npcNames : display.playerNames) && (

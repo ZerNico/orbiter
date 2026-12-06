@@ -3,4 +3,4 @@
 /**
  * Who another ship is to us.
  */
-export type ShipKind = "npc" | "ally" | "enemy";
+export type ShipKind = "npc" | "ally" | "enemy" | "pet";
