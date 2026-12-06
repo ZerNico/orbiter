@@ -3,7 +3,7 @@
 //! the giver opened (`MapAssetActivationRequest` with `QuestGiverApproachedRequest`), once per
 //! visit. There the server lists every quest; what an available one asks for is asked, one a
 //! second (as a player looks through them), and the Quest module's quests to take are taken,
-//! 2 s apart, while there are slots. Asked for by hand (the account's Quests tab: it stays 2
+//! 2 s apart, while there are slots, best fit first (see [`pick`]). Asked for by hand (the account's Quests tab: it stays 2
 //! min, for quests to be taken by hand) or by the Quest module (it leaves once done).
 
 use std::collections::BTreeSet;
@@ -177,18 +177,13 @@ impl QuestGiver {
         if now < there + SETTLE {
             return false;
         }
-        // The Quest module's quests to take, available, while there are slots.
-        let take = (profile.module == crate::api::ModuleKind::Quest)
-            .then_some(&profile.quest.take)
-            .into_iter()
-            .flatten()
-            .find(|id| {
-                !self.taken.contains(id)
-                    && !world.quests.contains_key(id)
-                    && world.quest_list.get(id).is_some_and(|q| q.status == 1)
-            });
+        // The Quest module's quests to take, available, while there are slots: the best fit.
+        let ticked = (profile.module == crate::api::ModuleKind::Quest)
+            .then_some(profile.quest.take.as_slice())
+            .unwrap_or_default();
+        let take = pick(world, ticked, &self.taken);
         let slots = world.quest_slots.is_none_or(|n| n > 0);
-        let take = take.filter(|_| slots).copied();
+        let take = take.filter(|_| slots);
         let info = (world.quest_list.iter())
             .find(|(id, q)| {
                 q.status == 1 && !world.quest_infos.contains_key(id) && !self.asked.contains(id)
@@ -215,6 +210,34 @@ impl QuestGiver {
         }
         false
     }
+}
+
+/// Of the ticked quests on offer (not held, not taken on this visit), the one to take next: one
+/// the Quest module can work before one it can't; then one wanting NPCs a held quest (or one taken
+/// here) wants, as they're on the same maps; then the least left to do; then the lowest id.
+fn pick(world: &World, ticked: &[i32], taken: &BTreeSet<i32>) -> Option<i32> {
+    use super::modules::quest::{targets, workable};
+    let wanted: BTreeSet<String> = (world.quests.values())
+        .chain(taken.iter().filter_map(|id| world.quest_infos.get(id)))
+        .flat_map(|q| targets(q).kill)
+        .collect();
+    (ticked.iter().copied())
+        .filter(|id| {
+            !taken.contains(id)
+                && !world.quests.contains_key(id)
+                && world.quest_list.get(id).is_some_and(|q| q.status == 1)
+        })
+        .min_by_key(|id| {
+            let Some(q) = world.quest_infos.get(id) else {
+                return (true, true, i64::MAX, *id);
+            };
+            let near = targets(q).kill.iter().any(|n| wanted.contains(n));
+            let left: i64 = (q.conditions.values())
+                .filter(|c| !c.completed)
+                .map(|c| (c.goal - c.progress).max(0))
+                .sum();
+            (!workable(q), !near, left, *id)
+        })
 }
 
 #[cfg(test)]
@@ -282,6 +305,55 @@ mod tests {
         let (free, orders) = tick(&mut giver, &world, &atlas, 1100);
         assert!(free && orders.move_to.is_none());
         assert!(!giver.visiting());
+    }
+
+    #[test]
+    fn the_ticked_quest_to_take_fits_the_held_ones_then_is_the_least_work() {
+        use crate::game::world::{QuestCondition, QuestSlim};
+        use orbiter_protocol::ConditionType as C;
+        let kill = |id: i32, npc: &str, goal: i64| Quest {
+            id,
+            kind: 2,
+            conditions: [(
+                1,
+                QuestCondition {
+                    id: 1,
+                    kind: C::KILL_NPC,
+                    matches: vec![npc.to_owned()],
+                    goal,
+                    progress: 0,
+                    active: true,
+                    completed: false,
+                    children: vec![],
+                },
+            )]
+            .into(),
+        };
+        let mut world = World::default();
+        // Held: Saimons (6). On offer: Lordakias (2) x5, Saimons x20, Saimons x10, players.
+        world.quests.insert(1, kill(1, "6", 10));
+        for (id, npc, goal) in [(20, "2", 5), (21, "6", 20), (22, "6", 10)] {
+            world.quest_infos.insert(id, kill(id, npc, goal));
+        }
+        let mut players = kill(23, "", 1);
+        players.conditions.get_mut(&1).unwrap().kind = C::KILL_PLAYERS;
+        world.quest_infos.insert(23, players);
+        for id in [20, 21, 22, 23] {
+            let slim = QuestSlim {
+                kind: 2,
+                min_level: 1,
+                status: 1,
+            };
+            world.quest_list.insert(id, slim);
+        }
+        let ticked = [23, 20, 21, 22];
+        let mut taken = BTreeSet::new();
+        // The Saimons, as the held quest's, the fewer first; then the Lordakias; then players.
+        for want in [22, 21, 20, 23] {
+            assert_eq!(pick(&world, &ticked, &taken), Some(want));
+            taken.insert(want);
+        }
+        assert_eq!(pick(&world, &ticked, &taken), None);
     }
 
     #[test]
