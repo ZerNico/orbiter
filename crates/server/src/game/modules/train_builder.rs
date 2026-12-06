@@ -59,8 +59,9 @@ const MAX_SELECTS: u32 = 3;
 const VISIT_AGAIN: Ms = 20_000;
 /// The list at a giver awaited this long before it's read as having nothing on offer.
 const LIST_WAIT: Ms = 10_000;
-/// What the quests on offer ask (the crew's visit asks one a second) awaited this long at most.
-const INFOS_WAIT: Ms = 60_000;
+/// What the quests on offer ask (the crew's visit asks one a second) awaited this long at most:
+/// a giver offers some 200, and they're kept for the run, so it's waited out once.
+const INFOS_WAIT: Ms = 300_000;
 /// After joining, the missions held are awaited this long before anything is planned: they come
 /// just after the ship, and a held mission read as missing sends the ship to take it.
 const QUESTS_WAIT: Ms = 3000;
