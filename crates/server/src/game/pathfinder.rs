@@ -3,7 +3,7 @@
 //!
 //! Obstacles:
 //! - the active, not inverted zones that keep out (no access, faction no access: the 5-x maps'
-//!   debris) or hurt (radiation, mine fields);
+//!   debris) or hurt (radiation); a mine field's mines one by one, not the field;
 //! - mines, 200 around (500 for the Frozen Labyrinth's, type 21), with "Avoid mines";
 //! - hostile battle stations' weapon modules, 800 around, with "Avoid CBs" (only laser and
 //!   rocket modules, of clans hostile to ours).
@@ -173,13 +173,14 @@ pub fn obstacles(world: &World, profile: &Profile) -> Vec<Area> {
     areas
 }
 
-/// The map's zones the hero keeps out of: active no-access, radiation and mine field zones.
+/// The map's zones the hero keeps out of: active no-access and radiation zones. A mine field
+/// isn't one: its mines are avoided one by one ("Avoid mines"), the field flown through.
 pub fn zones(world: &World) -> Vec<Area> {
     let mut areas = Vec::new();
     for zone in world.zones.values() {
         let avoided = matches!(
             zone.kind.as_str(),
-            "no_access" | "faction_no_access" | "radiation" | "mine_field"
+            "no_access" | "faction_no_access" | "radiation"
         );
         if !avoided || !zone.active || zone.inverted {
             continue;
@@ -448,9 +449,10 @@ mod tests {
     }
 
     /// 5-1's debris maze comes as no-access rectangles of four corners (seen live: the ship
-    /// flew into it and was pushed back for minutes); the mine fields as rectangles too.
+    /// flew into it and was pushed back for minutes); a mine field (its mines avoided one by
+    /// one) isn't kept out of.
     #[test]
-    fn the_debris_maze_and_mine_fields_are_kept_out_of() {
+    fn the_debris_maze_is_kept_out_of_but_not_a_mine_field() {
         use orbiter_protocol::{MapAddPOICommand, Message, POIType, POITypeModule, ShapeType};
         let mut world = World::default();
         for (id, kind, c) in [
@@ -478,7 +480,7 @@ mod tests {
             );
         }
         let areas = zones(&world);
-        assert_eq!(areas.len(), 2);
+        assert_eq!(areas.len(), 1);
         // Straight down through the maze piece: around it instead.
         let (from, to) = ((17000, 13000), (17000, 16000));
         let way = plan(&areas, from, to, (42000, 26200));
