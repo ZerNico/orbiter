@@ -369,6 +369,10 @@ pub struct TrainBuilder {
     /// Quests not taken after every accept, by the level then: tried again at another level,
     /// once the list offers them, or once a quest held is done (a slot freed).
     unavailable: BTreeMap<i32, u32>,
+    /// The level each quest the list last showed locked needs. The full list comes only at a
+    /// giver and each map is a new connection (a new world): without this, off the giver a
+    /// locked mission reads as one to take, and the ship flies back to its center.
+    locked: BTreeMap<i32, u32>,
     /// How many quests were held at the last plan.
     held: usize,
     /// The 7 - 17 gap: what it says it's doing; the kill quests it took; the level the home giver's
@@ -415,6 +419,7 @@ impl TrainBuilder {
             skipped: BTreeSet::new(),
             treeless: BTreeMap::new(),
             unavailable: BTreeMap::new(),
+            locked: BTreeMap::new(),
             held: 0,
             gap: None,
             fillers: BTreeSet::new(),
@@ -491,6 +496,16 @@ impl TrainBuilder {
             self.unavailable.clear();
         }
         self.held = world.quests.len();
+        for (&id, q) in &world.quest_list {
+            match u32::try_from(q.min_level) {
+                Ok(min) if q.status != AVAILABLE && q.status != COMPLETED => {
+                    self.locked.insert(id, min);
+                }
+                _ => {
+                    self.locked.remove(&id);
+                }
+            }
+        }
         match choose(&profile.train_builder) {
             Choice::Neither => Plan::Idle("no Train Builder stage is enabled".into()),
             Choice::Conflict => Plan::Idle(
@@ -809,7 +824,14 @@ impl TrainBuilder {
         let offered = listed.is_some_and(|q| q.status == AVAILABLE);
         self.skipped.contains(&id)
             || (self.unavailable.get(&id) == Some(&level) && !offered)
-            || need(world, id, level).is_some()
+            || self.need(world, id, level).is_some()
+    }
+
+    /// The level a quest not held needs, when the list has it (or last had it) locked above
+    /// `level`.
+    fn need(&self, world: &World, id: i32, level: u32) -> Option<u32> {
+        let min = *self.locked.get(&id)?;
+        (!world.quests.contains_key(&id) && min > level).then_some(min)
     }
 
     /// 7 - 17 levels. A mission it can neither take nor work (locked, not on offer) waits; with
@@ -837,7 +859,7 @@ impl TrainBuilder {
             }
             // Locked below a level: the gap until then. Not on offer: passed over, as before.
             waited = true;
-            if let Some(n) = need(world, MISSION_101001, level) {
+            if let Some(n) = self.need(world, MISSION_101001, level) {
                 return self.gap(world, profile, level, faction, Some(n));
             }
         }
@@ -894,7 +916,8 @@ impl TrainBuilder {
             // None of them can be taken now: the gap while one is locked below a level (the
             // order kept), else the next batch.
             waited = true;
-            let needs = open.iter().filter_map(|&id| need(world, id, level)).min();
+            let needs = (open.iter()).filter_map(|&id| self.need(world, id, level));
+            let needs = needs.min();
             if needs.is_some() {
                 return self.gap(world, profile, level, faction, needs);
             }
@@ -1231,15 +1254,6 @@ fn take_at(world: &World, id: i32, map: u32) -> Option<Plan> {
         map,
         take: Some(id),
     })
-}
-
-/// The level a quest not held needs, when the list has it locked above `level`.
-fn need(world: &World, id: i32, level: u32) -> Option<u32> {
-    let q = world.quest_list.get(&id)?;
-    let min = u32::try_from(q.min_level).ok()?;
-    (!world.quests.contains_key(&id) && q.status != AVAILABLE && q.status != COMPLETED)
-        .then_some(min)
-        .filter(|&min| min > level)
 }
 
 /// One of the stage's own missions (101001, the batches, Prometheus): never a gap filler.
@@ -2182,6 +2196,35 @@ mod tests {
                 .as_deref()
                 .unwrap()
                 .starts_with("7-17: no mission until level 16")
+        );
+    }
+
+    #[test]
+    fn a_locked_batch_stays_locked_on_the_next_connection() {
+        // Level 13, 101001 done: the x-4 giver lists the first batch locked until level 14.
+        let mut train = TrainBuilder::new(1);
+        let p = profile_7_17();
+        let mut w = world(13);
+        w.quest_list.insert(MISSION_101001, slim(0, COMPLETED));
+        for &id in BATCHES_7_17[0].quests {
+            w.quest_list.insert(id, slim(14, 2));
+        }
+        assert_eq!(train.plan(&w, &p, 0), Plan::Giver { map: 1, take: None });
+        // Off to the home giver, the next map is a new connection: no list until a giver. Still
+        // the gap, not back to the x-4 center for 114001.
+        let w = world(13);
+        assert_eq!(train.plan(&w, &p, 0), Plan::Giver { map: 1, take: None });
+        assert_eq!(
+            train.gap.as_deref(),
+            Some("7-17: no mission until level 14, reading the kill quests on offer")
+        );
+        // Level 14: the batch at once.
+        assert_eq!(
+            train.plan(&world(14), &p, 0),
+            Plan::Giver {
+                map: 4,
+                take: Some(114001)
+            }
         );
     }
 
