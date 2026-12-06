@@ -1796,11 +1796,14 @@ pub struct AutoLoadout {
     looked_at: Option<Ms>,
     /// A hangar whose ship is never taken from: Palladium's sell ship, which needs its gear.
     keep: Option<i64>,
+    /// How often the roster and fit were asked again on this connection, as they didn't come.
+    relooks: u32,
 }
 
 impl AutoLoadout {
     /// A new connection: a run on it is over (the fit's asked for again).
     pub fn joined(&mut self) {
+        self.relooks = 0;
         self.run = None;
         self.dock_since = None;
         self.looked = (false, false);
@@ -1827,20 +1830,45 @@ impl AutoLoadout {
 
     /// Whether the flown ship wears `plan` already, by the roster and fit read since looking;
     /// None while they're awaited (at most [`FETCH_WAIT`], then it's taken as not worn).
-    fn worn(&self, plan: Plan, world: &World, now: Ms) -> Option<bool> {
+    fn worn(&mut self, plan: Plan, world: &World, now: Ms) -> Option<bool> {
         let since = self.looked_at?;
         let fresh = |at: Option<Ms>| at.is_some_and(|at| at >= since);
         let eq = (world.equipment.as_ref())
             .filter(|e| e.at >= since && fresh(world.hangar_ships_at))
             .filter(|e| world.flown_ship() == Some(e.ship));
         let Some(eq) = eq else {
-            return (now >= since + FETCH_WAIT).then_some(false);
+            if now < since + FETCH_WAIT {
+                return None;
+            }
+            // Asked too early (right at login the game lets it pass): asked again. Without
+            // them nothing is known to change: never a trip to the dock on a guess.
+            self.relooks += 1;
+            tracing::info!(
+                "auto loadout: the roster and fit didn't come: asking again (try {})",
+                self.relooks + 1
+            );
+            self.looked = (false, false);
+            return None;
         };
+        self.relooks = 0;
         if plan.template.hull.as_ref().is_some_and(|h| *h != eq.loot) {
             return Some(false);
         }
         let (want, _) = plan.resolve(world, eq);
-        Some(steps(&want, world, eq, false).is_empty())
+        let open = steps(&want, world, eq, false);
+        if let Some(first) = open.first() {
+            tracing::info!(
+                "auto loadout: ship {} doesn't wear '{}': {} move(s), first {} {:?} on config {} ({})",
+                eq.ship,
+                plan.template.name,
+                open.len(),
+                if first.equip { "put" } else { "take off" },
+                first.items,
+                first.config + 1,
+                first.row
+            );
+        }
+        Some(open.is_empty())
     }
 
     /// Applied, the hangar's items changed since last seen: a template that would now take
