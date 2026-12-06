@@ -126,21 +126,21 @@ function heroTrail(id: string, game: GameView, seconds: number, now: number): Tr
   return shades;
 }
 
-/** Zones that hurt or keep out, drawn as a warning; the rest only outlined. */
-const hostileZones = new Set([
-  "no_access",
-  "faction_no_access",
-  "radiation",
-  "damage",
-  "mine_field",
-  "cage",
-]);
+/** Zones that keep the ship out (walls, the 5-x debris): filled red. */
+const wallZones = new Set(["no_access", "faction_no_access", "cage"]);
 
-/** A zone's outline, filled if it's one to stay out of. */
+/** Zones the ship may cross but that hurt (radiation, damage, mine fields): a dashed amber
+ * outline over a faint fill. */
+const hurtZones = new Set(["radiation", "damage", "mine_field"]);
+
+/** A zone's outline: walls filled, hurting zones dashed, the rest only outlined. */
 export function Zone({ zone, unit }: { zone: MapZone; unit: number }) {
-  const className = hostileZones.has(zone.kind)
+  const className = wallZones.has(zone.kind)
     ? "fill-danger/10 stroke-danger/40"
-    : "fill-none stroke-muted/40";
+    : hurtZones.has(zone.kind)
+      ? "fill-warn/5 stroke-warn/50"
+      : "fill-none stroke-muted/40";
+  const dash = hurtZones.has(zone.kind) ? `${unit * 2} ${unit * 1.5}` : undefined;
   const label = <title>{zone.kind.replaceAll("_", " ")}</title>;
   return zone.shape.type === "Circle" ? (
     <circle
@@ -149,6 +149,7 @@ export function Zone({ zone, unit }: { zone: MapZone; unit: number }) {
       r={zone.shape.radius}
       className={className}
       strokeWidth={unit / 3}
+      strokeDasharray={dash}
     >
       {label}
     </circle>
@@ -157,6 +158,7 @@ export function Zone({ zone, unit }: { zone: MapZone; unit: number }) {
       points={zone.shape.points.map((p) => `${p.x},${p.y}`).join(" ")}
       className={className}
       strokeWidth={unit / 3}
+      strokeDasharray={dash}
     >
       {label}
     </polygon>
