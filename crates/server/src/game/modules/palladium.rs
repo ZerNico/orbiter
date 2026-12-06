@@ -285,7 +285,10 @@ impl Module for Palladium {
                 // (from the 5-2 base, if so set: the logout flies there).
                 let there = !p.sell_ship_logout_in_base || world.map_id == Some(SELL_MAP);
                 let settled = self.cargo_since.is_some_and(|at| now >= at + SETTLE);
-                let in_peace = world.hero.as_ref().is_some_and(|h| h.in_peace_area);
+                // Docked counts as a peace area: the 5-2 pirate base isn't one, and fighting a
+                // pirate there undocked the sell ship and kept it from ever switching back.
+                let in_peace =
+                    world.equip_ready || world.hero.as_ref().is_some_and(|h| h.in_peace_area);
                 // The cargo settling is a moment's wait, not said.
                 let why = if !there {
                     Some("not on 5-2 yet")
@@ -432,6 +435,27 @@ mod tests {
         w.hangar_blocked_until = Some(300_000);
         assert_eq!(role(&w, &profile, 250_000), Role::Single);
         assert_eq!(role(&w, &profile, 300_000), Role::Collect);
+    }
+
+    /// Live: docked at the 5-2 pirate base (no peace area), a pirate firing at the sell ship
+    /// made it undock to fight, and it never switched back.
+    #[test]
+    fn the_docked_sell_ship_switches_back_though_fired_at() {
+        let mut profile = profile();
+        profile.npc_killer.npcs.insert(
+            "Streuner".into(),
+            crate::api::NpcRow {
+                kill: true,
+                ..Default::default()
+            },
+        );
+        let mut w = world(92, 0, 2);
+        w.equip_ready = true;
+        fired_at(&mut w, "Streuner");
+        let mut module = Palladium::new(1);
+        orders_of(&mut module, &w, &profile, 1000);
+        let o = orders_of(&mut module, &w, &profile, 7000);
+        assert_eq!((o.hangar, module.farm.target()), (Some((1, true)), None));
     }
 
     #[test]
