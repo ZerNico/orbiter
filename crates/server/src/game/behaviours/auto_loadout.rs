@@ -849,6 +849,25 @@ impl Plan<'_> {
         self.others.hash(&mut h);
         h.finish()
     }
+
+    /// Whether it picks items by their rolls (modules, or items named with rolls).
+    fn by_rolls(&self) -> bool {
+        (self.template.configs.iter().flatten()).any(|row| match &row.asks {
+            LoadoutAsk::Modules { .. } => true,
+            LoadoutAsk::Items { items } => items.iter().any(|i| !i.rolls.is_empty()),
+            LoadoutAsk::Best { .. } => false,
+        })
+    }
+
+    /// Whether the items read know every item `eq` wears (their rolls too, for a plan going by
+    /// them). Right after a connection they can lack some, and a plan made on them takes a fit
+    /// worn as it should be for another: no verdict on it then.
+    fn known(&self, world: &World, eq: &Equipment) -> bool {
+        let rolls = self.by_rolls();
+        (eq.configs.iter().flat_map(fitted)).all(|id| {
+            world.inventory.contains_key(&id) && (!rolls || world.rolls.contains_key(&id))
+        })
+    }
 }
 
 /// Each template row's picks (by the template's configs and row order): the item ids, and how
@@ -1780,8 +1799,8 @@ pub struct AutoLoadout {
     pair_since: Ms,
     /// What was applied last: the template, on which ship.
     applied: Option<(u64, i64)>,
-    /// The hangar's items as last seen for a promotion.
-    seen: Option<u64>,
+    /// The hangar's items seen for a promotion (each by its id, loot and level).
+    seen: BTreeSet<u64>,
     /// The fit last judged for a promotion: one that ends in "already wears" isn't again.
     judged: Option<u64>,
     /// A backup to keep (its hull, it, how many per hull), for the account's files.
@@ -1835,7 +1854,8 @@ impl AutoLoadout {
         let fresh = |at: Option<Ms>| at.is_some_and(|at| at >= since);
         let eq = (world.equipment.as_ref())
             .filter(|e| e.at >= since && fresh(world.hangar_ships_at))
-            .filter(|e| world.flown_ship() == Some(e.ship));
+            .filter(|e| world.flown_ship() == Some(e.ship))
+            .filter(|e| plan.known(world, e));
         let Some(eq) = eq else {
             if now < since + FETCH_WAIT {
                 return None;
@@ -1885,12 +1905,19 @@ impl AutoLoadout {
         {
             return;
         }
-        let mut h = DefaultHasher::new();
-        for (id, item) in &world.inventory {
-            (id, &item.loot, item.level).hash(&mut h);
+        // Items not all read yet (right after a connection): nothing judged on them.
+        if !plan.known(world, eq) {
+            return;
         }
-        let signature = h.finish();
-        if self.seen.replace(signature) == Some(signature) {
+        // Only an item (or level) not seen before is new gear: one missing from a list read
+        // halfway, then back, isn't.
+        let mut new = false;
+        for (id, item) in &world.inventory {
+            let mut h = DefaultHasher::new();
+            (id, &item.loot, item.level).hash(&mut h);
+            new |= self.seen.insert(h.finish());
+        }
+        if !new {
             return;
         }
         let (want, _) = plan.resolve(world, eq);
@@ -1973,7 +2000,9 @@ impl AutoLoadout {
             self.pair_since = now;
         }
         let Some(hero) = &world.hero else { return true };
-        let ship = world.equipment.as_ref().map(|e| e.ship);
+        // The ship flown, by the roster (a fit read last can be another's, as the sell ship's
+        // before switching back): else by the fit.
+        let ship = (world.flown_ship()).or(world.equipment.as_ref().map(|e| e.ship));
         if s.promote_on_arrival && self.run.is_none() {
             self.promote(plan, key, world);
         }
@@ -4783,5 +4812,165 @@ mod tests {
         ]);
         let (want, _) = resolve(&t, false, OPEN, &world, &eq);
         assert_eq!(want[&(0, On::Ship, "extras")], vec![3, 1]);
+    }
+
+    /// Two LF-3s worn on both configs; the template: the 2 best lasers.
+    fn two_lasers() -> (World, Equipment, LoadoutTemplate) {
+        let (world, mut eq) = leonov(&[(1, LF3, 0), (2, LF3, 0)]);
+        for config in &mut eq.configs {
+            config.ship.insert("lasers", vec![1, 2]);
+        }
+        let row = best(
+            LoadoutPlace::Ship,
+            "lasers",
+            LoadoutStat::Damage,
+            LoadoutCount::Exactly { n: 2 },
+        );
+        let t = LoadoutTemplate {
+            name: "two lasers".into(),
+            configs: [vec![row.clone()], vec![row]],
+            ..LoadoutTemplate::default()
+        };
+        (world, eq, t)
+    }
+
+    /// A tick of Auto Loadout on its own, the template applied as the profile's: whether it
+    /// left the ship to the rest.
+    fn tick_alone(al: &mut AutoLoadout, world: &World, t: &LoadoutTemplate, now: Ms) -> bool {
+        let mut profile = Profile::default();
+        let s = &mut profile.behaviours.auto_loadout;
+        (s.enabled, s.template, s.settle_s) = (true, Some(t.name.clone()), 0);
+        al.tick(
+            &mut Travel::new(1),
+            &mut GateExit::default(),
+            world,
+            &profile,
+            "p",
+            Some(t),
+            &Atlas::known(),
+            now,
+            &mut Orders::default(),
+        )
+    }
+
+    fn in_space(world: &mut World) {
+        use orbiter_protocol::{Message, ShipInitializationCommand};
+        world.apply(
+            &Message::ShipInitializationCommand(ShipInitializationCommand {
+                userId: 1,
+                mapId: 1,
+                ..Default::default()
+            }),
+            0,
+        );
+    }
+
+    #[test]
+    fn a_fit_read_before_the_items_is_no_reason_to_fly_to_the_dock() {
+        let (mut world, mut eq, t) = two_lasers();
+        in_space(&mut world);
+        // A new connection: the roster and the fit came, the items not yet.
+        let items = std::mem::take(&mut world.inventory);
+        let mut al = AutoLoadout::default();
+        tick_alone(&mut al, &world, &t, 1000);
+        (world.hangar_ships, world.hangar_ships_at) =
+            (vec![(100, "ship_leonov".into(), true)], Some(1100));
+        eq.at = 1200;
+        world.equipment = Some(eq);
+        assert!(tick_alone(&mut al, &world, &t, 1300));
+        assert!(tick_alone(&mut al, &world, &t, 10_000));
+        assert_eq!(al.applied, None);
+        // They come: worn already, no trip.
+        world.inventory = items;
+        assert!(tick_alone(&mut al, &world, &t, 15_000));
+        assert!(al.applied.is_some());
+    }
+
+    #[test]
+    fn items_read_halfway_are_no_better_gear() {
+        let (mut world, eq, t) = two_lasers();
+        world.equipment = Some(eq);
+        let plan = || Plan {
+            template: &t,
+            swap: false,
+            ctx: PVP,
+            others: false,
+        };
+        let mut l = AutoLoadout {
+            applied: Some((7, 100)),
+            ..AutoLoadout::default()
+        };
+        // One laser worn not in the items yet (a new connection): nothing judged.
+        let second = world.inventory.remove(&2).unwrap();
+        l.promote(plan(), 7, &world);
+        assert_eq!(l.applied, Some((7, 100)));
+        world.inventory.insert(2, second);
+        l.promote(plan(), 7, &world);
+        assert_eq!(l.applied, Some((7, 100)));
+    }
+
+    #[test]
+    fn gear_gone_and_back_is_not_better_gear_again() {
+        let (mut world, eq, t) = two_lasers();
+        world.equipment = Some(eq);
+        let lf4 = Item {
+            loot: LF4.into(),
+            amount: 1,
+            ..Item::default()
+        };
+        world.inventory.insert(3, lf4.clone());
+        let plan = || Plan {
+            template: &t,
+            swap: false,
+            ctx: PVP,
+            others: false,
+        };
+        let mut l = AutoLoadout {
+            applied: Some((7, 100)),
+            ..AutoLoadout::default()
+        };
+        // The LF-4 looks better: applied again, and docked it was found worn.
+        l.promote(plan(), 7, &world);
+        assert_eq!(l.applied, None);
+        l.applied = Some((7, 100));
+        // The items read without it, then with it again: nothing new.
+        world.inventory.remove(&3);
+        l.promote(plan(), 7, &world);
+        world.inventory.insert(3, lf4);
+        l.promote(plan(), 7, &world);
+        assert_eq!(l.applied, Some((7, 100)));
+    }
+
+    #[test]
+    fn another_ships_fit_read_last_doesnt_make_the_flown_one_due() {
+        let (mut world, mut eq, t) = two_lasers();
+        in_space(&mut world);
+        let key = Plan {
+            template: &t,
+            swap: false,
+            ctx: context(
+                &t,
+                Profile::default().module,
+                &AutoLoadoutSettings::default(),
+            ),
+            others: true,
+        }
+        .key();
+        // Applied to ship 100, flown again; the fit last read is the sell ship's (200).
+        let mut al = AutoLoadout {
+            applied: Some((key, 100)),
+            ..AutoLoadout::default()
+        };
+        world.hangar_ships = vec![
+            (100, "ship_leonov".into(), true),
+            (200, "ship_leonov".into(), false),
+        ];
+        (eq.ship, eq.at) = (200, 0);
+        world.equipment = Some(eq);
+        tick_alone(&mut al, &world, &t, 1000);
+        tick_alone(&mut al, &world, &t, 1100);
+        tick_alone(&mut al, &world, &t, 30_000);
+        assert_eq!(al.relooks, 0);
+        assert_eq!(al.applied, Some((key, 100)));
     }
 }
