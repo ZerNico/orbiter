@@ -115,8 +115,8 @@ Each way of running has its own port and data, so they can run at the same time:
 
 The server serves the built UI (`apps/web/dist`) itself: release builds carry it inside the binary, debug builds
 read it from disk. Two more variables are for development: `ORBITER_URL`, where Vite's `/api` proxy points, and
-`ORBITER_TEST_SERVER`, a local test server's game address (`127.0.0.1:8081`) that sign-in uses without the website
-(see [docs/openorbit.md](docs/openorbit.md)).
+`ORBITER_TEST_SERVER`, a local test server's game address (`127.0.0.1:8081`), whose website
+(`ORBITER_TEST_WEBSITE`, by default the same address) takes the website's calls (see [docs/openorbit.md](docs/openorbit.md)).
 
 ### Releasing
 

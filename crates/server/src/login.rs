@@ -157,13 +157,41 @@ impl From<reqwest::Error> for LoginError {
 }
 
 /// `ORBITER_TEST_SERVER`: a local test server's game address (`127.0.0.1:8081`, OpenOrbit's). Set,
-/// sign-in makes no HTTP call and gives [`test_session`], and the website's calls fail.
+/// nothing goes to DarkOrbit: the website's calls go to [`test_website`], and sign-in falls back to
+/// [`test_session`] when that has no game session to give.
 pub const TEST_SERVER_VAR: &str = "ORBITER_TEST_SERVER";
+/// `ORBITER_TEST_WEBSITE`: the test server's simulated website (`http://127.0.0.1:8081/`); by
+/// default the game address, where OpenOrbit answers the website's calls too.
+pub const TEST_WEBSITE_VAR: &str = "ORBITER_TEST_WEBSITE";
 
 pub fn test_server() -> Option<String> {
     std::env::var(TEST_SERVER_VAR)
         .ok()
         .filter(|v| !v.is_empty())
+}
+
+/// The test server's website, with the test server set.
+fn test_website() -> Option<Result<Url, LoginError>> {
+    let server = test_server()?;
+    let website = std::env::var(TEST_WEBSITE_VAR)
+        .ok()
+        .filter(|v| !v.is_empty());
+    Some(website_url(website.as_deref().unwrap_or(&server)))
+}
+
+/// `host:port` or a URL, as the base of the website's paths.
+fn website_url(address: &str) -> Result<Url, LoginError> {
+    let url = if address.contains("://") {
+        address.to_owned()
+    } else {
+        format!("http://{address}")
+    };
+    let mut url: Url = (url.parse())
+        .map_err(|_| LoginError::Unexpected(format!("odd {TEST_WEBSITE_VAR} {address:?}")))?;
+    if !url.path().ends_with('/') {
+        url.set_path(&format!("{}/", url.path()));
+    }
+    Ok(url)
 }
 
 /// The session for a test server at `address`: no website behind it. A session id login's id is
@@ -186,6 +214,30 @@ pub fn test_session(address: &str, sid: Option<&str>, map: Option<u32>) -> (Dosi
         hangars: Vec::new(),
     };
     (dosid, session)
+}
+
+/// The session for the test server at `address`: its website's, with the hangars, by the saved
+/// session if any; else [`test_session`], made up without it (a test server with no website).
+pub async fn test_sign_in(
+    address: &str,
+    sid: Option<&str>,
+    saved: Option<Dosid>,
+    map: Option<u32>,
+) -> (Dosid, GameSession) {
+    let (made_up, session) = test_session(address, sid, map);
+    let dosid = saved.unwrap_or(made_up);
+    let website = (test_website()).unwrap_or_else(|| website_url(address));
+    let answer = match website.and_then(|base| Site::on(&dosid, base)) {
+        Ok(site) => session_on(&site, map).await,
+        Err(e) => Err(e),
+    };
+    match answer {
+        Ok(session) => (dosid, session),
+        Err(e) => {
+            tracing::info!("no game session from the test website ({e}): signing in without it");
+            (dosid, session)
+        }
+    }
 }
 
 /// Logs in with username and password, through `proxy` if given; returns the server the account
@@ -284,7 +336,11 @@ pub async fn log_in(
 /// [`LoginError::Maintenance`] if the game is down. With `map`, the game server is that map's
 /// (after a jump to another server, as the client's `ConnectToMap`); otherwise login.php's map.
 pub async fn game_session(dosid: &Dosid, map: Option<u32>) -> Result<GameSession, LoginError> {
-    let site = Site::new(dosid)?;
+    session_on(&Site::new(dosid)?, map).await
+}
+
+/// [`game_session`] from the website at `base`.
+async fn session_on(site: &Site, map: Option<u32>) -> Result<GameSession, LoginError> {
     let response = site.get("unityApi/login.php").send().await?;
     // Without a valid session, Bigpoint redirects to its front page; so it does during
     // maintenance, which the server's start page tells apart.
@@ -380,9 +436,14 @@ pub(crate) struct Site {
 
 impl Site {
     pub(crate) fn new(dosid: &Dosid) -> Result<Self, LoginError> {
+        Self::on(dosid, server_url(&dosid.server)?)
+    }
+
+    /// The website at `base`.
+    fn on(dosid: &Dosid, base: Url) -> Result<Self, LoginError> {
         Ok(Self {
             client: client(false, dosid.unity, dosid.proxy.as_ref())?,
-            base: server_url(&dosid.server)?,
+            base,
             cookie: format!("dosid={}", dosid.dosid),
         })
     }
@@ -409,12 +470,11 @@ fn signed_in(response: &Response) -> Result<(), LoginError> {
     Ok(())
 }
 
-/// `https://<server>.darkorbit.com/`, for a server name that is only letters and digits.
+/// `https://<server>.darkorbit.com/`, for a server name that is only letters and digits; with a
+/// test server, its website whatever the name.
 pub(crate) fn server_url(server: &str) -> Result<Url, LoginError> {
-    if test_server().is_some() {
-        return Err(LoginError::Unexpected(format!(
-            "no website with {TEST_SERVER_VAR}"
-        )));
+    if let Some(website) = test_website() {
+        return website;
     }
     if server.is_empty() || !server.chars().all(|c| c.is_ascii_alphanumeric()) {
         return Err(LoginError::Unexpected(format!(
@@ -559,7 +619,11 @@ fn hangars(root: &Value) -> Option<Vec<Hangar>> {
 /// Makes `hangar` the active one, logged out:
 /// `unityApi/activate.php`. `Ok(Err(answer))` when the server says no.
 pub async fn activate_hangar(dosid: &Dosid, hangar: i64) -> Result<Result<(), String>, LoginError> {
-    let response = Site::new(dosid)?
+    activate_on(&Site::new(dosid)?, hangar).await
+}
+
+async fn activate_on(site: &Site, hangar: i64) -> Result<Result<(), String>, LoginError> {
+    let response = site
         .post("unityApi/activate.php")
         .header(
             reqwest::header::CONTENT_TYPE,
@@ -920,6 +984,173 @@ mod tests {
         assert_eq!(dosid.dosid, "test");
         let (_, session) = test_session("127.0.0.1:8081", Some("k"), Some(4));
         assert_eq!((session.map_id, session.session_id.as_str()), (4, "k"));
+    }
+
+    #[test]
+    fn a_test_websites_address_is_a_base_url() {
+        let url = |a: &str| website_url(a).unwrap().to_string();
+        assert_eq!(url("127.0.0.1:8081"), "http://127.0.0.1:8081/");
+        assert_eq!(
+            url("http://localhost:9000/site"),
+            "http://localhost:9000/site/"
+        );
+        assert_eq!(
+            website_url("127.0.0.1:8081")
+                .unwrap()
+                .join("unityApi/login.php")
+                .unwrap()
+                .as_str(),
+            "http://127.0.0.1:8081/unityApi/login.php"
+        );
+    }
+
+    /// A test server's website (OpenOrbit's answers) on a free port: login.php with its two
+    /// hangars, the active one as `activate.php` last set it, and maps.php. Each request's line,
+    /// cookie and body go to the channel.
+    async fn test_website() -> (String, tokio::sync::mpsc::UnboundedReceiver<String>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        let (seen, requests) = tokio::sync::mpsc::unbounded_channel();
+        let host = address.clone();
+        tokio::spawn(async move {
+            let mut active = 11;
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let mut request = Vec::new();
+                let mut buf = [0; 4096];
+                let text = loop {
+                    let n = socket.read(&mut buf).await.unwrap_or(0);
+                    request.extend_from_slice(&buf[..n]);
+                    let text = String::from_utf8_lossy(&request).into_owned();
+                    let Some((head, body)) = text.split_once("\r\n\r\n") else {
+                        if n == 0 {
+                            break text;
+                        }
+                        continue;
+                    };
+                    let length = (head.lines())
+                        .find_map(|l| {
+                            l.to_ascii_lowercase()
+                                .strip_prefix("content-length:")
+                                .map(|v| v.trim().parse().unwrap_or(0))
+                        })
+                        .unwrap_or(0);
+                    if body.len() >= length || n == 0 {
+                        break text;
+                    }
+                };
+                let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+                let line = head.lines().next().unwrap_or("").to_owned();
+                let cookie = (head.lines())
+                    .find_map(|l| {
+                        l.strip_prefix("cookie: ")
+                            .or_else(|| l.strip_prefix("Cookie: "))
+                    })
+                    .unwrap_or("")
+                    .to_owned();
+                let _ = seen.send(format!("{line} | {cookie} | {body}"));
+                let answer = if cookie != "dosid=mainkey" {
+                    "HTTP/1.1 302 Found\r\nLocation: http://www.darkorbit.com/\r\nContent-Length: 0\r\n\r\n".to_owned()
+                } else {
+                    let json = if line.contains("activate.php") {
+                        active = body
+                            .strip_prefix("hangarId=")
+                            .and_then(|h| h.parse().ok())
+                            .unwrap_or(0);
+                        serde_json::json!({"success": active == 12}).to_string()
+                    } else if line.contains("login.php") {
+                        let hangar = |id: i64, ship: &str, map: u32| {
+                            serde_json::json!({
+                            "hangarId": id, "slotNumber": id - 10, "shipId": ship, "shipName": "",
+                            "mapId": map, "hangarActive": id == active, "shipDestroyed": false})
+                        };
+                        let node = serde_json::json!({
+                            "userID": 100000001, "sessionID": "mainkey", "pid": 175, "platform": "UNITY_CLIENT",
+                            "mapID": if active == 12 { 92 } else { 93 },
+                            "hangars": {"data": {"faction": "mmo", "hangars": [
+                                hangar(11, "ship_goliath", 93), hangar(12, "ship_citadel", 92)]}}});
+                        serde_json::json!({"success": 1, "message": "", "data": node.to_string()})
+                            .to_string()
+                    } else {
+                        format!(
+                            "<maps><map id=\"92\"><gameserverIP>{host}</gameserverIP></map><map id=\"93\"><gameserverIP>{host}</gameserverIP></map></maps>"
+                        )
+                    };
+                    format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{json}",
+                        json.len()
+                    )
+                };
+                let _ = socket.write_all(answer.as_bytes()).await;
+            }
+        });
+        (address, requests)
+    }
+
+    fn main_session() -> Dosid {
+        Dosid {
+            server: "int1".into(),
+            dosid: "mainkey".into(),
+            unity: false,
+            proxy: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn signs_in_on_the_test_website_with_its_hangars() {
+        let (address, mut requests) = test_website().await;
+        let (dosid, session) =
+            test_sign_in(&address, Some("mainkey"), Some(main_session()), None).await;
+        assert_eq!(dosid, main_session());
+        assert_eq!(
+            (session.map_id, session.map_server.as_str()),
+            (93, address.as_str())
+        );
+        assert_eq!(session.active_hangar(), Some(11));
+        assert_eq!(session.hangars[1].ship, "ship_citadel");
+        assert_eq!(
+            requests.recv().await.unwrap(),
+            "GET /unityApi/login.php HTTP/1.1 | dosid=mainkey | "
+        );
+        assert!(
+            requests
+                .recv()
+                .await
+                .unwrap()
+                .starts_with("GET /spacemap/xml/maps.php")
+        );
+    }
+
+    #[tokio::test]
+    async fn switches_the_hangar_on_the_test_website() {
+        let (address, mut requests) = test_website().await;
+        let site = Site::on(&main_session(), website_url(&address).unwrap()).unwrap();
+        assert_eq!(activate_on(&site, 12).await, Ok(Ok(())));
+        assert_eq!(
+            requests.recv().await.unwrap(),
+            "POST /unityApi/activate.php HTTP/1.1 | dosid=mainkey | hangarId=12"
+        );
+        let session = session_on(&site, None).await.unwrap();
+        assert_eq!((session.active_hangar(), session.map_id), (Some(12), 92));
+        assert!(activate_on(&site, 13).await.unwrap().is_err());
+        let stranger = Dosid {
+            dosid: "other".into(),
+            ..main_session()
+        };
+        let site = Site::on(&stranger, website_url(&address).unwrap()).unwrap();
+        assert_eq!(session_on(&site, None).await, Err(LoginError::Expired));
+    }
+
+    #[tokio::test]
+    async fn signs_in_without_a_test_website() {
+        // Nothing listens: the made-up session, as before the website.
+        let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = closed.local_addr().unwrap().to_string();
+        drop(closed);
+        let (dosid, session) = test_sign_in(&address, Some("k"), None, Some(4)).await;
+        assert_eq!((dosid.dosid.as_str(), session.map_id), ("k", 4));
+        assert!(session.hangars.is_empty());
+        assert_eq!(session.map_server, address);
     }
 
     #[test]

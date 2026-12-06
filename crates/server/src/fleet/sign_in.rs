@@ -167,7 +167,7 @@ pub(super) async fn sign_in(args: SignInArgs) -> SignedIn {
             Login::Sid { sid } => Some(sid.as_str()),
             Login::Password { .. } => None,
         };
-        return Ok(login::test_session(&address, sid, map));
+        return Ok(login::test_sign_in(&address, sid, saved, map).await);
     }
     if let Some(dosid) = saved {
         match login::game_session(&dosid, map).await {

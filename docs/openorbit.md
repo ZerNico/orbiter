@@ -1,9 +1,11 @@
 # Testing against OpenOrbit
 
 OpenOrbit is a local single-player server for the DarkOrbit Unity client 1.1.119, the protocol
-Orbiter speaks. With `ORBITER_TEST_SERVER` set, Orbiter signs in to it without the website: nothing
-goes to DarkOrbit, and the website's calls (hangar switch, vouchers, Username Updater, the company
-check) fail instead.
+Orbiter speaks. With `ORBITER_TEST_SERVER` set, nothing goes to DarkOrbit: the website's calls go to
+the test server's (`ORBITER_TEST_WEBSITE`, by default the game address). OpenOrbit's
+`orbiter-hangars` branch answers there what sign-in and the hangar switch ask: `login.php` with the
+pilot's ships as hangars, `maps.php` and `activate.php`. Without it, sign-in makes up a session with
+no hangars, and the website's other calls (vouchers, Username Updater, the company check) fail.
 
 ## Run the pair
 
@@ -53,6 +55,19 @@ it items (`panel/profile_tool.py give`), gate parts (`gates.gates.<gate>.parts` 
 trip home (`profile_tool.py home_base`) between `/local/remove` (`{"key", "session"}`) and
 `/local/add`; then give the account the new session id.
 
+A pilot's ships are its hangars: each stays on the map and at the place it was logged out on, the
+active one is flown at login, and the ores are the pilot's, so they come along to the other ship as
+live. `activate.php` switches only a logged-out pilot.
+
+## Palladium hangar mode
+
+`orbiter-re/oo-test/pal-loop.sh <tmpdir> <orbiter checkout> [rounds] [minutes]` runs it end to end:
+a pilot with a Goliath on 5-3's palladium field (active) and a Citadel docked in the 5-2 base, both
+fitted to live on 5-x; a profile in hangar mode that sells at 10% (`SELL_AT`) and prefers 5-3's
+field; then it watches until the rounds are done and prints the timeline from Orbiter's log. A round
+(2026-12-07): about 9.5 min collecting 200 palladium, 30 s to the sell ship, a second to sell, 20 s
+back. New box and NPC types come in off: the script turns Palladium boxes and the 5-x NPCs on.
+
 ## What works
 
 - Sign-in, the map, other ships, NPCs, boxes, portals, map travel (1-1 to 1-2).
@@ -99,6 +114,8 @@ trip home (`profile_tool.py home_base`) between `/local/remove` (`{"key", "sessi
 - **Aliens flee** at low hull and come back; Kill & Collect gives them up after its 13 to 16 s.
 - **Palladium** spawns only in 5-3's palladium area (the `ShieldDamage` POI); one ship roaming the
   whole map rarely gets there without a preferred zone over it.
+- **A logged-out ship's place** is the last `MoveRequest`'s target, not where it stood; Orbiter stops
+  before a logout, so they match.
 - **Quest giver**: it lists about 157 quests, and a visit asks about each once a second, so a
   visit by hand stays about 2.5 min.
 - Rewards, prices and NPC behaviour follow OpenOrbit's tables and settings, not the live game.
