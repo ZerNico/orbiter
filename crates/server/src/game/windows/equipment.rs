@@ -907,9 +907,15 @@ mod tests {
             }))],
             ..Default::default()
         };
-        world.apply(&Message::HangarShipEquipmentCommand(answer), 3500);
+        world.apply(&Message::HangarShipEquipmentCommand(answer.clone()), 3500);
         assert_eq!(world.equipment.as_ref().map(|e| e.ship), Some(9));
         assert_eq!(world.fit_of(12).map(|e| e.hangar), Some(77));
+        // Read again while not picked (Auto Loadout looking for items it holds): still apart,
+        // the flown ship's fit kept.
+        let picked = world.seen.fit_ship.take();
+        world.apply(&Message::HangarShipEquipmentCommand(answer), 3600);
+        assert_eq!(world.equipment.as_ref().map(|e| e.ship), Some(9));
+        world.seen.fit_ship = picked;
         let v = page(&world, false);
         assert!(v.page.waiting.is_none());
         let lasers = item(&v, "1|ship|lasers");

@@ -300,7 +300,12 @@ impl World {
                         .map(|n| usize::try_from(n).unwrap_or(0)),
                     at: now,
                 };
-                if self.picked_ship() == Some(e.shipId) {
+                // Only the flown ship's fit is the ship's: another's (picked on the Equipment
+                // page, or read by Auto Loadout for items it holds) is kept apart, or Auto
+                // Loadout took the flown ship for another and flew to the dock again and again.
+                if self.flown_ship().is_some_and(|f| f != e.shipId)
+                    || self.picked_ship() == Some(e.shipId)
+                {
                     self.other_fit = Some(fit);
                 } else {
                     self.equipment = Some(fit);
