@@ -37,6 +37,7 @@ impl World {
             dock_stay: (self.by_hand)
                 .filter(|b| matches!(b, crate::game::manual::ByHand::Dock { .. })),
             quest_infos: self.quest_infos.clone(),
+            fit_ship: self.seen.fit_ship,
         }
     }
 
@@ -47,6 +48,7 @@ impl World {
             self.by_hand = Some(stay);
         }
         self.quest_infos = carried.quest_infos;
+        self.seen.fit_ship = carried.fit_ship;
     }
 
     /// The ship picked on the Equipment page, while it isn't the flown one.
@@ -575,4 +577,6 @@ pub struct Carried {
     pub dock_switch: Option<DockSwitch>,
     pub dock_stay: Option<crate::game::manual::ByHand>,
     pub quest_infos: BTreeMap<i32, super::Quest>,
+    /// The ship the Equipment page shows, picked there.
+    pub fit_ship: Option<i64>,
 }
