@@ -1794,6 +1794,8 @@ pub struct AutoLoadout {
     /// when.
     looked: (bool, bool),
     looked_at: Option<Ms>,
+    /// A hangar whose ship is never taken from: Palladium's sell ship, which needs its gear.
+    keep: Option<i64>,
 }
 
 impl AutoLoadout {
@@ -1922,6 +1924,9 @@ impl AutoLoadout {
             }
             return self.stand_down(gate_exit);
         };
+        self.keep = (profile.module == ModuleKind::Palladium)
+            .then(|| palladium::hangars(world, profile).map(|(sell, _)| sell))
+            .flatten();
         // The module's own ship left as it is.
         if let Some(why) = skips(world, profile) {
             self.say(format!("'{}' not applied: {why}", template.name));
@@ -2176,7 +2181,10 @@ impl AutoLoadout {
         };
         let (want, short) = plan.resolve(world, eq);
         if plan.others {
-            let wanted = held_elsewhere(&want, world, eq);
+            let mut wanted = held_elsewhere(&want, world, eq);
+            if let Some(keep) = self.keep {
+                wanted.remove(&keep);
+            }
             let queue: Vec<i64> = (world.hangar_ships.iter().rev())
                 .map(|(id, _, _)| *id)
                 .filter(|id| *id != eq.ship)
