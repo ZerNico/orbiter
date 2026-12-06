@@ -1928,10 +1928,11 @@ impl AutoLoadout {
             return;
         }
         if !steps(&want, world, eq, false).is_empty() {
-            self.say(format!(
-                "better gear for '{}': applying it again",
+            // Logged every time (the said line drops repeats): each one may cost a trip.
+            tracing::info!(
+                "auto loadout: better gear for '{}': applying it again",
                 template.name
-            ));
+            );
             self.applied = None;
             // The roster and fit read afresh first: the trip to the dock only when they still
             // differ (an item list read halfway looked like new gear after a restart).
