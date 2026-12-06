@@ -1690,10 +1690,20 @@ struct Holders {
     /// The roster's other ships still to read the fit of, and the one asked (since when).
     queue: Vec<i64>,
     asked: Option<(i64, Ms)>,
-    /// Configs to clear (ship, config), and the clear sent (since when).
+    /// Configs to clear (ship, config), and the clear sent (since when); a refused one is
+    /// tried again after [`CLEAR_RETRY_WAIT`], [`CLEAR_TRIES`] times in all.
     clears: Vec<(i64, i32)>,
     clearing: Option<(i64, i32, Ms)>,
+    tries: u32,
+    retry_at: Ms,
+    /// What the ship being cleared holds that's wanted, for the log when it stays stuck.
+    holding: BTreeSet<i64>,
 }
+
+/// A refused clear of another ship's config (the game answers `eqt_error_generic` now and
+/// then) is tried again this often, this long after.
+const CLEAR_TRIES: u32 = 3;
+const CLEAR_RETRY_WAIT: Ms = 3000;
 
 impl Run {
     fn new(key: u64, now: Ms) -> Self {
@@ -2182,17 +2192,35 @@ impl AutoLoadout {
         let run = self.run.as_mut()?;
         let h = run.holders.as_mut()?;
         if let Some((ship, config, at)) = h.clearing {
-            match world.equip_answer_since(at) {
-                Some((true, _)) => {}
-                Some((false, why)) => tracing::warn!(
-                    "auto loadout: clearing config {config} of ship {ship} refused: {why}"
-                ),
-                None if now >= at + ACTION_WAIT => tracing::warn!(
-                    "auto loadout: clearing config {config} of ship {ship} not answered"
-                ),
+            let failed = match world.equip_answer_since(at) {
+                Some((true, _)) => None,
+                Some((false, why)) => Some(format!("refused: {why}")),
+                None if now >= at + ACTION_WAIT => Some("not answered".to_owned()),
                 None => return None,
-            }
+            };
             h.clearing = None;
+            if let Some(failed) = failed {
+                h.tries += 1;
+                if h.tries < CLEAR_TRIES {
+                    tracing::warn!(
+                        "auto loadout: clearing config {config} of ship {ship} {failed}: \
+                         trying again ({}/{CLEAR_TRIES})",
+                        h.tries + 1
+                    );
+                    h.clears.push((ship, config));
+                    h.retry_at = now + CLEAR_RETRY_WAIT;
+                    return None;
+                }
+                tracing::warn!(
+                    "auto loadout: clearing config {config} of ship {ship} {failed} \
+                     {CLEAR_TRIES} times: what it still wears there stays on it ({})",
+                    loot_counts(world, &h.holding)
+                );
+            }
+            h.tries = 0;
+        }
+        if now < h.retry_at {
+            return None;
         }
         if let Some((ship, config)) = h.clears.pop() {
             orders.equip.push(EquipOrder::Clear { config, ship });
@@ -2230,6 +2258,7 @@ impl AutoLoadout {
             h.clears = (configs.into_iter().rev())
                 .map(|config| (ship, config))
                 .collect();
+            h.holding = items;
             return None;
         }
         if !h.wanted.is_empty()
@@ -2959,20 +2988,35 @@ mod tests {
                 ship: 200
             }]
         );
-        world.equip_answer = Some((85, true, String::new()));
+        // Refused (the game does now and then): tried again a little later.
+        world.equip_answer = Some((85, false, "eqt_error_generic".into()));
+        assert_eq!(step(&mut l, &world, 90), []);
+        assert_eq!(step(&mut l, &world, 1000), []);
+        assert_eq!(
+            step(&mut l, &world, 90 + CLEAR_RETRY_WAIT),
+            [EquipOrder::Clear {
+                config: 1,
+                ship: 200
+            }]
+        );
+        world.equip_answer = Some((95 + CLEAR_RETRY_WAIT, true, String::new()));
         // Then the roster and the flown ship's fit read again.
-        assert_eq!(step(&mut l, &world, 90), [EquipOrder::List]);
+        assert_eq!(
+            step(&mut l, &world, 100 + CLEAR_RETRY_WAIT),
+            [EquipOrder::List]
+        );
         assert_eq!(stage(&l), Stage::Fetch);
         for id in [3, 4] {
             world.inventory.get_mut(&id).unwrap().hangar = 0;
         }
-        world.hangar_ships_at = Some(95);
-        assert_eq!(step(&mut l, &world, 100), [EquipOrder::Fetch(100)]);
+        let later = CLEAR_RETRY_WAIT;
+        world.hangar_ships_at = Some(105 + later);
+        assert_eq!(step(&mut l, &world, 110 + later), [EquipOrder::Fetch(100)]);
         // The Liberator's fit still there: waited for the flown ship's.
-        assert_eq!(step(&mut l, &world, 105), []);
-        eq.at = 110;
+        assert_eq!(step(&mut l, &world, 115 + later), []);
+        eq.at = 120 + later;
         world.equipment = Some(eq);
-        step(&mut l, &world, 120);
+        step(&mut l, &world, 130 + later);
         let run = l.run.as_ref().unwrap();
         assert_eq!(run.stage, Stage::Apply);
         assert!(
