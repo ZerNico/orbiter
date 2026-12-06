@@ -1876,6 +1876,9 @@ impl AutoLoadout {
                 template.name
             ));
             self.applied = None;
+            // The roster and fit read afresh first: the trip to the dock only when they still
+            // differ (an item list read halfway looked like new gear after a restart).
+            self.looked = (false, false);
         }
     }
 
