@@ -988,6 +988,8 @@ impl TrainBuilder {
         let (Some(home), Some(x3)) = (home_map(faction), slot_map(HUNT_SLOT, faction)) else {
             return (Plan::Idle(String::new()), "the ship has no company".into());
         };
+        // Taken: no longer on offer (one not on offer after all is `unavailable`).
+        self.offers.retain(|id| !world.quests.contains_key(id));
         let easy = |q: &Quest| filler_map(q, profile, level, faction);
         // A kill quest held (taken here or by hand), easiest first.
         let held = (world.quests.values())
@@ -1046,8 +1048,6 @@ impl TrainBuilder {
             .min();
         if let (Some((_, id)), false, true) = (offer, one_held, slots) {
             self.fillers.insert(id);
-            // Taken (or found not on offer after all): not offered again until read again.
-            self.offers.remove(&id);
             return (
                 Plan::Giver {
                     map: home,
@@ -2139,8 +2139,15 @@ mod tests {
                 take: Some(2001)
             }
         );
+        // Still on the way to the giver: the same one, not the next.
+        assert_eq!(
+            train.plan(&away, &p, 0),
+            Plan::Giver {
+                map: 1,
+                take: Some(2001)
+            }
+        );
         train.fillers.clear();
-        train.offers.insert(2001);
         assert_eq!(
             train.plan(&w, &p, 0),
             Plan::Giver {
