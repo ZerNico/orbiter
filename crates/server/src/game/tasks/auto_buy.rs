@@ -6,7 +6,9 @@
 //! its last purchase, for the limit left.
 //!
 //! What the account has: the P.E.T.'s fuel, the Echo keys held, else the item bar's count
-//! or the inventory's; not known until the server said.
+//! or the inventory's; not known until the server said. An item whose count stays the same
+//! through [`STUCK_BUYS`] buys in a row isn't bought again until it changes: its count isn't
+//! read, and buying on would spend credits in a loop.
 
 use crate::api::{AutoBuyItem, Profile};
 use crate::game::bot::Orders;
@@ -23,11 +25,15 @@ const COOLDOWN: Ms = 15_000;
 const DRAIN_COOLDOWN: Ms = 2000;
 /// With fewer items on the item bar, it hasn't come yet.
 const BAR_ITEMS: usize = 10;
+/// Buys in a row that left an item's count as it was before it's taken as not read.
+const STUCK_BUYS: u32 = 5;
 
 #[derive(Default)]
 pub struct AutoBuy {
     interval: Interval,
     said: Said,
+    /// Each item's count at its last buy, and how many buys in a row saw that count.
+    seen: std::collections::BTreeMap<String, (i64, u32)>,
 }
 
 /// The default rows' items, which the view tells the stock of.
@@ -103,10 +109,20 @@ impl AutoBuy {
                 notes.push(format!("{name}: bought {ago}s ago"));
                 continue;
             }
+            let same = (self.seen.get(loot.as_str()))
+                .filter(|(was, _)| *was == have)
+                .map_or(0, |(_, n)| *n);
+            if same >= STUCK_BUYS {
+                notes.push(format!(
+                    "{name}: still {have} after {same} buys, waiting for the count to change"
+                ));
+                continue;
+            }
             match shop.buy_some(loot, row.buy_amount, &world.shop, now, orders) {
                 Ok(n) => {
                     let min = row.min_stock;
                     tracing::info!("{TASK}: buying {n}x {loot} (have {have}, min {min})");
+                    self.seen.insert(loot.clone(), (have, same + 1));
                     self.said.forget();
                     self.interval.pending = true;
                     return;
@@ -239,6 +255,41 @@ mod tests {
         let mut world = self::world(6000);
         list(&mut world, "ammunition", &[(LCB, 0, 0)], 0);
         assert_eq!(tick(&mut task, &world, &profile, &mut shop, 1000), vec![]);
+    }
+
+    #[test]
+    fn buys_that_leave_the_count_as_it_was_stop_until_it_changes() {
+        let (mut task, mut shop) = (AutoBuy::default(), Shop::default());
+        let mut profile = profile(&[LCB], false);
+        profile.tasks.auto_buy.check_every_min = 1;
+        let mut world = world(500);
+        list(&mut world, "ammunition", &[(LCB, 0, 0)], 0);
+        let mut now = 1000;
+        let mut round = |world: &mut World, now: &mut Ms| {
+            let orders = tick(&mut task, world, &profile, &mut shop, *now);
+            if !orders.is_empty() {
+                bought(world, LCB, *now + 500);
+                list(world, "ammunition", &[(LCB, 0, 0)], *now + 600);
+            }
+            *now += 20_000;
+            orders
+        };
+        // The count never moves: a bug, not ammo burnt.
+        for _ in 0..STUCK_BUYS {
+            assert_eq!(
+                round(&mut world, &mut now),
+                vec![buy(LCB, "ammunition", 10_000)]
+            );
+        }
+        assert_eq!(round(&mut world, &mut now), vec![]);
+        assert_eq!(round(&mut world, &mut now), vec![]);
+        // Read again: bought on at the next check.
+        world.menu.get_mut(LCB).expect("lcb").count = 300;
+        now += 60_000;
+        assert_eq!(
+            round(&mut world, &mut now),
+            vec![buy(LCB, "ammunition", 10_000)]
+        );
     }
 
     #[test]

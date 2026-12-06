@@ -7,8 +7,8 @@
 //! The [`Catalog`] is what the server said (the world's, per connection); the [`Shop`] asks it
 //! (the bot's, for its whole run). A module asks through [`Orders::buy`], a behaviour with the
 //! shop at hand through [`Shop::buy`]: one buy per ask, one buy unanswered at a time, an item that
-//! failed backed off a while, and at most [`ITEM_DAY_CAP`] purchases of an item and [`DAY_CAP`] in
-//! all in any 24 hours (a guard against a runaway buyer, not a budget). The caller watches
+//! failed backed off a while, and at most [`ITEM_HOUR_CAP`] purchases of an item and [`HOUR_CAP`] in
+//! all in any hour (a guard against a runaway buyer, not a budget). The caller watches
 //! [`Catalog::last`] for how it went.
 
 use std::collections::{BTreeMap, VecDeque};
@@ -47,13 +47,14 @@ const ANSWER_TIMEOUT: Ms = 10_000;
 /// most.
 const BACK_OFF: Ms = 30_000;
 const BACK_OFF_MOST: Ms = 30 * 60_000;
-/// At most this many purchases of one item in any 24 hours, whoever asks, and this many in all:
-/// a guard against a runaway buyer. The auto-buys run for days, so a cap per run would starve
-/// them; one per day still stops a buyer stuck in a loop within the hour. An item whose daily
+/// At most this many purchases of one item in any hour, whoever asks, and this many in all: a
+/// fuse against a buyer gone wild, never a limit on real use. The buyers space their buys
+/// themselves (Auto Buy Items each 15 s at most: 240 an hour), so these sit above anything
+/// they ask for; a daily cap once ran a busy ship's ammo dry within hours. An item whose daily
 /// limit the server says is more may be bought up to it.
-pub const ITEM_DAY_CAP: usize = 30;
-pub const DAY_CAP: usize = 200;
-const DAY: Ms = 24 * 3600 * 1000;
+pub const ITEM_HOUR_CAP: usize = 300;
+pub const HOUR_CAP: usize = 1000;
+const HOUR: Ms = 3600 * 1000;
 
 /// An item as a tab lists it.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -273,7 +274,7 @@ pub enum NotYet {
     Busy,
     /// The item failed lately; until then.
     BackingOff(Ms),
-    /// The day's purchases (of it, or in all) are spent.
+    /// The hour's purchases (of it, or in all) are spent.
     Capped,
     /// Its tab's list was asked for (or is being).
     Listing,
@@ -288,7 +289,7 @@ impl std::fmt::Display for NotYet {
         f.write_str(match self {
             Self::Busy => "another buy is waiting for its answer",
             Self::BackingOff(_) => "it failed lately",
-            Self::Capped => "the day's purchases are spent",
+            Self::Capped => "the hour's purchases are spent",
             Self::Listing => "listing the shop",
             Self::NotSold => "not in the shop",
             Self::LimitSpent => "its purchase limit is spent",
@@ -306,7 +307,7 @@ pub struct Shop {
     pending: Option<(String, Ms, u32)>,
     /// Failures in a row by item, and when the last was.
     failed: BTreeMap<String, (u32, Ms)>,
-    /// The purchases of the last 24 hours (the item, when), oldest first; and all this run.
+    /// The purchases of the last hour (the item, when), oldest first; and all this run.
     recent: VecDeque<(String, Ms)>,
     bought: u32,
 }
@@ -355,14 +356,14 @@ impl Shop {
     }
 
     /// Whether `loot` could be asked for now (nothing waiting, not backing off, not capped:
-    /// [`ITEM_DAY_CAP`] of it, or `limit` if more).
+    /// [`ITEM_HOUR_CAP`] of it, or `limit` if more).
     fn free(&self, loot: &str, limit: Option<i32>, now: Ms) -> Result<(), NotYet> {
         if self.pending.is_some() {
             return Err(NotYet::Busy);
         }
-        let item_cap = ITEM_DAY_CAP.max(limit.and_then(|l| usize::try_from(l).ok()).unwrap_or(0));
-        let day = || (self.recent.iter()).filter(|(_, at)| now < at + DAY);
-        if day().count() >= DAY_CAP || day().filter(|(l, _)| l == loot).count() >= item_cap {
+        let item_cap = ITEM_HOUR_CAP.max(limit.and_then(|l| usize::try_from(l).ok()).unwrap_or(0));
+        let hour = || (self.recent.iter()).filter(|(_, at)| now < at + HOUR);
+        if hour().count() >= HOUR_CAP || hour().filter(|(l, _)| l == loot).count() >= item_cap {
             return Err(NotYet::Capped);
         }
         if let Some(&(failures, at)) = self.failed.get(loot) {
@@ -433,7 +434,7 @@ impl Shop {
     ) -> Result<i32, NotYet> {
         self.tick(catalog, now);
         // Drop the expired purchases, so the day's count stays short.
-        while (self.recent.front()).is_some_and(|(_, at)| now >= at + DAY) {
+        while (self.recent.front()).is_some_and(|(_, at)| now >= at + HOUR) {
             self.recent.pop_front();
         }
         let limit = catalog.find(loot).and_then(|(_, item)| item.limit_max);
@@ -645,10 +646,10 @@ mod tests {
     }
 
     #[test]
-    fn the_cap_is_per_item_and_day() {
+    fn the_cap_is_per_item_and_hour() {
         let (mut shop, mut catalog) = (Shop::default(), Catalog::default());
         list(&mut catalog, "extras", &[(JP, 0, 0)], 0);
-        shop.recent = (0..ITEM_DAY_CAP)
+        shop.recent = (0..ITEM_HOUR_CAP)
             .map(|i| (JP.to_owned(), i as Ms))
             .collect();
         assert_eq!(buy(&mut shop, &catalog, 1000).0, Err(NotYet::Capped));
@@ -658,26 +659,26 @@ mod tests {
         list(&mut catalog, "extras", &[(JP, 0, 0), (other, 0, 0)], 1000);
         assert_eq!(shop.buy(other, &catalog, 1000, &mut orders), Ok(()));
         shop.pending = None;
-        // A day after the first, one more of it goes.
-        assert_eq!(buy(&mut shop, &catalog, DAY).0, Ok(()));
+        // An hour after the first, one more of it goes.
+        assert_eq!(buy(&mut shop, &catalog, HOUR).0, Ok(()));
         // All items together are capped too.
         shop.pending = None;
-        shop.recent = (0..DAY_CAP)
-            .map(|i| (format!("x{i}"), DAY + i as Ms))
+        shop.recent = (0..HOUR_CAP)
+            .map(|i| (format!("x{i}"), HOUR + i as Ms))
             .collect();
-        assert_eq!(buy(&mut shop, &catalog, DAY + 1000).0, Err(NotYet::Capped));
+        assert_eq!(buy(&mut shop, &catalog, HOUR + 1000).0, Err(NotYet::Capped));
     }
 
     #[test]
     fn a_daily_limit_above_the_cap_raises_it_for_its_item() {
         let (mut shop, mut catalog) = (Shop::default(), Catalog::default());
-        list(&mut catalog, "extras", &[(JP, 50, 20)], 0);
-        shop.recent = (0..ITEM_DAY_CAP)
+        list(&mut catalog, "extras", &[(JP, 400, 20)], 0);
+        shop.recent = (0..ITEM_HOUR_CAP)
             .map(|i| (JP.to_owned(), i as Ms))
             .collect();
         assert_eq!(buy(&mut shop, &catalog, 1000).0, Ok(()));
         shop.pending = None;
-        shop.recent = (0..50).map(|i| (JP.to_owned(), i as Ms)).collect();
+        shop.recent = (0..400).map(|i| (JP.to_owned(), i as Ms)).collect();
         assert_eq!(buy(&mut shop, &catalog, 1000).0, Err(NotYet::Capped));
     }
 
@@ -685,12 +686,12 @@ mod tests {
     fn a_buy_waiting_at_a_new_connection_counts_toward_the_caps() {
         let (mut shop, mut catalog) = (Shop::default(), Catalog::default());
         list(&mut catalog, "extras", &[(JP, 0, 0)], 0);
-        shop.recent = (1..ITEM_DAY_CAP)
+        shop.recent = (1..ITEM_HOUR_CAP)
             .map(|i| (JP.to_owned(), i as Ms))
             .collect();
         assert_eq!(buy(&mut shop, &catalog, 1000).0, Ok(()));
         shop.joined();
-        assert_eq!(shop.recent.len(), ITEM_DAY_CAP);
+        assert_eq!(shop.recent.len(), ITEM_HOUR_CAP);
         assert_eq!(buy(&mut shop, &catalog, 2000).0, Err(NotYet::Capped));
     }
 
