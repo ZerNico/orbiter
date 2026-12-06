@@ -1424,6 +1424,23 @@ fn extras(
                         *w += bonus(id);
                     }
                 }
+                // Full, no slot CPU fitted: the slot CPU takes the place of the fitted item the
+                // row wants least (as below, never the repair bot); the slots it opens take that
+                // one back further on.
+                (Some((id, _)), None) if slot && added < cap => {
+                    let least = (ids.iter().enumerate())
+                        .filter_map(|(at, i)| Some((at, loot_of(i)?)))
+                        .filter(|(_, l)| !TIERS[0].contains(l))
+                        .max_by_key(|(_, l)| named_at(l).map_or(usize::MAX, |n| n))
+                        .map(|(at, _)| at);
+                    if let Some(at) = least {
+                        ids[at] = id;
+                        added += 1;
+                        if let Some(w) = width.as_mut() {
+                            *w += bonus(id);
+                        }
+                    }
+                }
                 // Full: the repair bot takes the place of the fitted item the row wants least
                 // (one it doesn't name first, else the one it names last); never a slot CPU.
                 (Some((id, _)), None)
@@ -3635,6 +3652,34 @@ mod tests {
         eq.configs[0].ship.insert("extras", vec![1, 3]);
         let (want, _) = resolve(&t, false, OPEN, &world, &eq);
         assert_eq!(want[&(0, On::Ship, "extras")], vec![1, 3]);
+    }
+
+    #[test]
+    fn a_slot_cpu_won_later_makes_room_on_a_full_row() {
+        let (world, mut eq) = owning(&[
+            (1, &cpu("rllb-x")),
+            (2, &cpu("arol-x")),
+            (3, "equipment_extra_repbot_rep-4"),
+            (4, &cpu("sle-02")),
+            (5, &cpu("ajp-01")),
+            (6, "equipment_extra_cpu_g3x-crgo-x"),
+        ]);
+        // Fitted full (3 of 3) before the SLE-02 was owned.
+        eq.configs[0].ship.insert("extras", vec![1, 2, 3]);
+        eq.extras = [3, 0];
+        let t = extras_row(vec![
+            plain(SLOT_CPU_ANY),
+            plain(&cpu("rllb-x")),
+            plain(&cpu("arol-x")),
+            plain(&cpu("ajp-01")),
+            plain("equipment_extra_repbot_rep-4"),
+            plain("equipment_extra_cpu_g3x-crgo-x"),
+        ]);
+        let (want, short) = resolve(&t, false, OPEN, &world, &eq);
+        let mut got = want[&(0, On::Ship, "extras")].clone();
+        got.sort_unstable();
+        assert_eq!(got, vec![1, 2, 3, 4, 5, 6], "{short:?}");
+        assert!(!steps(&want, &world, &eq, false).is_empty());
     }
 
     #[test]
