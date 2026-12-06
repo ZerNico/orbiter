@@ -4,15 +4,18 @@
 //! (`hangar_slots.json`; the P.E.T.'s as it says). When the profile's template isn't
 //! what the flown ship wears, the ship goes to a hangar facility (its home station) and, docked:
 //! 1. FETCH: the hangar's items and the ship's fit asked for;
-//! 2. LOAD, SNAPSHOT: with something to change, the ship backed up (its server profile loaded
-//!    onto it first, with "Back up the full server profile"), kept per account and hull;
+//! 2. LOAD, SNAPSHOT: with something to change, the ship backed up as it is, and with "Back up
+//!    the full server profile" its server profile loaded onto it and backed up too (unless
+//!    empty), kept per account and hull;
 //! 3. CLEAR: replacing more than so many items, both configs emptied first;
 //! 4. APPLY: item moves between the inventory and the ship, its drones and P.E.T., the config
 //!    not active first (all removals, then all additions), then the active one row by row; each
-//!    move checked on the fit the server sends back, three strikes and it's given up;
+//!    move checked on the fit the server sends back; one refused three times is left out
+//!    (the rest fitted on), three silences and the run's given up;
 //! 5. SAVE: with "Save the template to the server profile", the fit saved as the ship's server
 //!    profile, unless the ship doesn't wear the plan, a config is hollow or sparse;
-//! 6. a failure after the clear (or the load) loads the server's saved profile back.
+//! 6. a failure after the clear (or the load) loads the server's saved profile back, unless it
+//!    was empty; a ship left without a laser is held still until the next try.
 //!
 //! The template is the profile's binding (per module another), its items ranked for the
 //! binding's context, else the template's, else the module's ("Module contexts"). Applied, new
@@ -1682,6 +1685,10 @@ struct Run {
     /// The backup taken: from the server profile or as fitted; its items per config.
     backup: Option<[usize; 2]>,
     loaded: Option<bool>,
+    /// The server profile loaded looked at (backed up unless empty); it was empty: it's no
+    /// backup, and never loaded back.
+    server_seen: bool,
+    server_empty: bool,
     to_back_up: Option<LoadoutTemplate>,
     stage: Stage,
     stage_at: Ms,
@@ -1691,6 +1698,8 @@ struct Run {
     sent_at: Option<Ms>,
     asked: usize,
     strikes: u32,
+    /// The step's moves refused in a row.
+    refusals: u32,
     moves: u32,
     short: Vec<String>,
     /// The fit planned on the fit fetched (a clear empties it after).
@@ -1730,6 +1739,8 @@ impl Run {
             fit_after: now,
             backup: None,
             loaded: None,
+            server_seen: false,
+            server_empty: false,
             to_back_up: None,
             stage: Stage::Fetch,
             stage_at: now,
@@ -1739,6 +1750,7 @@ impl Run {
             sent_at: None,
             asked: 0,
             strikes: 0,
+            refusals: 0,
             moves: 0,
             short: Vec::new(),
             want: Want::new(),
@@ -1963,6 +1975,17 @@ impl AutoLoadout {
             return true;
         }
         if !due {
+            // Unarmed with lasers owned (a run that went wrong): kept still until it's tried
+            // again, never flown on to fight with nothing.
+            let failed = self.retry.is_some_and(|(k, at)| k == key && now < at);
+            if failed && unarmed(world) {
+                self.say(format!(
+                    "no laser on the ship: holding until '{}' is tried again",
+                    template.name
+                ));
+                orders.stop = hero.motion.moving(now);
+                return false;
+            }
             return true;
         }
         if !world.equip_ready {
@@ -2076,7 +2099,13 @@ impl AutoLoadout {
         };
         tracing::warn!("auto loadout: '{}' failed: {why}", plan.template.name);
         self.retry = Some((run.key, now + mins(s.retry_min.max(1))));
-        if run.cleared
+        if run.cleared && run.server_empty {
+            tracing::warn!(
+                "auto loadout: the server profile is empty, not loading it back: the ship keeps \
+                 what it wears now"
+            );
+            self.run = None;
+        } else if run.cleared
             && let Some(eq) = world.equipment.as_ref()
         {
             tracing::info!(
@@ -2159,13 +2188,32 @@ impl AutoLoadout {
         // with "Back up the full server profile".
         if !all.is_empty() && run.backup.is_none() {
             if s.backup_from_server_load && run.loaded.is_none() {
+                // The fit as it is kept first: the server profile may be empty, and loading it
+                // empties the ship.
+                let (backup, counts) = back_up(world, eq, &template.name, false);
+                run.backup = Some(counts);
+                run.to_back_up = backup;
                 orders.equip.push(EquipOrder::Load(eq.ship));
                 (run.stage, run.stage_at, run.sent_at) = (Stage::Load, now, Some(now));
                 return None;
             }
-            let (backup, counts) = back_up(world, eq, &template.name, run.loaded == Some(true));
+            let (backup, counts) = back_up(world, eq, &template.name, false);
             run.backup = Some(counts);
             run.to_back_up = backup;
+        }
+        if run.loaded == Some(true) && !run.server_seen {
+            run.server_seen = true;
+            if eq.configs.iter().all(|c| fitted(c).next().is_none()) {
+                tracing::warn!(
+                    "auto loadout: the server profile of ship {} is empty: the fit as it was is \
+                     the backup, and it's never loaded back",
+                    eq.ship
+                );
+                run.server_empty = true;
+            } else if !all.is_empty() {
+                let (backup, _) = back_up(world, eq, &template.name, true);
+                run.to_back_up = backup;
+            }
         }
         if all.is_empty() {
             tracing::info!(
@@ -2470,6 +2518,7 @@ impl AutoLoadout {
             run.stage_at = now;
         };
         if pushed && done(&step, eq) {
+            run.refusals = 0;
             next(run);
         } else if let Some((_, false, why)) = verdict
             && why == UNITY_ONLY
@@ -2481,15 +2530,28 @@ impl AutoLoadout {
                     .to_owned(),
             );
         } else if let Some((_, false, why)) = verdict {
-            run.strikes += 1;
+            // A refused move is the game saying no to those items there (a module the hull
+            // doesn't take, say): tried again, then left out, the rest fitted on.
+            run.refusals += 1;
             tracing::info!(
-                "auto loadout: {} {:?} refused ({why}): strike {}/{STRIKES}",
+                "auto loadout: {} {:?} refused ({why}): try {}/{STRIKES}",
                 step.row,
                 step.items,
-                run.strikes
+                run.refusals
             );
             run.sent_at = None;
             run.stage_at = now;
+            if run.refusals >= STRIKES {
+                tracing::warn!(
+                    "auto loadout: {} {:?} refused {STRIKES} times ({why}): left out",
+                    step.row,
+                    step.items
+                );
+                run.short
+                    .push(format!("{:?} ({}, refused: {why})", step.items, step.row));
+                run.refusals = 0;
+                next(run);
+            }
         } else if let Some((t, true, _)) = verdict
             && eq.at > *t
             && now >= t + VERDICT_GRACE
@@ -2522,6 +2584,16 @@ impl AutoLoadout {
         }
         None
     }
+}
+
+/// The flown config wears no laser while the account owns some.
+fn unarmed(world: &World) -> bool {
+    let Some(eq) = world.equipment.as_ref() else {
+        return false;
+    };
+    let active = usize::try_from(eq.active - 1).unwrap_or(0).min(1);
+    row_of(&eq.configs[active], On::Ship, "lasers").is_empty()
+        && (world.inventory.values()).any(|i| i.loot.starts_with("equipment_weapon_laser_"))
 }
 
 /// The items `want` takes that another ship wears (not the QFC row's, never sent), by the hangar
@@ -3271,6 +3343,84 @@ mod tests {
             save_refusal(&empty_want, &t, true, &world, &worn, None, 0.5),
             None
         );
+    }
+
+    #[test]
+    fn an_empty_server_profile_is_no_backup_and_a_refused_row_is_left_out() {
+        let (mut world, mut eq) = leonov(&[(1, LF3, 0), (2, LF3, 0), (3, LF4, 0), (4, LF4, 0)]);
+        eq.configs[0].ship.insert("lasers", vec![1, 2]);
+        world.equipment = Some(eq.clone());
+        (world.hangar_ships, world.hangar_ships_at) =
+            (vec![(100, "ship_leonov".into(), true)], Some(0));
+        let t = LoadoutTemplate {
+            configs: [
+                vec![best(
+                    LoadoutPlace::Ship,
+                    "lasers",
+                    LoadoutStat::Damage,
+                    LoadoutCount::Exactly { n: 2 },
+                )],
+                vec![],
+            ],
+            ..LoadoutTemplate::default()
+        };
+        let s = AutoLoadoutSettings {
+            clear_over: 100,
+            ..AutoLoadoutSettings::default()
+        };
+        let mut l = AutoLoadout {
+            run: Some(Run {
+                sent_at: Some(0),
+                ..Run::new(7, 0)
+            }),
+            ..AutoLoadout::default()
+        };
+        let step = |l: &mut AutoLoadout, world: &World, now| {
+            let mut orders = Orders::default();
+            let plan = Plan {
+                template: &t,
+                swap: false,
+                ctx: PVP,
+                others: false,
+            };
+            l.step(plan, &s, world, now, &mut orders);
+            orders.equip
+        };
+        // The fit as it is backed up before the server profile is loaded.
+        assert_eq!(step(&mut l, &world, 10), [EquipOrder::Load(100)]);
+        let fitted = l.run.as_mut().unwrap().to_back_up.take().unwrap();
+        assert!(fitted.name.starts_with("fitted state "));
+        // The server profile was empty: the ship is too now. No backup of it.
+        world.equip_answer = Some((20, true, String::new()));
+        assert_eq!(step(&mut l, &world, 30), [EquipOrder::Fetch(100)]);
+        let mut empty = eq.clone();
+        empty.configs[0].ship.clear();
+        empty.at = 40;
+        world.equipment = Some(empty);
+        step(&mut l, &world, 50);
+        let run = l.run.as_ref().unwrap();
+        assert!(run.server_empty && run.to_back_up.is_none());
+        assert_eq!(run.stage, Stage::Apply);
+        // The lasers refused three times: left out, not a failure loading the empty profile back.
+        let mut now = 1000;
+        for _ in 0..STRIKES {
+            let orders = step(&mut l, &world, now);
+            assert!(
+                matches!(orders.as_slice(), [EquipOrder::Move(_)]),
+                "{orders:?}"
+            );
+            world.equip_answer = Some((now + 5, false, "error_can_not_equip_to_slot".into()));
+            now += 1000;
+            step(&mut l, &world, now);
+            now += 1000;
+        }
+        let orders = step(&mut l, &world, now);
+        assert!(
+            !orders.iter().any(|o| matches!(o, EquipOrder::Load(_))),
+            "{orders:?}"
+        );
+        assert!(l.run.is_none() || l.run.as_ref().unwrap().stage != Stage::Rollback);
+        assert!(l.applied.is_some());
     }
 
     #[test]
