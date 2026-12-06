@@ -174,10 +174,12 @@ impl Stats {
                     *self.kills.entry(npc_key(&ship.name)).or_default() += 1;
                 }
             }
-            // Only the hero's take is `collected` (others' boxes just go out of sight).
+            // Only the hero's take is `collected` (others' boxes just go out of sight). Ore picked
+            // up counts as what came into the cargo (`ores_in`, the P.E.T.'s too), not here: the
+            // same ore twice otherwise.
             Message::RemoveCollectableCommand(remove) if remove.collected => {
                 if let Some(entity) = (world.entities.get(&remove.hash))
-                    .filter(|e| matches!(e.kind, "box" | "ore") && !e.detail.is_empty())
+                    .filter(|e| e.kind == "box" && !e.detail.is_empty())
                 {
                     *self.boxes.entry(entity.detail.clone()).or_default() += 1;
                 }
