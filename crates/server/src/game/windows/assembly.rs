@@ -447,6 +447,7 @@ mod tests {
                     amount: 1,
                     level: 0,
                     hangar: 0,
+                    ..Default::default()
                 },
             );
         }
@@ -469,6 +470,7 @@ mod tests {
                 amount: 10_000_000,
                 level: 0,
                 hangar: 0,
+                ..Default::default()
             },
         );
         for (id, loot) in [
@@ -482,6 +484,7 @@ mod tests {
                     amount: 100_000_000,
                     level: 0,
                     hangar: 0,
+                    ..Default::default()
                 },
             );
         }

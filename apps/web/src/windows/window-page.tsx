@@ -1208,18 +1208,18 @@ function Slot({
   runner: Runner;
 }) {
   const acts = slot.empty ? fits : slot.actions;
-  if (!acts.length) return <Tile item={slot} small />;
+  if (!acts.length) return <Tile item={slot} small tag={slot.subtitle} />;
   return (
     <Menu>
       <MenuTrigger
         aria-label={slot.empty ? `Fit into ${row}` : `${slot.title} in ${row}`}
-        title={slot.empty ? undefined : slot.title}
+        title={slot.empty ? undefined : [slot.title, slot.subtitle].filter(Boolean).join(" · ")}
         className="rounded-lg hover:brightness-125 focus-visible:outline-2 focus-visible:outline-accent"
       >
         {slot.empty ? (
           <div className="size-10 rounded-lg border border-dashed border-line hover:border-muted" />
         ) : (
-          <Tile item={slot} small />
+          <Tile item={slot} small tag={slot.subtitle} />
         )}
       </MenuTrigger>
       <MenuContent align="start" className={`${popup} max-h-72 overflow-y-auto`}>
@@ -1242,7 +1242,8 @@ function Slot({
   );
 }
 
-function Tile({ item, small }: { item: Item; small?: boolean }) {
+/** An item's icon; `tag`, a word on it (the ammo a CPU buys). */
+function Tile({ item, small, tag }: { item: Item; small?: boolean; tag?: string | null }) {
   const size = small ? "size-10" : "size-16";
   if (item.empty) return <div className={`${size} rounded-lg border border-dashed border-line`} />;
   return (
@@ -1269,6 +1270,11 @@ function Tile({ item, small }: { item: Item; small?: boolean }) {
         </span>
       )}
       {item.equipped && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-ok" />}
+      {tag && (
+        <span className="absolute inset-x-0 bottom-0 truncate px-px text-center text-[8.5px] leading-tight font-semibold text-accent [text-shadow:0_1px_2px_#000]">
+          {tag}
+        </span>
+      )}
       {item.amount !== null && (
         <span className="absolute right-[3px] bottom-0.5 text-[10px] tabular-nums [text-shadow:0_1px_2px_#000]">
           {compact(item.amount)}

@@ -748,6 +748,12 @@ pub enum EquipmentAction {
         item: i64,
         equip: bool,
     },
+    /// The ammo an ammo- or rocket-buy CPU (`item`) buys by itself, by its loot id. Docked only.
+    EquipmentCpuAmmo {
+        #[ts(type = "number")]
+        item: i64,
+        ammo: String,
+    },
     /// Off to the dock, staying there while the fit's changed.
     EquipmentDock,
     /// The stay at the dock over.

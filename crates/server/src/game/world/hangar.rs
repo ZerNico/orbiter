@@ -125,7 +125,7 @@ impl World {
             }
             Message::UserInventoryModule(inventory) => {
                 self.inventory = (inventory.inventoryItemModules.iter().flatten())
-                    .map(|i| (i.itemId, Item::of(i)))
+                    .map(|i| (i.itemId, Item::of(i, self.inventory.get(&i.itemId))))
                     .collect();
                 self.discounts = Some((
                     inventory.activePremiumDiscount,
@@ -135,7 +135,8 @@ impl World {
             }
             Message::InventoryItemUpdatedCommand(update) => {
                 if let Some(i) = &update.item {
-                    self.inventory.insert(i.itemId, Item::of(i));
+                    let item = Item::of(i, self.inventory.get(&i.itemId));
+                    self.inventory.insert(i.itemId, item);
                 }
             }
             Message::InventoryItemModifyCommand(modify) => {
@@ -168,12 +169,16 @@ impl World {
                 for i in &items {
                     self.inventory
                         .entry(i.itemid)
-                        .and_modify(|item| item.hangar = i.hangarId)
+                        .and_modify(|item| {
+                            item.hangar = i.hangarId;
+                            item.attached_ammo.clone_from(&i.attachedAmmo);
+                        })
                         .or_insert_with(|| Item {
                             loot: i.lootId.clone(),
                             amount: i.itemCount,
                             level: i.level,
                             hangar: i.hangarId,
+                            attached_ammo: i.attachedAmmo.clone(),
                         });
                 }
                 if !items.is_empty() {
@@ -324,6 +329,21 @@ impl World {
                 let why = reason(answer.errorMessage.as_deref());
                 self.equip_answer = Some((now, answer.result == 1, why));
             }
+            // The ammo a CPU buys by itself, set.
+            Message::HangarShipAutoBuyCpuAmmoCommand(answer) => {
+                let ok = answer.result == 1;
+                tracing::info!(
+                    "hangar: CPU {} to buy {} {}",
+                    answer.cpuItemId,
+                    answer.ammoLootId,
+                    if ok { "done" } else { "refused" }
+                );
+                if ok && let Some(cpu) = self.inventory.get_mut(&answer.cpuItemId) {
+                    cpu.attached_ammo.clone_from(&answer.ammoLootId);
+                }
+                let why = reason(answer.errorMessage.as_deref());
+                self.equip_answer = Some((now, ok, why));
+            }
             Message::HangarShipClearConfigCommand(answer) => {
                 let why = reason(answer.errorMessage.as_deref());
                 self.equip_answer = Some((now, answer.resultId == 1, why));
@@ -463,23 +483,28 @@ impl HangarModule {
     }
 }
 
-/// An inventory item: what it is (`lootId`), how many, its upgrade level (0 for a new one) and
-/// the hangar it's fitted in (0: none).
+/// An inventory item: what it is (`lootId`), how many, its upgrade level (0 for a new one), the
+/// hangar it's fitted in (0: none), and the ammo it buys by itself (an ammo- or rocket-buy CPU's;
+/// empty: none set, or not read yet: only the hangar's item list says).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Item {
     pub loot: String,
     pub amount: i64,
     pub level: i32,
     pub hangar: i64,
+    pub attached_ammo: String,
 }
 
 impl Item {
-    fn of(i: &orbiter_protocol::InventoryItemModule) -> Self {
+    /// The inventory's word on it; the ammo set stays as last read (`was`), which the inventory
+    /// doesn't carry.
+    fn of(i: &orbiter_protocol::InventoryItemModule, was: Option<&Self>) -> Self {
         Self {
             loot: i.lootId.clone(),
             amount: i.amount,
             level: i.upgradeLevel,
             hangar: i.hangarId,
+            attached_ammo: was.map(|w| w.attached_ammo.clone()).unwrap_or_default(),
         }
     }
 }

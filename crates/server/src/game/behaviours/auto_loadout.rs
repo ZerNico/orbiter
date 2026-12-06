@@ -461,6 +461,12 @@ pub enum EquipOrder {
     /// `HangarShipRepairModuleRequest`: a destroyed station module in the hangar repaired, for
     /// credits (Base Builder's repairs).
     RepairModule(i64),
+    /// `HangarShipAutoBuyCpuAmmoRequest`: the ammo an ammo- or rocket-buy CPU (its item id) buys
+    /// by itself.
+    CpuAmmo {
+        item: i64,
+        ammo: String,
+    },
 }
 
 /// Where to dock on this map: the station's equippable zone (its middle), else its hangar or

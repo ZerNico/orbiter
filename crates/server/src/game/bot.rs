@@ -1545,6 +1545,12 @@ fn equip_message(order: EquipOrder) -> Message {
         EquipOrder::RepairModule(item) => Message::HangarShipRepairModuleRequest(
             orbiter_protocol::HangarShipRepairModuleRequest { itemId: item },
         ),
+        EquipOrder::CpuAmmo { item, ammo } => Message::HangarShipAutoBuyCpuAmmoRequest(
+            orbiter_protocol::HangarShipAutoBuyCpuAmmoRequest {
+                itemId: item,
+                ammoLootId: ammo,
+            },
+        ),
     }
 }
 
@@ -1801,6 +1807,28 @@ pub fn group_message(order: GroupOrder) -> Message {
         GroupOrder::Decline(id) => {
             Message::InvitationRejectRequest(InvitationRejectRequest { inviterId: id })
         }
+    }
+}
+
+#[cfg(test)]
+mod equip_message_tests {
+    use super::*;
+
+    #[test]
+    fn a_buy_cpus_ammo_goes_as_the_hangars_auto_buy_request() {
+        let order = EquipOrder::CpuAmmo {
+            item: 42,
+            ammo: "ammunition_laser_ucb-100".into(),
+        };
+        assert_eq!(
+            equip_message(order),
+            Message::HangarShipAutoBuyCpuAmmoRequest(
+                orbiter_protocol::HangarShipAutoBuyCpuAmmoRequest {
+                    itemId: 42,
+                    ammoLootId: "ammunition_laser_ucb-100".into(),
+                }
+            )
+        );
     }
 }
 

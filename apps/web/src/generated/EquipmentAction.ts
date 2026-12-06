@@ -4,4 +4,4 @@ import type { EquipPlace } from "./EquipPlace";
 /**
  * The Equipment page: the fit read, an item put in a row or taken off, the stay at the dock.
  */
-export type EquipmentAction = { "type": "equipmentRefresh" } | { "type": "equipmentShip", ship: number, } | { "type": "equipmentMove", config: number, on: EquipPlace, drone: number, row: string, item: number, equip: boolean, } | { "type": "equipmentDock" } | { "type": "equipmentUndock" };
+export type EquipmentAction = { "type": "equipmentRefresh" } | { "type": "equipmentShip", ship: number, } | { "type": "equipmentMove", config: number, on: EquipPlace, drone: number, row: string, item: number, equip: boolean, } | { "type": "equipmentCpuAmmo", item: number, ammo: string, } | { "type": "equipmentDock" } | { "type": "equipmentUndock" };

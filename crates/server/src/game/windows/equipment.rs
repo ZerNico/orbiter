@@ -3,7 +3,8 @@
 //! items that fit a free slot put in, a fitted one taken off, as Auto Loadout moves them. The
 //! fit is read anywhere; changing it needs the dock, which the page's Fly to dock reaches and
 //! stays at (see [`ByHand::Dock`]). A move names the ship by its hangar, so another ship's fit
-//! is changed the same way.
+//! is changed the same way. The ammo- and rocket-buy CPUs, fitted or spare, show the ammo they
+//! buy by themselves, and their menus set it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -38,6 +39,54 @@ const PET_ROWS: [&str; 5] = ["lasers", "generators", "gears", "protocols", "heat
 const DRONE_ROWS: [&str; 2] = ["default", "design"];
 /// Moves at least this far apart, as a run paces them.
 const PACE: Ms = 400;
+/// The CPUs that buy ammo by themselves, and what each can buy: the ammo-buy CPU the shop's laser
+/// ammo, the rocket-buy CPU its rockets.
+const BUY_CPUS: [(&str, &[&str]); 2] = [
+    (
+        "equipment_extra_cpu_alb-x",
+        &[
+            "ammunition_laser_lcb-10",
+            "ammunition_laser_mcb-25",
+            "ammunition_laser_mcb-50",
+            "ammunition_laser_ucb-100",
+            "ammunition_laser_sab-50",
+            "ammunition_laser_rsb-75",
+        ],
+    ),
+    (
+        "equipment_extra_cpu_rb-x",
+        &[
+            "ammunition_rocket_r-310",
+            "ammunition_rocket_plt-2026",
+            "ammunition_rocket_plt-2021",
+            "ammunition_rocket_plt-3030",
+        ],
+    ),
+];
+
+/// The ammo a CPU of this loot id can be set to buy; none: not such a CPU.
+fn buys(loot: &str) -> Option<&'static [&'static str]> {
+    (BUY_CPUS.iter())
+        .find(|(cpu, _)| cpu.eq_ignore_ascii_case(loot))
+        .map(|(_, ammo)| *ammo)
+}
+
+/// A buy CPU's menu: each ammo it can buy, the one set off.
+fn ammo_menu(item: i64, loot: &str, set: &str) -> Vec<crate::api::Act> {
+    (buys(loot).unwrap_or_default().iter())
+        .map(|ammo| {
+            let action = EquipmentAction::EquipmentCpuAmmo {
+                item,
+                ammo: (*ammo).into(),
+            };
+            let mut act = menu(&format!("Buy {}", item_name(ammo)), action);
+            if ammo.eq_ignore_ascii_case(set) {
+                act.disabled = Some("set".into());
+            }
+            act
+        })
+        .collect()
+}
 
 fn on_of(place: EquipPlace, drone: i32) -> On {
     match place {
@@ -124,6 +173,8 @@ fn tile(world: &World, id: i64) -> Item {
     match world.inventory.get(&id) {
         Some(i) => Item {
             level: level(i.level),
+            subtitle: (buys(&i.loot).is_some() && !i.attached_ammo.is_empty())
+                .then(|| item_name(&i.attached_ammo)),
             ..Item::new(id, item_name(&i.loot)).of(&i.loot)
         },
         None => Item::new(id, format!("#{id}")),
@@ -163,12 +214,15 @@ fn strip(
     let mut it = Item::new(&key, title).group((config + 1).to_string());
     it.tiles = (ids.iter())
         .map(|id| {
-            let t = tile(world, *id);
+            let mut t = tile(world, *id);
             if editable {
-                t.act(menu("Take off", move_action(config, on, row, *id, false)))
-            } else {
-                t
+                t.actions
+                    .push(menu("Take off", move_action(config, on, row, *id, false)));
+                if let Some(i) = world.inventory.get(id) {
+                    t.actions.extend(ammo_menu(*id, &i.loot, &i.attached_ammo));
+                }
             }
+            t
         })
         .collect();
     for k in ids.len()..n {
@@ -346,15 +400,20 @@ pub(super) fn equipment(page: &mut WindowPage, world: &World, context: &Context,
     );
     page.sections
         .push(Section::new("P.E.T.", Layout::Strips, pet, "No P.E.T."));
-    // Spare: worn in neither config.
+    // Spare: worn in neither config; a buy CPU on its own, with the ammo it buys.
     let worn: BTreeSet<i64> = e.configs.iter().flat_map(worn).collect();
     let mut spare: BTreeMap<&str, i64> = BTreeMap::new();
+    let mut cpus = Vec::new();
     for (id, i) in &world.inventory {
         if (i.hangar == 0 || i.hangar == e.hangar) && !worn.contains(id) {
-            *spare.entry(&i.loot).or_default() += i.amount.max(1);
+            if buys(&i.loot).is_some() {
+                cpus.push((*id, i));
+            } else {
+                *spare.entry(&i.loot).or_default() += i.amount.max(1);
+            }
         }
     }
-    let rows = (spare.iter())
+    let mut rows = (spare.iter())
         .map(|(loot, amount)| {
             Item::new(loot, item_name(loot)).of(loot).cells(vec![
                 Cell::text(item_name(loot)).of(loot),
@@ -362,6 +421,19 @@ pub(super) fn equipment(page: &mut WindowPage, world: &World, context: &Context,
             ])
         })
         .collect::<Vec<_>>();
+    for (id, i) in cpus {
+        let name = match i.attached_ammo.as_str() {
+            "" => item_name(&i.loot),
+            ammo => format!("{} · {}", item_name(&i.loot), item_name(ammo)),
+        };
+        let mut row = Item::new(format!("cpu|{id}"), item_name(&i.loot))
+            .of(&i.loot)
+            .cells(vec![Cell::text(name).of(&i.loot), Cell::text("1")]);
+        if editable {
+            row.actions = ammo_menu(id, &i.loot, &i.attached_ammo);
+        }
+        rows.push(row);
+    }
     let mut s = Section::new(
         "Spare",
         table(&[("Item", false), ("Amount", true)]),
@@ -444,17 +516,50 @@ pub(super) fn act(
         } => {
             let order = check_move(world, (config, on, drone), &row, item, equip, now)?;
             orders.equip.push(order);
-            world.seen.fit_changed = Some(now);
-            // A stay at the dock lasts a while from the last change.
-            if let Some(ByHand::Dock { asked, .. }) = world.by_hand {
-                world.by_hand = Some(ByHand::Dock {
-                    asked,
-                    until: Some(now + DOCK_HOLD),
-                });
-            }
+            changed(world, now);
+        }
+        A::EquipmentCpuAmmo { item, ammo } => {
+            let order = check_ammo(world, item, &ammo, now)?;
+            orders.equip.push(order);
+            changed(world, now);
         }
     }
     Ok(())
+}
+
+/// A change sent: its answer watched, the fit read again, and a stay at the dock lasting a while
+/// from it.
+fn changed(world: &mut World, now: Ms) {
+    world.seen.fit_changed = Some(now);
+    if let Some(ByHand::Dock { asked, .. }) = world.by_hand {
+        world.by_hand = Some(ByHand::Dock {
+            asked,
+            until: Some(now + DOCK_HOLD),
+        });
+    }
+}
+
+/// The ammo a buy CPU is set to, as the game takes it: docked, the CPU the shown ship's or no
+/// ship's, the ammo one it buys.
+fn check_ammo(world: &World, item: i64, ammo: &str, now: Ms) -> Result<EquipOrder, String> {
+    if !world.equip_ready {
+        return Err("Dock first: Fly to dock".into());
+    }
+    let eq = shown(world).ok_or("Fit not read yet")?;
+    let cpu = (world.inventory.get(&item))
+        .filter(|i| i.hangar == 0 || i.hangar == eq.hangar)
+        .ok_or("Not in the inventory any more")?;
+    let can = buys(&cpu.loot).ok_or("Not an ammo-buy CPU")?;
+    let ammo = (can.iter())
+        .find(|a| a.eq_ignore_ascii_case(ammo))
+        .ok_or("That CPU can't buy it")?;
+    if world.seen.fit_changed.is_some_and(|at| now < at + PACE) {
+        return Err("Too fast".into());
+    }
+    Ok(EquipOrder::CpuAmmo {
+        item,
+        ammo: (*ammo).into(),
+    })
 }
 
 /// The roster and the shown ship's fit asked for: where the ship is, the game answers.
@@ -536,6 +641,7 @@ mod tests {
                 amount: 1,
                 level: 0,
                 hangar,
+                attached_ammo: String::new(),
             },
         );
     }
@@ -894,5 +1000,175 @@ mod tests {
         );
         sent(&mut world, EquipmentAction::EquipmentUndock, 21_000).unwrap();
         assert_eq!(world.by_hand, None);
+    }
+
+    /// The hangar's item list with these items: id, loot id, the ammo set.
+    fn hangar_list(world: &mut World, list: &[(i64, &str, &str)]) {
+        use orbiter_protocol::{
+            HangarShipEquipmentInventoryItem, HangarShipsCommand, InventoryItemPack, Message,
+        };
+        let items = (list.iter())
+            .map(|&(id, loot, ammo)| {
+                Some(Box::new(HangarShipEquipmentInventoryItem {
+                    itemid: id,
+                    lootId: loot.into(),
+                    attachedAmmo: ammo.into(),
+                    itemCount: 1,
+                    ..Default::default()
+                }))
+            })
+            .collect();
+        world.apply(
+            &Message::HangarShipsCommand(HangarShipsCommand {
+                items: vec![Some(Box::new(InventoryItemPack { items }))],
+                ..Default::default()
+            }),
+            0,
+        );
+    }
+
+    fn answer(world: &mut World, cpu: i64, ammo: &str, result: i32, why: &str, now: Ms) {
+        use orbiter_protocol::{BaseStackCommand, HangarShipAutoBuyCpuAmmoCommand, Message};
+        let answer = HangarShipAutoBuyCpuAmmoCommand {
+            ammoLootId: ammo.into(),
+            cpuItemId: cpu,
+            errorMessage: (!why.is_empty()).then(|| {
+                Box::new(BaseStackCommand {
+                    stringBasekey: why.into(),
+                    ..Default::default()
+                })
+            }),
+            result,
+        };
+        world.apply(&Message::HangarShipAutoBuyCpuAmmoCommand(answer), now);
+    }
+
+    const ALB: &str = "equipment_extra_cpu_alb-x";
+    const RB: &str = "equipment_extra_cpu_rb-x";
+    const UCB: &str = "ammunition_laser_ucb-100";
+
+    #[test]
+    fn the_ammo_a_cpu_buys_comes_with_the_item_list_and_its_answer() {
+        use orbiter_protocol::{InventoryItemModule, Message, UserInventoryModule};
+        let mut world = World::default();
+        owned(&mut world, 20, ALB, 0);
+        hangar_list(&mut world, &[(20, ALB, UCB), (21, RB, "")]);
+        assert_eq!(world.inventory[&20].attached_ammo, UCB);
+        assert_eq!(world.inventory[&21].attached_ammo, "");
+        // The inventory's list doesn't carry it: it stays.
+        let inventory = UserInventoryModule {
+            inventoryItemModules: vec![Some(Box::new(InventoryItemModule {
+                itemId: 20,
+                lootId: ALB.into(),
+                amount: 1,
+                ..Default::default()
+            }))],
+            ..Default::default()
+        };
+        world.apply(&Message::UserInventoryModule(inventory), 10);
+        assert_eq!(world.inventory[&20].attached_ammo, UCB);
+        // Set: the CPU buys the new one; refused: it stays, and why is said.
+        answer(&mut world, 20, "ammunition_laser_mcb-50", 1, "", 100);
+        assert_eq!(
+            world.inventory[&20].attached_ammo,
+            "ammunition_laser_mcb-50"
+        );
+        assert_eq!(world.equip_answer_since(100), Some((true, "")));
+        answer(&mut world, 20, UCB, 0, "error_not_enough_slots", 200);
+        assert_eq!(
+            world.inventory[&20].attached_ammo,
+            "ammunition_laser_mcb-50"
+        );
+        assert_eq!(
+            world.equip_answer_since(200),
+            Some((false, "error_not_enough_slots"))
+        );
+    }
+
+    #[test]
+    fn a_buy_cpu_shows_its_ammo_and_docked_its_menu_sets_it() {
+        let mut world = fitted();
+        owned(&mut world, 20, ALB, HANGAR);
+        owned(&mut world, 21, RB, 0);
+        owned(&mut world, 22, "equipment_extra_cpu_arol-x", 0);
+        world.inventory.get_mut(&20).unwrap().attached_ammo = UCB.into();
+        let eq = world.equipment.as_mut().unwrap();
+        eq.configs[0].ship.insert("extras", vec![20]);
+        // Read only undocked: the ammo shown, nothing to pick.
+        let v = page(&world, false);
+        let cpu = &item(&v, "1|ship|extras").tiles[0];
+        assert_eq!(cpu.subtitle.as_deref(), Some("UCB-100"));
+        assert!(cpu.actions.is_empty());
+        let spare = item(&v, "cpu|21");
+        assert_eq!(spare.cells[0].text, "RB-X");
+        assert!(spare.actions.is_empty());
+        assert!(items(&v).all(|i| i.key != "cpu|22"));
+
+        world.equip_ready = true;
+        let v = page(&world, false);
+        let cpu = &item(&v, "1|ship|extras").tiles[0];
+        let labels: Vec<_> = cpu.actions.iter().map(|a| a.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "Take off",
+                "Buy LCB-10",
+                "Buy MCB-25",
+                "Buy MCB-50",
+                "Buy UCB-100",
+                "Buy SAB-50",
+                "Buy RSB-75"
+            ]
+        );
+        assert_eq!(cpu.actions[4].disabled.as_deref(), Some("set"));
+        let rockets: Vec<_> = (item(&v, "cpu|21").actions.iter())
+            .map(|a| a.label.as_str())
+            .collect();
+        assert_eq!(
+            rockets,
+            ["Buy R-310", "Buy PLT-2026", "Buy PLT-2021", "Buy PLT-3030"]
+        );
+
+        let set = |item: i64, ammo: &str| EquipmentAction::EquipmentCpuAmmo {
+            item,
+            ammo: ammo.into(),
+        };
+        assert_eq!(
+            sent(&mut world, set(21, "ammunition_rocket_plt-2026"), 5000).unwrap(),
+            [EquipOrder::CpuAmmo {
+                item: 21,
+                ammo: "ammunition_rocket_plt-2026".into()
+            }]
+        );
+        assert_eq!(
+            sent(&mut world, set(20, UCB), 5100).unwrap_err(),
+            "Too fast"
+        );
+        assert_eq!(
+            sent(&mut world, set(21, UCB), 6000).unwrap_err(),
+            "That CPU can't buy it"
+        );
+        assert_eq!(
+            sent(&mut world, set(22, UCB), 6000).unwrap_err(),
+            "Not an ammo-buy CPU"
+        );
+        // Refused: the game's reason as the page's notice.
+        answer(
+            &mut world,
+            21,
+            "ammunition_rocket_plt-2026",
+            0,
+            "error_cpu",
+            5500,
+        );
+        assert_eq!(
+            page(&world, false).page.notice.as_deref(),
+            Some("Refused: error_cpu")
+        );
+        world.equip_ready = false;
+        assert_eq!(
+            sent(&mut world, set(20, UCB), 9000).unwrap_err(),
+            "Dock first: Fly to dock"
+        );
     }
 }
