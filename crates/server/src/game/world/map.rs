@@ -507,18 +507,27 @@ pub struct Zone {
 
 impl ZoneShape {
     /// The shape a `MapAddPOICommand` describes: a circle's centre and radius, a polygon's
-    /// corners, or a rectangle's two opposite corners.
+    /// corners, or a rectangle's two opposite corners or all four (the 5-x maps' debris mazes
+    /// come with four).
     fn of(shape: ShapeType, c: &[i32]) -> Option<Self> {
         let point = |x, y| MapPoint { x, y };
+        let corners = |c: &[i32]| c.chunks(2).map(|p| point(p[0], p[1])).collect();
         match (shape, c) {
             (ShapeType::CIRCLE, &[x, y, radius]) => Some(Self::Circle { x, y, radius }),
             (ShapeType::RECTANGLE, &[x1, y1, x2, y2]) => Some(Self::Polygon {
                 points: vec![point(x1, y1), point(x2, y1), point(x2, y2), point(x1, y2)],
             }),
-            (ShapeType::POLYGON, c) if c.len() >= 6 && c.len() % 2 == 0 => Some(Self::Polygon {
-                points: c.chunks(2).map(|p| point(p[0], p[1])).collect(),
-            }),
-            _ => None,
+            (ShapeType::RECTANGLE, c) if c.len() == 8 => Some(Self::Polygon { points: corners(c) }),
+            (ShapeType::POLYGON, c) if c.len() >= 6 && c.len() % 2 == 0 => {
+                Some(Self::Polygon { points: corners(c) })
+            }
+            _ => {
+                tracing::debug!(
+                    "map: a {shape:?} zone of {} numbers not understood",
+                    c.len()
+                );
+                None
+            }
         }
     }
 }

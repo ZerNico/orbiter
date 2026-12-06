@@ -2,8 +2,8 @@
 //! straight line wherever no obstacle crosses it, and the shortest way through those (A*).
 //!
 //! Obstacles:
-//! - the active, not inverted zones that keep out (no access, faction no access) or hurt
-//!   (radiation);
+//! - the active, not inverted zones that keep out (no access, faction no access: the 5-x maps'
+//!   debris) or hurt (radiation, mine fields);
 //! - mines, 200 around (500 for the Frozen Labyrinth's, type 21), with "Avoid mines";
 //! - hostile battle stations' weapon modules, 800 around, with "Avoid CBs" (only laser and
 //!   rocket modules, of clans hostile to ours).
@@ -173,13 +173,13 @@ pub fn obstacles(world: &World, profile: &Profile) -> Vec<Area> {
     areas
 }
 
-/// The map's zones the hero keeps out of: active no-access and radiation zones.
+/// The map's zones the hero keeps out of: active no-access, radiation and mine field zones.
 pub fn zones(world: &World) -> Vec<Area> {
     let mut areas = Vec::new();
     for zone in world.zones.values() {
         let avoided = matches!(
             zone.kind.as_str(),
-            "no_access" | "faction_no_access" | "radiation"
+            "no_access" | "faction_no_access" | "radiation" | "mine_field"
         );
         if !avoided || !zone.active || zone.inverted {
             continue;
@@ -445,6 +445,45 @@ mod tests {
 
     fn circle(x: f64, y: f64, r: f64) -> Area {
         Area::Circle { x, y, r }
+    }
+
+    /// 5-1's debris maze comes as no-access rectangles of four corners (seen live: the ship
+    /// flew into it and was pushed back for minutes); the mine fields as rectangles too.
+    #[test]
+    fn the_debris_maze_and_mine_fields_are_kept_out_of() {
+        use orbiter_protocol::{MapAddPOICommand, Message, POIType, POITypeModule, ShapeType};
+        let mut world = World::default();
+        for (id, kind, c) in [
+            (
+                "Maze29",
+                POIType::NO_ACCESS,
+                vec![16128, 14080, 18432, 14080, 18432, 14848, 16128, 14848],
+            ),
+            (
+                "Mines1",
+                POIType::MINE_FIELD,
+                vec![12500, -1000, 29500, -1000, 29500, 6600, 12500, 6600],
+            ),
+        ] {
+            world.apply(
+                &Message::MapAddPOICommand(MapAddPOICommand {
+                    poiId: id.into(),
+                    poiType: Some(Box::new(POITypeModule { typeValue: kind })),
+                    shape: ShapeType::RECTANGLE,
+                    shapeCoordinates: c,
+                    active: true,
+                    ..Default::default()
+                }),
+                0,
+            );
+        }
+        let areas = zones(&world);
+        assert_eq!(areas.len(), 2);
+        // Straight down through the maze piece: around it instead.
+        let (from, to) = ((17000, 13000), (17000, 16000));
+        let way = plan(&areas, from, to, (42000, 26200));
+        assert!(way.len() > 1, "{way:?}");
+        assert!(clear_of(&areas, from, &way));
     }
 
     fn clear_of(areas: &[Area], from: (i32, i32), way: &[(i32, i32)]) -> bool {
