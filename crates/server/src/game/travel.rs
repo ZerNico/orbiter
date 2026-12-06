@@ -67,7 +67,8 @@ pub(crate) const JUMP_GAP: Ms = 2500;
 /// only backs off when the server refuses (`jump15`, see
 /// `World::jump_blocked_until`).
 const MAP_CHANGE_WAIT: Ms = 500;
-/// On one map this long, the trip gives up and starts over.
+/// On one map this long (or crossing it at the ship's speed and 20 s more), the trip gives up
+/// and starts over.
 const MAP_TIMEOUT: Ms = 60_000;
 /// Travel not run for longer than this: the trip's clock was paused (safety and the like had
 /// the ship).
@@ -220,9 +221,18 @@ impl Travel {
             clock.1 += now - clock.2;
         }
         clock.2 = now;
-        if now >= clock.1 + MAP_TIMEOUT {
+        // A minute, or more where crossing the map takes longer at this speed.
+        let limit = if hero.speed > 0 {
+            let (w, h) = world.size();
+            let across = f64::from(w).hypot(f64::from(h)) / f64::from(hero.speed);
+            MAP_TIMEOUT.max((across * 1000.0) as Ms + 20_000)
+        } else {
+            MAP_TIMEOUT
+        };
+        if now >= clock.1 + limit {
             tracing::warn!(
-                "travel: Travel timeout after 60s - giving up on map {}",
+                "travel: Travel timeout after {}s - giving up on map {}",
+                limit / 1000,
                 super::world::map_name(map)
             );
             clock.1 = now;
@@ -684,8 +694,10 @@ mod tests {
 
     #[test]
     fn a_minute_on_one_map_and_it_starts_over() {
-        // At the place of 1-1's gate to 1-2, which never comes up.
-        let world = on(1, (18450, 11450), &[]);
+        // At the place of 1-1's gate to 1-2, which never comes up; a fast ship (a minute is
+        // enough to cross).
+        let mut world = on(1, (18450, 11450), &[]);
+        world.hero.as_mut().unwrap().speed = 2000;
         let (profile, atlas) = (to(2), Atlas::known());
         let mut travel = Travel::new(1);
         let mut moved = Vec::new();
@@ -697,6 +709,20 @@ mod tests {
             }
         }
         assert_eq!(moved, [61_000]);
+        // A slow ship (crossing 1-1 takes over a minute) gets that long and 20 s more.
+        let mut slow = world.clone();
+        slow.hero.as_mut().unwrap().speed = 200;
+        let mut travel = Travel::new(1);
+        let mut gave_up = None;
+        for now in (1..=200).map(|s| s * 1000) {
+            let mut o = Orders::default();
+            travel.tick(&slow, &profile, &atlas, now, &mut o);
+            if o.move_to.is_some() {
+                gave_up = Some(now);
+                break;
+            }
+        }
+        assert!(gave_up.is_some_and(|at| at > 100_000), "{gave_up:?}");
         // Its clock stops while travel doesn't run.
         let mut travel = Travel::new(1);
         let mut moved = 0;
