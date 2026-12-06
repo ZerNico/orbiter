@@ -34,7 +34,10 @@ use super::behaviours::auto_loadout::EquipOrder;
 use super::bot::Orders;
 use super::fmt::left;
 use super::world::{Ms, Recipe, World, due, map_name, secs_left};
-use crate::api::{Badge, GameView, GameWindow, PanelState, WindowAction, WindowPage, WindowView};
+use crate::api::{
+    Act, Badge, GameView, GameWindow, PageState, PanelState, Update, WindowAction, WindowPage,
+    WindowView,
+};
 
 use assembly::{assembly, assembly_upgrade};
 use clan::{
@@ -78,6 +81,79 @@ pub struct Seen {
     pub fit_ship: Option<i64>,
     /// The game's own settings and keymap for the account.
     pub settings: game_settings::GameSettings,
+    /// What the last connections' pages showed (see [`Kept`]).
+    pub kept: Kept,
+}
+
+/// What the pages showed of the data the bot reads too (the roster and fits, the gates,
+/// recipes, retrievers, Skylab, captains, shop and auction), kept from one connection to the
+/// next for the pages only: a page that has none yet shows it, marked as being read again. The
+/// bot's own world starts without it, as the game sends it anew on each map's server.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Kept(Option<Box<World>>);
+
+impl Kept {
+    /// What `world`'s pages show now, over what was kept before.
+    pub fn of(world: &World) -> Self {
+        let mut kept = world.seen.kept.0.as_deref().cloned().unwrap_or_default();
+        keep(&mut kept, world, false);
+        Self(Some(Box::new(kept)))
+    }
+
+    /// A new connection's world keeps it for its pages.
+    pub fn carry_on(self, world: &mut World) {
+        world.seen.kept = self;
+    }
+
+    /// `world` with what it lacks of the kept data, if anything was kept.
+    fn over(&self, world: &World) -> Option<World> {
+        let kept = self.0.as_deref()?;
+        let mut shown = world.clone();
+        keep(&mut shown, kept, true);
+        Some(shown)
+    }
+}
+
+/// Copies each page's data `from` has into `to`; with `missing`, only where `to` has none.
+fn keep(to: &mut World, from: &World, missing: bool) {
+    let take = |from_has: bool, to_has: bool| from_has && !(missing && to_has);
+    let roster = |w: &World| w.hangar_ships_at.is_some();
+    if take(roster(from), roster(to)) {
+        to.hangar_ships.clone_from(&from.hangar_ships);
+        to.hangar_ships_at = from.hangar_ships_at;
+    }
+    if take(from.equipment.is_some(), to.equipment.is_some()) {
+        to.equipment.clone_from(&from.equipment);
+    }
+    if take(from.other_fit.is_some(), to.other_fit.is_some()) {
+        to.other_fit.clone_from(&from.other_fit);
+    }
+    let gg = |w: &World| w.gg.info_at.is_some() || !w.gg.gates.is_empty();
+    if take(gg(from), gg(to)) {
+        to.gg.clone_from(&from.gg);
+    }
+    let recipes = |w: &World| !w.recipes.is_empty();
+    if take(recipes(from), recipes(to)) {
+        to.recipes.clone_from(&from.recipes);
+        to.upgrades.clone_from(&from.upgrades);
+    }
+    let dispatch = |w: &World| w.dispatch.list_at.is_some() || w.dispatch.gates_at.is_some();
+    if take(dispatch(from), dispatch(to)) {
+        to.dispatch.clone_from(&from.dispatch);
+    }
+    if take(from.skylab.main_at.is_some(), to.skylab.main_at.is_some()) {
+        to.skylab.clone_from(&from.skylab);
+    }
+    if take(from.nova.roster_at.is_some(), to.nova.roster_at.is_some()) {
+        to.nova.clone_from(&from.nova);
+    }
+    let shop = |w: &World| !w.shop.tabs.is_empty();
+    if take(shop(from), shop(to)) {
+        to.shop.clone_from(&from.shop);
+    }
+    if take(from.auction.at.is_some(), to.auction.at.is_some()) {
+        to.auction.clone_from(&from.auction);
+    }
 }
 
 impl Seen {
@@ -170,6 +246,38 @@ pub fn view(
     context: &Context,
     now: Ms,
 ) -> WindowView {
+    let mut page = page(window, world, game, context, now);
+    // Read the first time on this connection: what the last one showed, while it's read again.
+    if matches!(page.state, PageState::Loading { .. })
+        && let Some(shown) = world.seen.kept.over(world)
+    {
+        let kept = self::page(window, &shown, game, context, now);
+        if kept.state == PageState::Ready {
+            page = kept;
+        }
+    }
+    settle(&mut page, window, world, now);
+    if world.hero.is_none() {
+        page.wallet.clear();
+    }
+    WindowView {
+        on_map: world.hero.is_some() && world.map_id.is_some() && !context.logging_out,
+        docked: world.equip_ready,
+        map: world.map_id.map(map_name),
+        panel: panel(world, window),
+        page,
+        badges: badges(world, game, now),
+    }
+}
+
+/// The page as `world` has it.
+fn page(
+    window: GameWindow,
+    world: &World,
+    game: Option<&GameView>,
+    context: &Context,
+    now: Ms,
+) -> WindowPage {
     let mut page = WindowPage::default();
     let p = &mut page;
     use GameWindow as W;
@@ -209,17 +317,40 @@ pub fn view(
         W::KeyBindings => game_settings::key_bindings(p, &world.seen.settings),
         W::Chat => chat(p, world),
     }
-    if world.hero.is_none() {
-        page.wallet.clear();
-    }
-    WindowView {
-        on_map: world.hero.is_some() && world.map_id.is_some() && !context.logging_out,
-        docked: world.equip_ready,
-        map: world.map_id.map(map_name),
-        panel: panel(world, window),
-        page,
-        badges: badges(world, game, now),
-    }
+    page
+}
+
+/// Every page alike: its Refresh (the read it does itself), and how that read stands: being
+/// read the first time, unanswered (a Refresh to try again), or the data shown while a newer
+/// read is asked.
+fn settle(page: &mut WindowPage, window: GameWindow, world: &World, now: Ms) {
+    let (read, asked) = if window == GameWindow::Equipment {
+        (equipment::read(world), world.seen.fit_asked)
+    } else {
+        let read = load::source(window, world, now);
+        let asked = (read.as_ref()).and_then(|r| world.seen.loads.get(&r.key).copied());
+        (read, asked)
+    };
+    let Some(read) = read else {
+        return;
+    };
+    let asked = read.asked(asked, now);
+    page.refresh = Some(Act::new(
+        "Refresh",
+        parts::w(read.action),
+        crate::api::ActStyle::Plain,
+    ));
+    page.update = match (&page.state, asked) {
+        (PageState::Loading { .. }, load::Asked::Unanswered) => {
+            page.state = PageState::Failed {
+                text: "No answer from the game".into(),
+            };
+            Update::Idle
+        }
+        (PageState::Ready, load::Asked::Waiting) => Update::Asking,
+        (PageState::Ready, load::Asked::Unanswered) => Update::NoAnswer,
+        _ => Update::Idle,
+    };
 }
 
 fn badge(text: impl Into<String>, ready: bool) -> Badge {
@@ -321,7 +452,10 @@ pub fn act_at(
 ) -> Result<Orders, String> {
     use WindowAction as A;
     let mut orders = Orders::default();
-    match action.into() {
+    let action = action.into();
+    // A page's read, by hand or by the page: when it was asked.
+    let read = load::key_of(&action);
+    match action {
         A::Client(a) => client::act(a, world, now, &mut orders)?,
         A::Assembly(a) => assembly::act(a, world, &mut orders)?,
         A::Shop(a) => shop::act(a, world, &mut orders)?,
@@ -334,6 +468,10 @@ pub fn act_at(
         A::Clan(a) => clan::act(a, world, now, &mut orders)?,
         A::Vouchers(a) => vouchers::act(a, &mut orders)?,
         A::GameSettings(a) => game_settings::act(a, world, &mut orders)?,
+    }
+    // Asked again within its own spacing, nothing went: the last ask still counts.
+    if let Some(key) = read.filter(|_| orders != Orders::default()) {
+        world.seen.loads.insert(key, now);
     }
     for id in &orders.windows {
         world.seen.open.insert(id);
@@ -366,7 +504,12 @@ mod testing {
     }
 
     pub(super) fn waiting(view: &WindowView) -> Option<String> {
-        view.page.waiting.as_ref().map(|w| w.text.clone())
+        match &view.page.state {
+            PageState::Ready => None,
+            PageState::Loading { text, .. }
+            | PageState::Failed { text }
+            | PageState::Empty { text } => Some(text.clone()),
+        }
     }
 
     pub(super) fn items(view: &WindowView) -> impl Iterator<Item = &Item> {
@@ -452,6 +595,7 @@ mod tests {
     use super::testing::*;
     use super::*;
     use crate::api::{ClanAction, ClientAction, Layout};
+    use load::load;
 
     #[test]
     fn an_action_reads_and_writes_as_one_flat_object_tagged_by_its_type() {
@@ -529,7 +673,7 @@ mod tests {
             let v = view(w, &world, None, &context(), 0);
             let p = &v.page;
             assert!(
-                p.waiting.is_some() || !p.kpis.is_empty() || !p.sections.is_empty(),
+                p.state != PageState::Ready || !p.kpis.is_empty() || !p.sections.is_empty(),
                 "{w:?} shows nothing"
             );
             for s in &p.sections {
@@ -540,6 +684,107 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn every_page_s_refresh_is_called_refresh_and_sits_apart_from_its_buttons() {
+        use GameWindow as W;
+        let mut world = in_clan(&[]);
+        world.recipes.insert("x".into(), Recipe::Available);
+        for w in [
+            W::Assembly,
+            W::Auction,
+            W::Clan,
+            W::ClanBases,
+            W::ClanBasesLogs,
+            W::Dispatch,
+            W::Equipment,
+            W::GalaxyGates,
+            W::GateDispatch,
+            W::Hangar,
+            W::Nova,
+            W::Shop,
+            W::Skylab,
+            W::Starmap,
+            W::Vouchers,
+            W::Warp,
+        ] {
+            let v = view(w, &world, None, &context(), 0);
+            let refresh = v.page.refresh.as_ref().map(|a| a.label.as_str());
+            assert_eq!(refresh, Some("Refresh"), "{w:?}");
+            for a in &v.page.actions {
+                assert!(
+                    !["Refresh", "Refresh roster", "Get info", "Query list"]
+                        .contains(&a.label.as_str()),
+                    "{w:?} {}",
+                    a.label
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_page_read_and_unanswered_says_so_and_data_shown_says_it_s_read_again() {
+        let mut world = in_clan(&[]);
+        world.clan.record = None;
+        // Asked (as the page does on opening): a skeleton while the answer is awaited…
+        assert!(load(GameWindow::Clan, &mut world, 1_000).is_some());
+        let v = view(GameWindow::Clan, &world, None, &context(), 2_000);
+        assert!(matches!(v.page.state, PageState::Loading { kpis: 4, .. }));
+        // …then no answer in time: said, its Refresh to try again.
+        let v = view(GameWindow::Clan, &world, None, &context(), 31_000);
+        assert_eq!(waiting(&v).as_deref(), Some("No answer from the game"));
+        assert!(matches!(v.page.state, PageState::Failed { .. }));
+        // The record came; a Refresh by hand: the record shown, being read again.
+        world.clan.record = in_clan(&[]).clan.record;
+        world.clan.record.as_mut().unwrap().at = 40_000;
+        act_at(crate::api::ClanAction::Refresh, &mut world, 50_000).unwrap();
+        let v = view(GameWindow::Clan, &world, None, &context(), 51_000);
+        assert_eq!(
+            (v.page.state.clone(), v.page.update),
+            (PageState::Ready, Update::Asking)
+        );
+        let v = view(GameWindow::Clan, &world, None, &context(), 81_000);
+        assert_eq!(v.page.update, Update::NoAnswer);
+        // Out of a clan: nothing to read.
+        world.clan.clanless = true;
+        let v = view(GameWindow::ClanMembers, &world, None, &context(), 82_000);
+        assert_eq!(
+            v.page.state,
+            PageState::Empty {
+                text: "Not in a clan".into()
+            }
+        );
+    }
+
+    #[test]
+    fn after_a_map_change_the_pages_show_what_the_last_server_s_showed_while_read_again() {
+        let mut old = in_clan(&[]);
+        old.hangar_ships = vec![(5, "ship_x".into(), true)];
+        old.hangar_ships_at = Some(1_000);
+        old.recipes.insert("x".into(), Recipe::Available);
+        let mut new = in_clan(&[]);
+        new.clan.record = None;
+        new.carry_on(old.carried());
+        // The bot's world starts without what the bot reads too…
+        assert!(new.hangar_ships_at.is_none() && new.recipes.is_empty());
+        // …but the page shows the last roster at once, read again behind it.
+        assert!(load(GameWindow::Hangar, &mut new, 60_000).is_some());
+        let v = view(GameWindow::Hangar, &new, None, &context(), 60_500);
+        assert_eq!(
+            (v.page.state.clone(), v.page.update),
+            (PageState::Ready, Update::Asking)
+        );
+        assert_eq!(v.page.age.as_ref().map(|a| a.secs), Some(59));
+        // The clan record itself goes on, and is read again in the background.
+        let v = view(GameWindow::Clan, &new, None, &context(), 60_500);
+        assert_eq!(v.page.state, PageState::Ready);
+        assert!(load(GameWindow::Clan, &mut new, 61_000).is_some());
+        // Kept over two changes: what the second connection didn't read yet stays.
+        let mut third = World::default();
+        third.carry_on(new.carried());
+        let shown = third.seen.kept.over(&third).unwrap();
+        assert_eq!(shown.hangar_ships_at, Some(1_000));
     }
 
     #[test]

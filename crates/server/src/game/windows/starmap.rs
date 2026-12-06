@@ -2,7 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use super::parts::{age, cards, chip, hull, plain, primary, table, wait};
+use super::parts::{age, cards, chip, empty, hull, loading, plain, table};
+use crate::api::Look;
 use crate::api::{Cell, ClanAction, ClientAction, Item, Kpi, Section, Tone, WindowPage};
 use crate::game::cbs::Standing;
 use crate::game::fmt::{ago, left, thousands};
@@ -82,17 +83,12 @@ pub(super) fn battle_station(page: &mut WindowPage, world: &World, now: Ms) {
         );
     }
     if page.sections.is_empty() {
-        page.waiting = wait(
-            "No station seen yet · fly to a clan station or an asteroid",
-            None,
-        );
+        page.state = empty("No station seen yet · fly to a clan station or an asteroid");
     }
 }
 
 pub(super) fn starmap(page: &mut WindowPage, world: &World, now: Ms) {
     let list = &world.cbs.starmap;
-    page.actions
-        .push(plain("Refresh clan list", ClanAction::Stations));
     let fitted = world.amount(crate::game::jump_cpu::JUMP_CPU) > 0
         || world.menu.contains_key(crate::game::jump_cpu::JUMP_CPU);
     page.kpis.push(if fitted {
@@ -101,10 +97,7 @@ pub(super) fn starmap(page: &mut WindowPage, world: &World, now: Ms) {
         Kpi::new("Jump CPU", "None").tone(Tone::Mute)
     });
     let Some(at) = world.cbs.starmap_at else {
-        page.waiting = wait(
-            "Reading the station list…",
-            Some(primary("Refresh clan list", ClanAction::Stations)),
-        );
+        page.state = loading("Reading the station list…", 3, Look::Table);
         return;
     };
     page.age = age("list", at, now);

@@ -1,6 +1,6 @@
 //! The Quests and Urgent Quest pages.
 
-use super::parts::{cards, fill, table, tabs_of, wait};
+use super::parts::{cards, empty, fill, table, tabs_of};
 use crate::api::{
     Act, ActStyle, Cell, GameView, Item, Kpi, Layout, Line, Run, Section, Timer, Tone, WindowPage,
 };
@@ -133,7 +133,7 @@ fn condition(c: &crate::api::QuestConditionView) -> Line {
 
 pub(super) fn urgent(page: &mut WindowPage, game: Option<&GameView>) {
     let Some(q) = game.and_then(|g| g.urgent.as_ref()) else {
-        page.waiting = wait("No urgent quest on offer", None);
+        page.state = empty("No urgent quest on offer");
         return;
     };
     let running = q.status == "running";

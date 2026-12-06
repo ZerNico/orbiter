@@ -5,7 +5,8 @@ use std::collections::BTreeSet;
 use orbiter_protocol::Message;
 
 use super::Seen;
-use super::parts::{age, plain, primary, table};
+use super::parts::{age, loading, primary, table};
+use crate::api::Look;
 use crate::api::{Cell, Input, InputKind, Item, Kpi, Section, Tone, VoucherAction, WindowPage};
 use crate::game::bot::Orders;
 use crate::game::fmt::{ago, thousands};
@@ -186,8 +187,6 @@ pub(super) fn vouchers(page: &mut WindowPage, world: &World, now: Ms) {
             },
         }),
     );
-    page.actions
-        .push(plain("Refresh", VoucherAction::VouchersRefresh));
     let list = world.seen.vouchers.as_ref();
     let history = list.map_or(&[][..], |(v, _)| &v[..]);
     if let Some((v, at)) = list {
@@ -235,6 +234,10 @@ pub(super) fn vouchers(page: &mut WindowPage, world: &World, now: Ms) {
                 .chip(),
         ]));
     }
+    if list.is_none() && rows.is_empty() {
+        page.state = loading("Reading the vouchers…", 2, Look::Table);
+        return;
+    }
     page.sections.push(Section::new(
         "",
         table(&[
@@ -245,11 +248,7 @@ pub(super) fn vouchers(page: &mut WindowPage, world: &World, now: Ms) {
             ("Status", false),
         ]),
         rows,
-        if list.is_some() {
-            "No vouchers redeemed"
-        } else {
-            "No list yet: Refresh asks the server"
-        },
+        "No vouchers redeemed",
     ));
 }
 

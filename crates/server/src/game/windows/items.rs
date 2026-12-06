@@ -2,7 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use super::parts::{chip, primary, tabs_of, wait};
+use super::parts::{chip, loading, primary, tabs_of};
+use crate::api::Look;
 use crate::api::{ClientAction, Item, Kpi, Layout, Section, Tone, WindowPage};
 use crate::game::fmt::{capital, item_name, thousands};
 use crate::game::world::World;
@@ -27,7 +28,7 @@ fn bar_group(id: &str) -> &'static str {
 
 pub(super) fn hero_items(page: &mut WindowPage, world: &World) {
     if world.menu.is_empty() {
-        page.waiting = wait("Item bar not received yet", None);
+        page.state = loading("Waiting for the item bar…", 0, Look::Tiles);
         return;
     }
     let mut groups: Vec<(&str, Vec<Item>)> = Vec::new();
@@ -72,7 +73,7 @@ fn item_type(loot: &str) -> &'static str {
 
 pub(super) fn inventory(page: &mut WindowPage, world: &World) {
     if world.inventory.is_empty() {
-        page.waiting = wait("Inventory not loaded", None);
+        page.state = loading("Reading the inventory…", 4, Look::Table);
         return;
     }
     let mut kinds: BTreeMap<&str, Vec<&crate::game::world::Item>> = BTreeMap::new();

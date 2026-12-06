@@ -3,8 +3,9 @@
 use orbiter_protocol::Message;
 
 use super::parts::{
-    age, cards, chip, coin, credits, menu, number, plain, primary, table, uridium, wait,
+    age, cards, chip, coin, credits, empty, loading, menu, number, primary, table, uridium,
 };
+use crate::api::Look;
 use crate::api::{
     Cell, Coin, Fill, InputKind, Item, Kpi, Line, Money, Section, ShopAction, Tab, Timer, Tone,
     WindowPage,
@@ -17,13 +18,8 @@ use crate::game::world::{Ms, World, secs_left};
 
 pub(super) fn auction(page: &mut WindowPage, world: &World, now: Ms) {
     page.wallet.push(credits(world));
-    page.actions
-        .push(plain("Query list", ShopAction::AuctionList));
     if world.auction.at.is_none() && world.auction.lots.is_empty() {
-        page.waiting = wait(
-            "Reading the list…",
-            Some(primary("Query list", ShopAction::AuctionList)),
-        );
+        page.state = loading("Reading the auction…", 3, Look::Table);
         return;
     }
     let at = world.auction.at.unwrap_or(now);
@@ -330,14 +326,11 @@ pub(super) fn dark_shop(page: &mut WindowPage, world: &World) {
     }
     if page.sections.is_empty() {
         let listed = (crate::game::shop::TABS.iter()).all(|t| world.shop.tabs.contains_key(*t));
-        page.waiting = wait(
-            if listed {
-                "No real-money items"
-            } else {
-                "Reading the shop lists…"
-            },
-            None,
-        );
+        page.state = if listed {
+            empty("No real-money items")
+        } else {
+            loading("Reading the shop lists…", 0, Look::Table)
+        };
     }
 }
 

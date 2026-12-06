@@ -4,23 +4,28 @@ import type { Age } from "./Age";
 import type { Chip } from "./Chip";
 import type { Kpi } from "./Kpi";
 import type { Money } from "./Money";
+import type { PageState } from "./PageState";
 import type { Section } from "./Section";
 import type { Tab } from "./Tab";
-import type { Waiting } from "./Waiting";
+import type { Update } from "./Update";
 
 /**
- * A page: what it waits on, how old its data is, its page-wide actions, a refusal from the
- * game, its key numbers, its sections, and a muted line at its foot.
+ * A page: how its data stands, how old it is, its Refresh and page-wide actions, a refusal
+ * from the game, its key numbers, its sections, and a muted line at its foot.
  */
-export type WindowPage = { 
+export type WindowPage = { state: PageState, 
 /**
- * Nothing to show until the game answers: what's missing, and the button that asks.
+ * How the page's last Refresh stands, its data shown meanwhile.
  */
-waiting: Waiting | null, 
+update: Update, 
 /**
  * How old the data is: `list`, seconds ago.
  */
 age: Age | null, 
+/**
+ * The page's Refresh: one place on every page.
+ */
+refresh: Act | null, 
 /**
  * A chip beside the title (`read only`, `Ready`).
  */

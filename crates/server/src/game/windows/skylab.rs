@@ -1,7 +1,8 @@
 //! The Skylab page.
 
-use super::parts::{age, cards, chip, menu, number, plain, primary, table, wait};
+use super::parts::{age, cards, chip, loading, menu, number, plain, primary, table};
 use crate::api::{Cell, Fill, Item, Kpi, Line, Section, SkylabAction, Tone, WindowPage};
+use crate::api::{Look, PageState};
 use crate::game::bot::Orders;
 use crate::game::fmt::{ago, capital, left, thousands};
 use crate::game::requests;
@@ -34,27 +35,14 @@ fn skylab_name(wire: &str) -> String {
 pub(super) fn skylab(page: &mut WindowPage, world: &World, now: Ms) {
     use crate::api::SkylabModule as M;
     let sky = &world.skylab;
-    page.actions.push(plain("Refresh", SkylabAction::Refresh));
     let main = unanswered(sky.main_asked, sky.main_at, now);
     match (main, sky.main_at) {
-        (Some(true), None) => {
-            page.waiting = wait("Asking the game for the main view…", None);
-        }
         (Some(false), None) => {
-            page.waiting = wait(
-                "No reply from the server",
-                Some(primary("Refresh", SkylabAction::Refresh)),
-            );
+            page.state = PageState::Failed {
+                text: "No answer from the game".into(),
+            };
         }
-        (None, None) => {
-            page.waiting = wait(
-                "Main view not received yet",
-                Some(primary("Refresh", SkylabAction::Refresh)),
-            );
-        }
-        (Some(false), Some(_)) => {
-            page.notice = Some("No reply to the last Refresh".into());
-        }
+        (_, None) => page.state = loading("Reading the Skylab…", 3, Look::Cards),
         _ => {}
     }
     if let Some(at) = sky.main_at {
@@ -499,9 +487,13 @@ mod tests {
         let profile = crate::api::Profile::default();
         let mut world = World::default();
         let show = |world: &World, now| view(GameWindow::Skylab, world, None, &context(), now);
-        // Never asked: Refresh is what to do.
+        // Never asked: being read, Refresh at hand.
         let v = show(&world, 0);
-        assert_eq!(waiting(&v).as_deref(), Some("Main view not received yet"));
+        assert_eq!(waiting(&v).as_deref(), Some("Reading the Skylab…"));
+        assert_eq!(
+            v.page.refresh.as_ref().map(|a| a.label.as_str()),
+            Some("Refresh")
+        );
         assert!(v.page.sections.is_empty());
         assert_eq!(kpi(&v, "Last receipt"), None);
         // Upgrading blind is refused.
@@ -519,10 +511,7 @@ mod tests {
         assert!(matches!(sent[0], Message::SkylabActionRequest(ref r) if r.subaction.is_empty()));
         assert_eq!(sent.len(), 12);
         let v = show(&world, 1200);
-        assert_eq!(
-            waiting(&v).as_deref(),
-            Some("Asking the game for the main view…")
-        );
+        assert_eq!(waiting(&v).as_deref(), Some("Reading the Skylab…"));
 
         // The answers.
         skylab_replies(&mut world, 1400);
@@ -599,12 +588,17 @@ mod tests {
             kpi(&show(&world, 52_400), "Last receipt").as_deref(),
             Some("upgrade Base module: ok, 2s ago")
         );
-        // No reply to the next Refresh: said, the last main view kept.
-        let orders = act(SkylabAction::Refresh, &mut world).unwrap();
+        // The next Refresh: the last main view kept while it's asked, then said unanswered.
+        let orders = super::super::act_at(SkylabAction::Refresh, &mut world, 60_000).unwrap();
         crate::game::bot::send(orders, &mut world, &profile, 60_000);
+        let v = show(&world, 70_000);
         assert_eq!(
-            show(&world, 70_000).page.notice.as_deref(),
-            Some("No reply to the last Refresh")
+            (waiting(&v), v.page.update),
+            (None, crate::api::Update::Asking)
+        );
+        assert_eq!(
+            show(&world, 95_000).page.update,
+            crate::api::Update::NoAnswer
         );
         // Never answered at all.
         let mut silent = World::default();
@@ -612,7 +606,7 @@ mod tests {
         crate::game::bot::send(orders, &mut silent, &profile, 0);
         assert_eq!(
             waiting(&show(&silent, 10_000)).as_deref(),
-            Some("No reply from the server")
+            Some("No answer from the game")
         );
     }
 

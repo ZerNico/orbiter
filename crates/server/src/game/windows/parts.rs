@@ -1,8 +1,8 @@
 //! The parts a page is built of: buttons, key numbers, sections, items, and the words for them.
 
 use crate::api::{
-    Act, ActStyle, Age, Cell, Chip, Coin, Column, Fill, Input, InputKind, Item, Kpi, Layout, Money,
-    Run, Section, Tab, Tone, Waiting, WindowAction,
+    Act, ActStyle, Age, Cell, Chip, Coin, Column, Fill, Input, InputKind, Item, Kpi, Layout, Look,
+    Money, PageState, Run, Section, Tab, Tone, WindowAction,
 };
 use crate::game::fmt::{capital, icon};
 use crate::game::world::{Ms, World};
@@ -277,11 +277,18 @@ pub(super) fn age(what: &str, at: Ms, now: Ms) -> Option<Age> {
     })
 }
 
-pub(super) fn wait(text: &str, act: Option<Act>) -> Option<Waiting> {
-    Some(Waiting {
+/// Being read the first time: a skeleton of `kpis` key numbers and rows of `look`.
+pub(super) fn loading(text: &str, kpis: u8, look: Look) -> PageState {
+    PageState::Loading {
         text: text.into(),
-        act,
-    })
+        kpis,
+        look,
+    }
+}
+
+/// Nothing to show, and there won't be (not in a clan, no P.E.T.).
+pub(super) fn empty(text: &str) -> PageState {
+    PageState::Empty { text: text.into() }
 }
 
 pub(super) fn credits(world: &World) -> Money {

@@ -3,9 +3,10 @@
 use orbiter_protocol::Message;
 
 use super::parts::{
-    age, cards, choice, coin, credits, fill, gate_icon, go, have, initials, menu, plain, primary,
-    table, toggle, uridium, wait,
+    age, cards, choice, coin, credits, fill, gate_icon, go, have, initials, loading, menu, plain,
+    primary, table, toggle, uridium,
 };
+use crate::api::Look;
 use crate::api::{Cell, GatesAction, Item, Kpi, Section, Timer, Tone, WindowPage};
 use crate::game::behaviours::dispatch::DispatchOrder;
 use crate::game::behaviours::gate_dispatch::GateOrder;
@@ -19,8 +20,6 @@ pub(super) fn dispatch(page: &mut WindowPage, world: &World, now: Ms) {
     page.wallet.push(credits(world));
     page.wallet.push(uridium(world));
     page.actions
-        .push(plain("Refresh", GatesAction::DispatchList));
-    page.actions
         .push(
             plain("Buy slot", GatesAction::DispatchBuySlot).off(match world.dispatch.slots {
                 None => Some("No slot count yet"),
@@ -29,10 +28,7 @@ pub(super) fn dispatch(page: &mut WindowPage, world: &World, now: Ms) {
             }),
         );
     let Some(at) = world.dispatch.list_at else {
-        page.waiting = wait(
-            "Reading the dispatch list…",
-            Some(primary("Refresh", GatesAction::DispatchList)),
-        );
+        page.state = loading("Reading the dispatch list…", 3, Look::Table);
         return;
     };
     page.age = age("list", at, now);
@@ -129,12 +125,8 @@ pub(super) fn dispatch(page: &mut WindowPage, world: &World, now: Ms) {
 }
 
 pub(super) fn galaxy_gates(page: &mut WindowPage, world: &World, now: Ms) {
-    page.actions.push(plain("Get info", GatesAction::GgInfo));
     if world.gg.info_at.is_none() && world.gg.gates.is_empty() {
-        page.waiting = wait(
-            "Reading the gates…",
-            Some(primary("Get info", GatesAction::GgInfo)),
-        );
+        page.state = loading("Reading the gates…", 4, Look::Cards);
         return;
     }
     page.age = world.gg.info_at.and_then(|at| age("info", at, now));
@@ -225,12 +217,8 @@ pub(super) fn galaxy_gates(page: &mut WindowPage, world: &World, now: Ms) {
 pub(super) fn gate_dispatch(page: &mut WindowPage, world: &World, now: Ms) {
     use crate::game::behaviours::gate_dispatch::GATES;
     use orbiter_protocol::DispatchGateModuleStatusType as S;
-    page.actions.push(plain("Refresh", GatesAction::GateList));
     if world.dispatch.gates_at.is_none() && world.dispatch.gates.is_empty() {
-        page.waiting = wait(
-            "Reading the gate list…",
-            Some(primary("Refresh", GatesAction::GateList)),
-        );
+        page.state = loading("Reading the gate list…", 4, Look::Table);
         return;
     }
     let at = world.dispatch.gates_at.unwrap_or(now);

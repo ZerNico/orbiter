@@ -9,7 +9,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::Context;
-use super::parts::{age, chip, fill, menu, plain, primary, table, wait};
+use super::parts::{age, chip, fill, loading, menu, plain, primary, table};
+use crate::api::Look;
 use crate::api::{
     Cell, EquipPlace, EquipmentAction, Item, Kpi, Layout, Section, Tab, Tone, WindowPage,
 };
@@ -292,9 +293,16 @@ fn ship_pick(world: &World) -> Vec<Tab> {
         .collect()
 }
 
+/// The page's read: the shown ship's fit, by its Refresh.
+pub(super) fn read(world: &World) -> Option<super::load::Load> {
+    Some(super::load::Load {
+        key: "fit".into(),
+        action: EquipmentAction::EquipmentRefresh.into(),
+        data: shown(world).map_or(super::load::Data::Missing, |e| super::load::Data::At(e.at)),
+    })
+}
+
 pub(super) fn equipment(page: &mut WindowPage, world: &World, context: &Context, now: Ms) {
-    page.actions
-        .push(plain("Refresh", EquipmentAction::EquipmentRefresh));
     page.pick = ship_pick(world);
     let picked = world.picked_ship();
     let loot = match picked {
@@ -321,10 +329,7 @@ pub(super) fn equipment(page: &mut WindowPage, world: &World, context: &Context,
         );
     }
     let Some(e) = shown(world) else {
-        page.waiting = wait(
-            "Reading the fit…",
-            Some(primary("Refresh", EquipmentAction::EquipmentRefresh)),
-        );
+        page.state = loading("Reading the fit…", 4, Look::Tiles);
         return;
     };
     page.age = age("read", e.at, now);
@@ -892,7 +897,7 @@ mod tests {
             [EquipOrder::List, EquipOrder::Fetch(12)]
         );
         let v = page(&world, false);
-        assert!(v.page.waiting.is_some());
+        assert!(v.page.state != crate::api::PageState::Ready);
         assert_eq!(v.page.kpis[0].sub.as_deref(), Some("not flown"));
         // Its fit comes apart from the flown ship's, which Auto Loadout plans on.
         let answer = HangarShipEquipmentCommand {
@@ -917,7 +922,7 @@ mod tests {
         assert_eq!(world.equipment.as_ref().map(|e| e.ship), Some(9));
         world.seen.fit_ship = picked;
         let v = page(&world, false);
-        assert!(v.page.waiting.is_none());
+        assert_eq!(v.page.state, crate::api::PageState::Ready);
         let lasers = item(&v, "1|ship|lasers");
         assert_eq!(lasers.tiles[0].title, "LF-4");
         // The account's free items fit it; the flown ship's own don't.

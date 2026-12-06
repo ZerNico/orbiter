@@ -151,16 +151,19 @@ pub struct WindowView {
     pub badges: Vec<(GameWindow, Badge)>,
 }
 
-/// A page: what it waits on, how old its data is, its page-wide actions, a refusal from the
-/// game, its key numbers, its sections, and a muted line at its foot.
+/// A page: how its data stands, how old it is, its Refresh and page-wide actions, a refusal
+/// from the game, its key numbers, its sections, and a muted line at its foot.
 #[derive(Serialize, TS, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct WindowPage {
-    /// Nothing to show until the game answers: what's missing, and the button that asks.
-    pub waiting: Option<Waiting>,
+    pub state: PageState,
+    /// How the page's last Refresh stands, its data shown meanwhile.
+    pub update: Update,
     /// How old the data is: `list`, seconds ago.
     pub age: Option<Age>,
+    /// The page's Refresh: one place on every page.
+    pub refresh: Option<Act>,
     /// A chip beside the title (`read only`, `Ready`).
     pub chip: Option<Chip>,
     /// The coins the page spends, in its header.
@@ -178,11 +181,48 @@ pub struct WindowPage {
     pub foot: Option<String>,
 }
 
-#[derive(Serialize, TS, Clone, Debug, PartialEq)]
+/// How a page's data stands: shown, being read for the first time (a skeleton in the page's
+/// shape), asked with no answer, or there's nothing to show.
+#[derive(Serialize, TS, Clone, Debug, PartialEq, Default)]
+#[serde(tag = "type", rename_all = "camelCase")]
 #[ts(export)]
-pub struct Waiting {
-    pub text: String,
-    pub act: Option<Act>,
+pub enum PageState {
+    #[default]
+    Ready,
+    Loading {
+        text: String,
+        /// Key numbers the skeleton shows, and the look of its rows.
+        kpis: u8,
+        look: Look,
+    },
+    Failed {
+        text: String,
+    },
+    Empty {
+        text: String,
+    },
+}
+
+/// A shown page's Refresh: none waiting, asked with no answer yet, or asked with none in time.
+#[derive(Serialize, TS, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum Update {
+    #[default]
+    Idle,
+    Asking,
+    NoAnswer,
+}
+
+/// A loading page's rows: a table, cards or tiles.
+#[derive(Serialize, TS, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum Look {
+    #[default]
+    Table,
+    Cards,
+    Tiles,
 }
 
 #[derive(Serialize, TS, Clone, Debug, PartialEq)]

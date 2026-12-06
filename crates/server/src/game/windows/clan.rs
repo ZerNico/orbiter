@@ -1,8 +1,8 @@
 //! The Clan pages: the clan, its members, applications, diplomacy, bases and the search.
 
-use super::parts::{age, cards, chip, go, menu, number, plain, primary, table, wait};
+use super::parts::{age, cards, chip, empty, go, loading, menu, number, plain, primary, table};
 use crate::api::{
-    Cell, Chip, ClanAction, Coin, Input, InputKind, Item, Kpi, Layout, Money, Section, Tone,
+    Cell, Chip, ClanAction, Coin, Input, InputKind, Item, Kpi, Layout, Look, Money, Section, Tone,
     WindowPage,
 };
 use crate::game::bot::Orders;
@@ -11,20 +11,25 @@ use crate::game::clan::{ClanRecord, NewsKind};
 use crate::game::fmt::{ago, dash, left, thousands};
 use crate::game::world::{Ms, World, due};
 
-/// The clan record, or why there's none: each record page's Refresh and its age.
-fn clan_record<'a>(page: &mut WindowPage, world: &'a World, now: Ms) -> Option<&'a ClanRecord> {
-    page.actions.push(plain("Refresh", ClanAction::Refresh));
-    let Some(c) = &world.clan.record else {
-        page.waiting = match world.hero.as_ref() {
-            Some(h) if h.clan_id == 0 => wait("Not in a clan", None),
-            // The server can take a minute to answer (seen live).
-            _ if world.clan.record_asked.is_some() => {
-                wait("Asked; the server can take a minute", None)
-            }
-            _ => wait(
-                "Reading the clan record…",
-                Some(primary("Refresh", ClanAction::Refresh)),
-            ),
+/// Not in a clan, by the ship or the server's answer.
+fn clanless(world: &World) -> bool {
+    world.clan.clanless || world.hero.as_ref().is_some_and(|h| h.clan_id == 0)
+}
+
+/// The clan record and its age, or why there's none: not in a clan, or being read (a skeleton
+/// of `kpis` key numbers and rows of `look`).
+fn clan_record<'a>(
+    page: &mut WindowPage,
+    world: &'a World,
+    now: Ms,
+    kpis: u8,
+    look: Look,
+) -> Option<&'a ClanRecord> {
+    let Some(c) = (world.clan.record.as_ref()).filter(|_| !clanless(world)) else {
+        page.state = if clanless(world) {
+            empty("Not in a clan")
+        } else {
+            loading("Reading the clan…", kpis, look)
         };
         return None;
     };
@@ -76,7 +81,7 @@ fn clan_last(label: &str, world: &World, now: Ms) -> Kpi {
 
 /// General Info.
 pub(super) fn clan(page: &mut WindowPage, world: &World, now: Ms) {
-    let Some(c) = clan_record(page, world, now) else {
+    let Some(c) = clan_record(page, world, now, 4, Look::Cards) else {
         return;
     };
     let mut card = Item::new("clan", c.name.clone()).sub(format!(
@@ -116,7 +121,7 @@ pub(super) fn clan(page: &mut WindowPage, world: &World, now: Ms) {
 
 /// Members: the roster with Send credits and Kick member, and who left.
 pub(super) fn clan_members(page: &mut WindowPage, world: &World, now: Ms) {
-    let Some(c) = clan_record(page, world, now) else {
+    let Some(c) = clan_record(page, world, now, 4, Look::Table) else {
         return;
     };
     let me = world.hero_id().unwrap_or(0);
@@ -252,7 +257,7 @@ pub(super) fn clan_members(page: &mut WindowPage, world: &World, now: Ms) {
 
 /// Applications: Accept or Remove each.
 pub(super) fn clan_applications(page: &mut WindowPage, world: &World, now: Ms) {
-    let Some(c) = clan_record(page, world, now) else {
+    let Some(c) = clan_record(page, world, now, 3, Look::Table) else {
         return;
     };
     let me = world.hero_id().unwrap_or(0);
@@ -304,7 +309,7 @@ pub(super) fn clan_applications(page: &mut WindowPage, world: &World, now: Ms) {
 
 /// Diplomacy: the relations, wars first, and the war history from the news.
 pub(super) fn clan_diplomacy(page: &mut WindowPage, world: &World, now: Ms) {
-    let Some(c) = clan_record(page, world, now) else {
+    let Some(c) = clan_record(page, world, now, 4, Look::Table) else {
         return;
     };
     let count = |kind| c.diplomacy.iter().filter(|d| d.kind == kind).count();
@@ -382,12 +387,12 @@ pub(super) fn bonus(v: f32) -> String {
 
 /// Bases: the clan's stations and what they add up to.
 pub(super) fn clan_bases(page: &mut WindowPage, world: &World, now: Ms) {
-    page.actions.push(plain("Refresh", ClanAction::Stations));
     let Some(b) = &world.clan.bases else {
-        page.waiting = wait(
-            "Reading the stations…",
-            Some(primary("Refresh", ClanAction::Stations)),
-        );
+        page.state = if clanless(world) {
+            empty("Not in a clan")
+        } else {
+            loading("Reading the stations…", 8, Look::Table)
+        };
         return;
     };
     page.age = age("overview", b.at, now);
@@ -453,13 +458,12 @@ pub(super) fn clan_bases(page: &mut WindowPage, world: &World, now: Ms) {
 
 /// Bases Logs: the newest page, and older ones on Load more.
 pub(super) fn clan_bases_log(page: &mut WindowPage, world: &World, now: Ms) {
-    page.actions
-        .push(plain("Refresh", ClanAction::Log { more: false }));
     let Some(log) = &world.clan.log else {
-        page.waiting = wait(
-            "Reading the log…",
-            Some(primary("Refresh", ClanAction::Log { more: false })),
-        );
+        page.state = if clanless(world) {
+            empty("Not in a clan")
+        } else {
+            loading("Reading the log…", 1, Look::Table)
+        };
         return;
     };
     page.actions.push(
@@ -522,7 +526,7 @@ pub(super) fn clan_find(page: &mut WindowPage, world: &World, now: Ms) {
             },
         }),
     );
-    let in_clan = world.hero.as_ref().is_some_and(|h| h.clan_id != 0);
+    let in_clan = !clanless(world);
     if let Some((lookup, at)) = &world.clan.searched {
         page.age = age("search", *at, now);
         if !matches!(&world.clan.found, Some((l, _)) if l == lookup) {
@@ -537,7 +541,7 @@ pub(super) fn clan_find(page: &mut WindowPage, world: &World, now: Ms) {
         );
     }
     let Some((lookup, clans)) = &world.clan.found else {
-        page.waiting = wait("Type a clan name or tag, then Search", None);
+        page.state = empty("Search a clan by name or tag");
         return;
     };
     let rows = (clans.iter())
@@ -579,13 +583,9 @@ pub(super) fn clan_find(page: &mut WindowPage, world: &World, now: Ms) {
     );
 }
 
-/// Not asked again under `every` since `at`.
-fn throttled(at: Option<Ms>, every: Ms, now: Ms) -> Result<(), String> {
-    if due(at, every, now) {
-        Ok(())
-    } else {
-        Err(format!("Asked under {} s ago", every / 1000))
-    }
+/// Asked under `every` since `at`: that ask's answer is awaited, nothing is sent again.
+fn asked_lately(at: Option<Ms>, every: Ms, now: Ms) -> bool {
+    !due(at, every, now)
 }
 
 /// [`super::act_at`] for these actions.
@@ -599,13 +599,17 @@ pub(super) fn act(
     match action {
         A::Stations => {
             let c = &mut world.clan;
-            throttled(c.bases_asked, crate::game::clan::BASES_EVERY, now)?;
+            if asked_lately(c.bases_asked, crate::game::clan::BASES_EVERY, now) {
+                return Ok(());
+            }
             c.bases_asked = Some(now);
             orders.cbs.push(CbsOrder::ClanInfo);
         }
         A::Refresh => {
             let c = &mut world.clan;
-            throttled(c.record_asked, crate::game::clan::RECORD_EVERY, now)?;
+            if asked_lately(c.record_asked, crate::game::clan::RECORD_EVERY, now) {
+                return Ok(());
+            }
             c.record_asked = Some(now);
             orders.requests.push(crate::game::clan::record());
         }
@@ -616,7 +620,9 @@ pub(super) fn act(
                 (_, true) => return Err("Nothing more to load".into()),
                 (_, false) => 0,
             };
-            throttled(c.log_asked, crate::game::clan::LOG_EVERY, now)?;
+            if asked_lately(c.log_asked, crate::game::clan::LOG_EVERY, now) {
+                return Ok(());
+            }
             c.log_asked = Some(now);
             orders.requests.push(crate::game::clan::log(start));
         }
@@ -814,8 +820,14 @@ mod tests {
         let v = view(GameWindow::ClanBasesLogs, &world, None, &context(), 1_000);
         assert_eq!(kpi(&v, "Showing").as_deref(), Some("1 of 120"));
         assert_eq!(texts(item(&v, "0"))[3..], ["Build Start", "", "Build 10m"]);
-        // At most every 2 s; then from where the loaded ones end.
-        assert!(act_at(more.clone(), &mut world, 1_500).is_err());
+        // At most every 2 s (a press sooner waits for the last one); then from where the loaded
+        // ones end.
+        assert!(
+            act_at(more.clone(), &mut world, 1_500)
+                .unwrap()
+                .requests
+                .is_empty()
+        );
         let sent = act_at(more, &mut world, 2_000).unwrap().requests;
         assert!(
             matches!(&sent[..], [Message::BattleStationHistoryListRequest(r)] if r.startIndex == 1)

@@ -1,6 +1,12 @@
 //! The clan as the game tells of it: the clan record (info, members, ranks, news, diplomacy,
 //! applications; kick, payout, accept, remove), the bases overview and their log, and the search
 //! (find a clan, apply). All in-game packets; none of it is pushed, so each is asked for.
+//!
+//! The game client asks for the record (`LoginInitClanRequest`) each time its clan window's
+//! info tab shows, and nothing else for it: the server answers with the whole record
+//! (`LoginInitClanCommand`), or, out of a clan, with the applications sent
+//! (`LoginInitMyApplyCommand`). Each map is a new connection, so the record, the bases and
+//! their log are carried to the next one ([`Clan::carried`]) and read again from there.
 
 use std::collections::BTreeMap;
 
@@ -29,6 +35,8 @@ const SEARCH_PAGE: i32 = 20;
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Clan {
     pub record: Option<ClanRecord>,
+    /// The server said this account is in no clan (`LoginInitMyApplyCommand`).
+    pub clanless: bool,
     /// The answer to the last payout (`PayoutClanCommand`), for the Clan Credit Sender.
     pub payout: Option<PayoutAnswer>,
     pub bases: Option<Bases>,
@@ -497,6 +505,31 @@ fn reason(error: Option<&orbiter_protocol::BaseStackCommand>) -> String {
 }
 
 impl Clan {
+    /// What the next connection starts with: what was read, not what was asked.
+    pub fn carried(&self) -> Self {
+        Self {
+            record: self.record.clone(),
+            clanless: self.clanless,
+            bases: self.bases.clone(),
+            log: self.log.clone(),
+            ..Self::default()
+        }
+    }
+
+    /// The whole record read (`ClanAllInfoCommand`).
+    fn read_all(&mut self, all: &orbiter_protocol::ClanAllInfoCommand, now: Ms) {
+        let mut record = ClanRecord::read(all, now);
+        // The server answers in pairs, one without the news (seen live): that one
+        // keeps the news already read.
+        if record.news.is_empty()
+            && let Some(old) = &self.record
+        {
+            record.news.clone_from(&old.news);
+        }
+        self.record = Some(record);
+        self.clanless = false;
+    }
+
     /// The action awaiting its answer, if asked within [`ANSWER_WITHIN`].
     pub fn awaiting(&self, now: Ms) -> Option<Ask> {
         (self.asked)
@@ -525,16 +558,20 @@ impl Clan {
         match message {
             Message::LoginInitClanCommand(c) => {
                 if let Some(all) = &c.clanAllInfoCommand {
-                    let mut record = ClanRecord::read(all, now);
-                    // The server answers in pairs, one without the news (seen live): that one
-                    // keeps the news already read.
-                    if record.news.is_empty()
-                        && let Some(old) = &self.record
-                    {
-                        record.news.clone_from(&old.news);
-                    }
-                    self.record = Some(record);
+                    self.read_all(all, now);
                 }
+            }
+            // Accepted into a clan: its record comes along.
+            Message::JoinClanCommand(c) => {
+                if let Some(all) = &c.clanAllInfoCommand {
+                    self.read_all(all, now);
+                }
+            }
+            Message::LoginInitMyApplyCommand(_) => {
+                self.record = None;
+                self.bases = None;
+                self.log = None;
+                self.clanless = true;
             }
             Message::ClanMemberListCommand(list) => {
                 if let Some(r) = &mut self.record {
@@ -877,6 +914,54 @@ mod tests {
         clan.apply(&Message::LoginInitClanCommand(bare), 9);
         let r = clan.record.as_ref().unwrap();
         assert_eq!((r.members.len(), r.news.len(), r.at), (1, 4, 9));
+    }
+
+    #[test]
+    fn a_clanless_answer_and_a_join_say_where_the_account_stands() {
+        let mut clan = Clan::default();
+        clan.apply(&init(), 5);
+        // Out of a clan, the server answers the record's ask with the applications sent.
+        let mine = orbiter_protocol::LoginInitMyApplyCommand::default();
+        clan.apply(&Message::LoginInitMyApplyCommand(mine), 6);
+        assert!(clan.clanless && clan.record.is_none());
+        // Accepted: the clan's record comes with it.
+        let Message::LoginInitClanCommand(c) = init() else {
+            unreachable!()
+        };
+        let joined = orbiter_protocol::JoinClanCommand {
+            clanAllInfoCommand: c.clanAllInfoCommand,
+        };
+        clan.apply(&Message::JoinClanCommand(joined), 7);
+        assert!(!clan.clanless);
+        assert_eq!(
+            clan.record.as_ref().map(|r| (r.tag.as_str(), r.at)),
+            Some(("ORB", 7))
+        );
+    }
+
+    #[test]
+    fn what_was_read_goes_on_to_the_next_connection_not_what_was_asked() {
+        let mut clan = Clan::default();
+        clan.apply(&init(), 5);
+        clan.apply(&page(0, 3, &["DESTROYED"]), 6);
+        clan.asked = Some((Ask::Kick(2), 7));
+        clan.record_asked = Some(7);
+        clan.last = Some(("removed Bob".into(), true, 7));
+        let next = clan.carried();
+        assert_eq!((&next.record, &next.log), (&clan.record, &clan.log));
+        assert_eq!(
+            (next.asked, next.record_asked, next.last),
+            (None, None, None)
+        );
+        // Through the world, as a map change does.
+        let old = crate::game::world::World {
+            clan,
+            ..Default::default()
+        };
+        let mut new = crate::game::world::World::default();
+        new.carry_on(old.carried());
+        assert_eq!(new.clan.record.as_ref().map(|r| r.at), Some(5));
+        assert_eq!(new.clan.record_asked, None);
     }
 
     #[test]

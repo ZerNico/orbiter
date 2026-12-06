@@ -1,6 +1,6 @@
 //! The P.E.T. page.
 
-use super::parts::{cards, hull, initials, plain, primary, w, wait};
+use super::parts::{cards, empty, hull, initials, plain, primary, w};
 use crate::api::{Act, ActStyle, Fill, Item, Line, PetAction, Section, Timer, Tone, WindowPage};
 use crate::game::behaviours::pet::PetOrder;
 use crate::game::bot::Orders;
@@ -11,7 +11,7 @@ pub(super) fn pet(page: &mut WindowPage, world: &World, now: Ms) {
     use orbiter_protocol::PetGearType;
     let p = &world.pet;
     if !p.has_pet {
-        page.waiting = wait("No P.E.T. on this ship", None);
+        page.state = empty("No P.E.T. on this ship");
         return;
     }
     let (state, tone) = if !p.repaired {

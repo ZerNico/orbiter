@@ -1,7 +1,8 @@
 // An In-Game Window's page as the server builds it: a strip of key numbers, then sections of
 // cards, tiles, strips of slots or tables, each item with its one main button on the right,
 // the rest in its ⋯ menu, its inputs beside the button they go in, and why a button can't be
-// used beside it. While it's read: skeletons and the button that asks again.
+// used beside it. Read the first time: a skeleton in the page's shape; unanswered: the error
+// and its Refresh; nothing there: a quiet empty box. Shown data stays while it's read again.
 
 import { AlertDialog, createConfirm } from "@ui-sdk/react/alert-dialog";
 import { Button as BaseButton } from "@ui-sdk/react/button";
@@ -15,7 +16,15 @@ import {
   NumberInputIncrement,
 } from "@ui-sdk/react/number-input";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
-import { ChevronDownIcon, ChevronRightIcon, EllipsisIcon, SearchIcon, XIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  EllipsisIcon,
+  RefreshCwIcon,
+  SearchIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from "lucide-react";
 import {
   createContext,
   type CSSProperties,
@@ -31,6 +40,8 @@ import type { FieldValue } from "../generated/FieldValue";
 import type { Input } from "../generated/Input";
 import type { Item } from "../generated/Item";
 import type { Kpi } from "../generated/Kpi";
+import type { Look } from "../generated/Look";
+import type { PageState } from "../generated/PageState";
 import type { Section } from "../generated/Section";
 import type { Tab } from "../generated/Tab";
 import type { WindowPage } from "../generated/WindowPage";
@@ -102,8 +113,13 @@ export function PageBody({
   return (
     <>
       {page.kpis.length > 0 && <Kpis kpis={page.kpis} runner={runner} />}
-      {page.waiting ? (
-        <Waiting page={page} runner={runner} />
+      {page.state.type !== "ready" ? (
+        <PageStatus
+          state={page.state}
+          kpis={page.kpis.length}
+          refresh={page.refresh}
+          runner={runner}
+        />
       ) : (
         <div
           className={
@@ -163,29 +179,127 @@ export function Segments({
   );
 }
 
-/** Being read: skeleton cards and the button that asks again; else a quiet dashed box. */
-function Waiting({ page, runner }: { page: WindowPage; runner: Runner }) {
-  const w = page.waiting!;
-  if (!w.act) return <Empty text={w.text} />;
+/** A page not shown: its skeleton while read, the error and its Refresh, or nothing there. */
+export function PageStatus({
+  state,
+  kpis,
+  refresh,
+  runner,
+}: {
+  state: Exclude<PageState, { type: "ready" }>;
+  /** Key numbers the page shows already (the skeleton adds none then). */
+  kpis: number;
+  refresh: Act | null;
+  runner: Runner;
+}) {
+  switch (state.type) {
+    case "loading":
+      return (
+        <div className="flex flex-col gap-3" aria-busy="true">
+          <span className="flex items-center gap-1.5 text-[11.5px] text-muted" role="status">
+            <RefreshCwIcon aria-hidden="true" className="size-3 animate-spin" />
+            {state.text}
+          </span>
+          {kpis === 0 && state.kpis > 0 && <KpiSkeleton count={state.kpis} />}
+          <RowsSkeleton look={state.look} />
+        </div>
+      );
+    case "failed":
+      return (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-2.5 rounded-[9px] border border-danger/30 bg-danger/6 px-3 py-2.5 text-[12px] text-danger"
+        >
+          <TriangleAlertIcon aria-hidden="true" className="size-3.5 shrink-0" />
+          <span className="flex-1">{state.text}</span>
+          {refresh && <ActButton act={refresh} runner={runner} />}
+        </div>
+      );
+    case "empty":
+      return <Empty text={state.text} />;
+  }
+}
+
+const bar = "rounded bg-white/7 motion-safe:animate-pulse";
+
+function KpiSkeleton({ count }: { count: number }) {
   return (
-    <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-2 gap-2 @3xl:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div
-            key={i}
-            className="flex flex-col gap-2 rounded-[9px] border border-line bg-panel p-2.5"
-          >
-            <div className="h-2.5 w-3/5 rounded bg-white/7" />
-            <div className="h-2.5 w-2/5 rounded bg-white/5" />
-            <div className="mt-2 h-[5px] rounded bg-white/5" />
+    <div className="flex flex-wrap rounded-[9px] border border-line bg-panel">
+      {Array.from({ length: count }, (_, i) => (
+        <div
+          key={i}
+          className="flex min-w-28 flex-1 flex-col gap-2 border-l border-line px-3 py-2.5 first:border-l-0"
+        >
+          <div className={`h-2 w-1/2 ${bar}`} />
+          <div className={`h-3 w-3/4 ${bar}`} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Rows of the page's look: a table's lines, cards or tiles. */
+function RowsSkeleton({ look }: { look: Look }) {
+  if (look === "table")
+    return (
+      <div className="flex flex-col rounded-[9px] border border-line bg-panel">
+        <div className="flex gap-6 border-b border-line px-2 py-2">
+          {[16, 24, 12, 10].map((w, i) => (
+            <div key={i} className={`h-2 ${bar}`} style={{ width: `${w}%` }} />
+          ))}
+        </div>
+        {[0, 1, 2, 3, 4, 5].map((row) => (
+          <div key={row} className="flex gap-6 border-b border-line/60 px-2 py-2.5 last:border-b-0">
+            {[22, 30, 14, 12].map((w, i) => (
+              <div key={i} className={`h-2.5 ${bar}`} style={{ width: `${w - (row % 3) * 2}%` }} />
+            ))}
           </div>
         ))}
       </div>
-      <div className="flex items-center justify-center gap-3 text-muted">
-        <span>{w.text}</span>
-        <ActButton act={{ ...w.act, style: "plain" }} runner={runner} />
-      </div>
+    );
+  const tiles = look === "tiles";
+  return (
+    <div
+      className={`grid gap-2 ${tiles ? "grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))]" : "grid-cols-1 @2xl:grid-cols-2 @4xl:grid-cols-3"}`}
+    >
+      {Array.from({ length: tiles ? 12 : 6 }, (_, i) => (
+        <div
+          key={i}
+          className={`flex flex-col gap-2 rounded-[9px] border border-line bg-panel p-2.5 ${tiles ? "aspect-square" : "min-h-[96px]"}`}
+        >
+          <div className={`h-2.5 w-3/5 ${bar}`} />
+          <div className={`h-2 w-2/5 ${bar}`} />
+          {!tiles && <div className={`mt-auto h-[5px] ${bar}`} />}
+        </div>
+      ))}
     </div>
+  );
+}
+
+/** The page's Refresh, always in one place: it turns while asked. */
+export function RefreshButton({
+  act,
+  runner,
+  asking,
+}: {
+  act: Act;
+  runner: Runner;
+  asking: boolean;
+}) {
+  const why = act.disabled ?? runner.off(act);
+  return (
+    <BaseButton
+      className={buttonClass("default", "sm")}
+      disabled={!!why}
+      title={why ?? undefined}
+      onClick={() => runner.run(act, {})}
+    >
+      <RefreshCwIcon
+        aria-hidden="true"
+        className={asking ? "animate-spin" : "in-data-pending:animate-spin"}
+      />
+      {act.label}
+    </BaseButton>
   );
 }
 

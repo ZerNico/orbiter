@@ -1,7 +1,8 @@
 //! Pages that read their data themselves, on each read of the page: the order its Refresh
 //! sends, when it opens without its data or with data over a minute old, then while it shows
-//! only when no answer came in a minute or the data went stale. The actions keep their own throttles (the
-//! clan's record, stations and log); the shop's lists keep its spacing.
+//! only when the data went stale. Missing data that got no answer isn't asked again while the
+//! page shows: the page says so, and its Refresh or a new opening asks again. The actions keep
+//! their own throttles (the clan's record, stations and log); the shop's lists keep its spacing.
 
 use super::{act_at, due};
 use crate::api::{
@@ -17,26 +18,83 @@ const SAME_OPENING: Ms = 5_000;
 const OLD_ON_OPEN: Ms = 60_000;
 /// …and while it shows, older than this.
 const STALE: Ms = 300_000;
-/// Data asked for and not come: asked again after this, or on a new opening after this.
-const RETRY: Ms = 60_000;
+/// Data asked for and not come: asked again on a new opening after this.
 const REOPEN: Ms = 10_000;
+/// A DarkShop tab asked and not listed: the next one is asked, this one again after this.
+const TAB_RETRY: Ms = 60_000;
 /// Any shop list (it opens its tab) at most this often.
 const SHOP_GAP: Ms = 2_500;
 
+/// A page's read answered this long after asking, or it's taken as unanswered.
+pub const NO_ANSWER: Ms = 30_000;
+/// Data with no time counts as being read this long after asking.
+const HELD_ASKING: Ms = 3_000;
+
 /// What a page has of its data: none, as of a time, or some with no time.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Data {
+pub enum Data {
     Missing,
     At(Ms),
     Held,
 }
 
 /// How a page reads its data: the ask's name (pages that read the same data share it), the
-/// order, and what the page has.
-struct Load {
-    key: String,
-    action: WindowAction,
-    data: Data,
+/// order (the page's Refresh), and what the page has.
+pub struct Load {
+    pub key: String,
+    pub action: WindowAction,
+    pub data: Data,
+}
+
+/// How a page's read stands: being asked (no answer yet), unanswered, or neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Asked {
+    No,
+    Waiting,
+    Unanswered,
+}
+
+impl Load {
+    /// Whether the last ask (`asked`) still waits for its answer at `now`.
+    pub fn asked(&self, asked: Option<Ms>, now: Ms) -> Asked {
+        let Some(asked) = asked else {
+            return Asked::No;
+        };
+        let after = match self.data {
+            Data::Missing => true,
+            Data::At(at) => asked > at,
+            Data::Held => now < asked + HELD_ASKING,
+        };
+        if !after {
+            Asked::No
+        } else if now < asked + NO_ANSWER {
+            Asked::Waiting
+        } else {
+            Asked::Unanswered
+        }
+    }
+}
+
+/// The name a Refresh's read goes by (see [`source`]), so a Refresh by hand counts as one.
+pub fn key_of(action: &WindowAction) -> Option<String> {
+    use WindowAction as A;
+    Some(match action {
+        A::Hangar(HangarAction::HangarList) => "hangar".into(),
+        A::Hangar(HangarAction::WarpRefresh) => "warp".into(),
+        A::Gates(GatesAction::GgInfo) => "gg".into(),
+        A::Gates(GatesAction::DispatchList) => "dispatch".into(),
+        A::Gates(GatesAction::GateList) => "gateDispatch".into(),
+        A::Assembly(AssemblyAction::AssemblyRefresh) => "assembly".into(),
+        A::Skylab(SkylabAction::Refresh) => "skylab".into(),
+        A::Nova(NovaAction::Refresh) => "nova".into(),
+        A::Shop(ShopAction::ShopList { tab }) => format!("shop:{tab}"),
+        A::Shop(ShopAction::AuctionList) => "auction".into(),
+        A::Vouchers(VoucherAction::VouchersRefresh) => "vouchers".into(),
+        A::Clan(ClanAction::Refresh) => "clan".into(),
+        A::Clan(ClanAction::Stations) => "clanStations".into(),
+        A::Clan(ClanAction::Log { more: false }) => "clanLog".into(),
+        _ => return None,
+    })
 }
 
 /// The orders that read `window`'s data now, if it needs reading (see the module).
@@ -45,27 +103,39 @@ pub fn load(window: GameWindow, world: &mut World, now: Ms) -> Option<Orders> {
     if window == GameWindow::Equipment {
         return super::fetch_fit(world, now);
     }
-    let last = world.seen.viewed.insert(window, now);
+    // An opening the read couldn't go out on (the shop busy, an ask throttled) is the next
+    // read's opening still.
+    if matches!(window, GameWindow::Shop | GameWindow::DarkShop) && shop_busy(world, now) {
+        return None;
+    }
+    let last = world.seen.viewed.get(&window).copied();
     let opened = last.is_none_or(|at| now > at + SAME_OPENING);
-    let Load { key, action, data } = source(window, world, now)?;
+    let Some(Load { key, action, data }) = source(window, world, now) else {
+        world.seen.viewed.insert(window, now);
+        return None;
+    };
     let free = |gap| due(world.seen.loads.get(&key).copied(), gap, now);
     let old = if opened { OLD_ON_OPEN } else { STALE };
     let want = match data {
-        Data::Missing => free(if opened { REOPEN } else { RETRY }),
+        // The DarkShop reads its tabs one after another while it shows.
+        Data::Missing => (opened || window == GameWindow::DarkShop) && free(REOPEN),
         Data::At(at) => now >= at + old && free(old),
         Data::Held => free(old),
     };
     if !want {
+        world.seen.viewed.insert(window, now);
         return None;
     }
     tracing::debug!("in-game window {window:?}: reading {key}");
-    world.seen.loads.insert(key, now);
-    act_at(action, world, now)
+    let orders = act_at(action, world, now)
         .inspect_err(|why| tracing::debug!("in-game window {window:?}: {why}"))
-        .ok()
+        .ok()?;
+    world.seen.viewed.insert(window, now);
+    Some(orders)
 }
 
-fn source(window: GameWindow, world: &World, now: Ms) -> Option<Load> {
+/// How `window` reads its data, if it reads any itself.
+pub fn source(window: GameWindow, world: &World, now: Ms) -> Option<Load> {
     use GameWindow as W;
     let at = |t: Option<Ms>| t.map_or(Data::Missing, Data::At);
     let act = |key: &str, action: WindowAction, data| {
@@ -75,7 +145,7 @@ fn source(window: GameWindow, world: &World, now: Ms) -> Option<Load> {
             data,
         })
     };
-    let in_clan = world.hero.as_ref().is_some_and(|h| h.clan_id != 0);
+    let in_clan = world.hero.as_ref().is_some_and(|h| h.clan_id != 0) && !world.clan.clanless;
     let clan = &world.clan;
     match window {
         // The roster first, then the flown ship's fit, as Auto Loadout's look reads them.
@@ -117,7 +187,6 @@ fn source(window: GameWindow, world: &World, now: Ms) -> Option<Load> {
             GatesAction::GateList.into(),
             at(world.dispatch.gates_at),
         ),
-        W::Shop | W::DarkShop if shop_busy(world, now) => None,
         // The tab open (the last listed); the page's other tabs ask for theirs when picked.
         W::Shop => {
             let shop = &world.shop;
@@ -140,7 +209,7 @@ fn source(window: GameWindow, world: &World, now: Ms) -> Option<Load> {
                 (tab.as_str(), Data::At(t.at))
             } else {
                 let tab = (tabs.iter())
-                    .find(|t| !shop.tabs.contains_key(**t) && due(asked(t), RETRY, now))?;
+                    .find(|t| !shop.tabs.contains_key(**t) && due(asked(t), TAB_RETRY, now))?;
                 (*tab, Data::Missing)
             };
             let action = ShopAction::ShopList { tab: tab.into() };
@@ -223,13 +292,12 @@ mod tests {
         // Opened: asked.
         let orders = load(GameWindow::Dispatch, &mut world, 0).unwrap();
         assert!(!orders.dispatch.is_empty());
-        // Read each second while it shows: not again until a minute.
-        for t in (1..60).map(|s| s * 1000) {
+        // Read each second while it shows: not again (no answer is said, its Refresh at hand).
+        for t in (1..90).map(|s| s * 1000) {
             assert!(!asks(GameWindow::Dispatch, &mut world, t), "{t}");
         }
-        assert!(asks(GameWindow::Dispatch, &mut world, 60_000));
         // Closed, then opened 12 s later: asked again at once.
-        assert!(asks(GameWindow::Dispatch, &mut world, 72_000));
+        assert!(asks(GameWindow::Dispatch, &mut world, 101_000));
     }
 
     #[test]

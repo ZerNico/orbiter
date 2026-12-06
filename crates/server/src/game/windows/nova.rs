@@ -2,23 +2,20 @@
 
 use orbiter_protocol::Message;
 
-use super::parts::{cards, chip, fill, initials, menu, plain, primary, wait};
+use super::parts::{cards, chip, empty, fill, initials, loading, menu, plain, primary};
+use crate::api::Look;
 use crate::api::{Item, Kpi, NovaAction, Section, Tone, WindowPage};
 use crate::game::bot::{NovaOrder, Orders};
 use crate::game::fmt::{capital, thousands};
 use crate::game::world::World;
 
 pub(super) fn nova(page: &mut WindowPage, world: &World) {
-    page.actions.push(plain("Refresh", NovaAction::Refresh));
     if world.nova.roster_at.is_none() {
-        page.waiting = wait(
-            "Reading the captains…",
-            Some(primary("Refresh", NovaAction::Refresh)),
-        );
+        page.state = loading("Reading the captains…", 3, Look::Table);
         return;
     }
     if world.nova.captains.is_empty() {
-        page.waiting = wait("No captains on this account", None);
+        page.state = empty("No captains on this account");
         return;
     }
     let count = world.nova.captains.len() as i64;

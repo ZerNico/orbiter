@@ -3,7 +3,8 @@
 use orbiter_protocol::Message;
 
 use super::Seen;
-use super::parts::{age, cards, chip, plain, primary, wait};
+use super::parts::{age, cards, chip, loading, plain, primary};
+use crate::api::Look;
 use crate::api::{
     Act, ActStyle, Coin, HangarAction, Item, Kpi, Money, Run, Section, Tab, Tone, WindowPage,
 };
@@ -13,8 +14,6 @@ use crate::game::fmt::{ago, dash, icon, item_name};
 use crate::game::world::{DockSwitch, Ms, World, map_name};
 
 pub(super) fn hangar(page: &mut WindowPage, world: &World, context: &super::Context, now: Ms) {
-    page.actions
-        .push(plain("Refresh roster", HangarAction::HangarList));
     let flown = world.hangar_ships.iter().find(|(_, _, f)| *f);
     let ship = flown
         .map(|(_, loot, _)| item_name(loot))
@@ -46,10 +45,7 @@ pub(super) fn hangar(page: &mut WindowPage, world: &World, context: &super::Cont
         page.foot = Some(format!("Dock & switch {}: {end}", ago(*at, now)));
     }
     let Some(at) = world.hangar_ships_at else {
-        page.waiting = wait(
-            "Reading the roster…",
-            Some(primary("Refresh roster", HangarAction::HangarList)),
-        );
+        page.state = loading("Reading the roster…", 0, Look::Table);
         return;
     };
     page.age = age("roster", at, now);
@@ -117,13 +113,8 @@ fn ship_card(world: &World, context: &super::Context, id: i64, loot: &str, flown
 }
 
 pub(super) fn warp(page: &mut WindowPage, world: &World, now: Ms) {
-    page.actions
-        .push(plain("Refresh", HangarAction::WarpRefresh));
     let Some(o) = world.seen.warp.as_ref() else {
-        page.waiting = wait(
-            "Reading the offer…",
-            Some(primary("Refresh", HangarAction::WarpRefresh)),
-        );
+        page.state = loading("Reading the offer…", 1, Look::Table);
         return;
     };
     page.wallet.push(Money {
@@ -189,7 +180,7 @@ pub(super) fn act(
             }
             let Some((_, loot, flown)) = world.hangar_ships.iter().find(|(id, _, _)| *id == ship)
             else {
-                return Err("Not in the roster: Refresh roster".into());
+                return Err("Not in the roster: Refresh".into());
             };
             if *flown {
                 return Err("Already flying it".into());

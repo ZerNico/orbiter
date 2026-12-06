@@ -2,8 +2,9 @@
 
 use orbiter_protocol::Message;
 
-use super::parts::{plain, table, w, wait};
+use super::parts::{loading, plain, table, w};
 use super::{Context, Seen, panel_of};
+use crate::api::Look;
 use crate::api::{
     Act, ActStyle, Cell, ClientAction, Item, Kpi, Layout, Run, Section, Tab, Tone, WindowPage,
 };
@@ -180,7 +181,7 @@ pub(super) fn windows(page: &mut WindowPage, world: &World) {
         }
     }
     if ids.is_empty() {
-        page.waiting = wait("No feature bar or window reported yet", None);
+        page.state = loading("Waiting for the game's windows…", 4, Look::Table);
         return;
     }
     let mut shown = 0;

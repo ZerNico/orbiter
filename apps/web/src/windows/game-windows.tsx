@@ -34,6 +34,7 @@ import type { AccountView } from "../generated/AccountView";
 import type { Badge } from "../generated/Badge";
 import type { FieldValue } from "../generated/FieldValue";
 import type { GameWindow } from "../generated/GameWindow";
+import type { WindowPage } from "../generated/WindowPage";
 import type { WindowView } from "../generated/WindowView";
 import { ConfirmBody, ConfirmContent, DialogHeader } from "../ui/dialog";
 import {
@@ -55,6 +56,8 @@ import {
   FormEdits,
   formValues,
   PageBody,
+  PageStatus,
+  RefreshButton,
   Segments,
   type Runner,
 } from "./window-page";
@@ -536,7 +539,13 @@ function Page({
         refresh();
       }),
   };
-  const page = view?.page;
+  // A page read again (a Refresh, a new map's server) keeps showing what it showed, so its
+  // tabs, filters and scroll stay as they were.
+  const [ready, setReady] = useState<WindowPage | null>(null);
+  const fresh = view?.page;
+  if (fresh?.state.type === "ready" && fresh !== ready) setReady(fresh);
+  const page =
+    fresh?.state.type === "loading" && ready ? { ...ready, update: "asking" as const } : fresh;
   const [tab, setTab] = useState<string | null>(null);
   const pageTab = tab ?? page?.tabs.find((t) => t.on)?.id ?? page?.tabs[0]?.id ?? null;
   const panel = view && view.panel !== "none" ? PANEL[view.panel] : null;
@@ -586,11 +595,6 @@ function Page({
         {page && page.tabs.length > 0 && (
           <Segments tabs={page.tabs} value={pageTab ?? ""} pick={setTab} label="Tab" />
         )}
-        {page?.age && !stale && (
-          <span className="text-[11px] text-muted/70 tabular-nums">
-            {page.age.what} {since(page.age.secs)} ago
-          </span>
-        )}
         {page && page.wallet.length > 0 && (
           <span className="flex items-center gap-2.5 text-[12px]">
             {page.wallet.map((m) => (
@@ -607,6 +611,20 @@ function Page({
             size="header"
           />
         ))}
+        {page && !stale && (page.age || page.update === "noAnswer") && (
+          <span
+            className={`text-[11px] tabular-nums ${page.update === "noAnswer" ? "text-warn" : "text-muted/70"}`}
+            title={page.update === "noAnswer" ? "The last Refresh got no answer" : undefined}
+          >
+            {page.update === "noAnswer" && "No answer · "}
+            {page.update === "asking"
+              ? "Updating…"
+              : page.age && `${page.age.what} ${since(page.age.secs)} ago`}
+          </span>
+        )}
+        {page?.refresh && (
+          <RefreshButton act={page.refresh} runner={runner} asking={page.update === "asking"} />
+        )}
         {openPanel && (
           <BaseButton
             aria-label="Open in game"
@@ -653,7 +671,12 @@ function Page({
         </div>
       )}
       {!page ? (
-        <p className="text-muted">Loading…</p>
+        <PageStatus
+          state={{ type: "loading", text: "Reading…", kpis: 4, look: "table" }}
+          kpis={0}
+          refresh={null}
+          runner={runner}
+        />
       ) : (
         <div className={`flex flex-col gap-3.5 ${stale ? "opacity-50 saturate-[.4]" : ""}`}>
           <FormEdits.Provider value={{ edits, set: (f, v) => setEdits((o) => ({ ...o, [f]: v })) }}>

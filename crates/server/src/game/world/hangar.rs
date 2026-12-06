@@ -38,6 +38,8 @@ impl World {
                 .filter(|b| matches!(b, crate::game::manual::ByHand::Dock { .. })),
             quest_infos: self.quest_infos.clone(),
             fit_ship: self.seen.fit_ship,
+            clan: self.clan.carried(),
+            pages: super::super::windows::Kept::of(self),
         }
     }
 
@@ -49,6 +51,8 @@ impl World {
         }
         self.quest_infos = carried.quest_infos;
         self.seen.fit_ship = carried.fit_ship;
+        self.clan = carried.clan;
+        carried.pages.carry_on(self);
     }
 
     /// The ship picked on the Equipment page, while it isn't the flown one.
@@ -584,4 +588,8 @@ pub struct Carried {
     pub quest_infos: BTreeMap<i32, super::Quest>,
     /// The ship the Equipment page shows, picked there.
     pub fit_ship: Option<i64>,
+    /// The clan as read: it doesn't change with the map.
+    pub clan: crate::game::clan::Clan,
+    /// What the In-Game Windows pages showed (see [`crate::game::windows::Kept`]).
+    pub pages: crate::game::windows::Kept,
 }

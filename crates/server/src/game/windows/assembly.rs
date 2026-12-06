@@ -3,8 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::parts::{
-    cards, chip, choice, fill, go, number, plain, primary, table, tabs_of, toggle, uridium, wait,
+    cards, chip, choice, fill, go, loading, number, primary, table, tabs_of, toggle, uridium,
 };
+use crate::api::Look;
 use crate::api::{AssemblyAction, Cell, Item, Kpi, Line, Section, Tone, WindowPage};
 use crate::game::behaviours::assembly::AssemblyOrder;
 use crate::game::bot::Orders;
@@ -34,8 +35,6 @@ fn recipe_category(recipe: &str) -> &'static str {
 pub(super) fn assembly(page: &mut WindowPage, world: &World) {
     use crate::game::behaviours::assembly::{card, produces};
     let ready = world.recipes.values().filter(|s| **s == R::Ready).count();
-    page.actions
-        .push(plain("Refresh", AssemblyAction::AssemblyRefresh));
     page.actions.push(
         go(
             &format!("Collect all · {ready}"),
@@ -44,10 +43,7 @@ pub(super) fn assembly(page: &mut WindowPage, world: &World) {
         .off((ready == 0).then_some("Nothing ready")),
     );
     if world.recipes.is_empty() {
-        page.waiting = wait(
-            "Reading the recipes…",
-            Some(primary("Refresh", AssemblyAction::AssemblyRefresh)),
-        );
+        page.state = loading("Reading the recipes…", 0, Look::Cards);
         return;
     }
     let loaded = !world.inventory.is_empty();
@@ -190,7 +186,7 @@ pub(super) fn assembly_upgrade(page: &mut WindowPage, world: &World) {
         },
     ));
     if world.inventory.is_empty() {
-        page.waiting = wait("Inventory not loaded", None);
+        page.state = loading("Reading the inventory…", 4, Look::Table);
         return;
     }
     let rows = (items.iter())
