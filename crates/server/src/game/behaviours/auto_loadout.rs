@@ -1910,7 +1910,8 @@ impl AutoLoadout {
             return;
         }
         // Only an item (or level) not seen before is new gear: one missing from a list read
-        // halfway, then back, isn't.
+        // halfway, then back, isn't. The first look (after a start) only learns them.
+        let first = self.seen.is_empty();
         let mut new = false;
         for (id, item) in &world.inventory {
             let mut h = DefaultHasher::new();
@@ -1924,20 +1925,28 @@ impl AutoLoadout {
         let mut h = DefaultHasher::new();
         want.hash(&mut h);
         let fit = h.finish();
-        if self.judged.replace(fit) == Some(fit) {
-            return;
-        }
-        if !steps(&want, world, eq, false).is_empty() {
+        let judged = self.judged.replace(fit) == Some(fit);
+        if !judged && !steps(&want, world, eq, false).is_empty() {
             // Logged every time (the said line drops repeats): each one may cost a trip.
             tracing::info!(
                 "auto loadout: better gear for '{}': applying it again",
                 template.name
             );
-            self.applied = None;
-            // The roster and fit read afresh first: the trip to the dock only when they still
-            // differ (an item list read halfway looked like new gear after a restart).
-            self.looked = (false, false);
+        } else if first {
+            return;
+        } else {
+            // Nothing to do by the fit known, but that fit is from before the gear came: a
+            // bought drone (or P.E.T.) adds places only a fresh read of the hangar shows. Read
+            // again and judged on that; worn already, no trip to the dock.
+            tracing::info!(
+                "auto loadout: new gear: reading the fit again for '{}'",
+                template.name
+            );
         }
+        self.applied = None;
+        // The roster and fit read afresh first: the trip to the dock only when they still
+        // differ (an item list read halfway looked like new gear after a restart).
+        self.looked = (false, false);
     }
 
     fn say(&mut self, what: String) {
@@ -3303,18 +3312,23 @@ mod tests {
         assert_eq!(l.applied, None);
         // Docked, the fetched fit already wears it (the view here disagrees).
         l.applied = Some((7, 100));
-        // Ammo bought: the items change, the fit wanted doesn't. Not applied again.
+        // Ammo bought: the items change, the fit wanted doesn't. Only the fit read again (the
+        // view may be from before the gear came), no better gear; a fit worn costs no trip.
         let ammo = Item {
             loot: "ammunition_laser_lcb-10".into(),
             amount: 500,
             ..Item::default()
         };
         world.inventory.insert(9, ammo.clone());
+        l.looked = (true, true);
         l.promote(plan(), 7, &world);
-        assert_eq!(l.applied, Some((7, 100)));
-        world.inventory.insert(10, ammo);
+        assert_eq!((l.applied, l.looked), (None, (false, false)));
+        // The same ammo again: nothing new, nothing read.
+        l.applied = Some((7, 100));
+        l.looked = (true, true);
+        world.inventory.insert(9, ammo);
         l.promote(plan(), 7, &world);
-        assert_eq!(l.applied, Some((7, 100)));
+        assert_eq!((l.applied, l.looked), (Some((7, 100)), (true, true)));
         // Another LF-4: a new fit wanted, applied again.
         world.inventory.insert(
             4,
