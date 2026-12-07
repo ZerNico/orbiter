@@ -88,7 +88,7 @@ use super::tasks::Tasks;
 use super::tasks::clan_credits::ClanOrder;
 use super::tasks::skylab::SkylabOrder;
 use super::travel::Travel;
-use super::world::{Ms, Skylab, Unix, World};
+use super::world::{Ms, Skylab, World};
 use crate::api::Recovery;
 use crate::api::{LoadoutTemplate, ModuleKind, Profile, RotationView, ShipMode};
 use crate::game::geometry::distance;
@@ -517,7 +517,9 @@ const SAME_TARGET: f64 = 20.0;
 const HERE: f64 = 10.0;
 
 /// What a behaviour asks of the fleet: a stuck ship's recovery, a pause, or a logout for a while
-/// (0 minutes: until started again by hand).
+/// (0 minutes: until started again by hand). An ask is for the fleet manager to act on this
+/// account; facts for the other accounts go to the hub instead ([`crate::game::hub::Notes`]),
+/// and the two never cross: the manager acts on no note, and no bot reads an ask.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FleetAsk {
     Recover(Recovery),
@@ -592,8 +594,9 @@ pub struct Crew {
     /// What a behaviour asks of the fleet, which the bot can't do itself.
     pub ask: Vec<FleetAsk>,
     pub shared_danger: SharedDanger,
-    /// What the account tells the fleet, from the last tick (see [`crate::game::fleet`]).
-    pub report: crate::game::fleet::Report,
+    /// What the account tells the others on its game server, from the last tick (see
+    /// [`crate::game::hub`]).
+    pub notes: crate::game::hub::Notes,
     pub loadout: Loadout,
     pub human: Human,
     pub shop: Shop,
@@ -668,7 +671,7 @@ impl Crew {
             gate_exit: gate::GateExit::default(),
             ask: Vec::new(),
             shared_danger: SharedDanger::default(),
-            report: Default::default(),
+            notes: Default::default(),
             loadout: Loadout::default(),
             human: Human::new(seed.rotate_left(43)),
             shop: Shop::default(),
@@ -678,34 +681,28 @@ impl Crew {
     }
 }
 
-/// The account and the fleet, once a tick on every path a bot ticks (running, paused, logging
-/// out), before anything else: what it tells the fleet (its presence, with its module's group
-/// gate and stage and whether it runs, and its news), and the fleet's danger read into the
-/// safety, which every path runs. `running`: the module runs (not paused, not logging out);
-/// `wall`: now, on the fleet's clock.
-pub fn fleet_tick(
+/// The account and the hub, once a tick on every path a bot ticks (running, paused, logging
+/// out), before anything else: what it tells the others (its module's group gate and stage, and
+/// Shared Danger's news), and the hub's danger read into the safety, which every path runs.
+pub fn hub_tick(
     crew: &mut Crew,
     module: &dyn Module,
     world: &mut World,
     profile: &Profile,
-    (running, wall): (bool, Unix),
     now: Ms,
 ) {
-    crew.report.presence = world
-        .hero
-        .as_ref()
-        .map(|hero| crate::game::fleet::Presence {
-            name: hero.name.clone(),
-            user_id: hero.user_id,
-            map: world.map_id,
-            group_leader: world.group.as_ref().map(|g| g.leader),
-            gate: module.board(world),
-            running,
-        });
+    match module.board(world) {
+        Some((gate, stage)) => crew.notes.post(super::behaviours::group::GateSeat {
+            gate,
+            stage,
+            group_leader: world.group.as_ref().map_or(0, |g| g.leader),
+        }),
+        None => crew.notes.withdraw::<super::behaviours::group::GateSeat>(),
+    }
     let danger = &mut crew.shared_danger;
-    danger.tell(world, profile, now, &mut crew.report.news);
-    danger.update(world, profile, wall, &mut crew.safety);
-    danger.warn(world, profile, wall, now, &mut crew.safety);
+    danger.tell(world, profile, now, &mut crew.notes);
+    danger.update(world, profile, &mut crew.safety);
+    danger.warn(world, profile, now, &mut crew.safety);
 }
 
 /// One bot tick: the safety first, which takes the ship when the hull is low or an enemy is after
@@ -728,8 +725,7 @@ pub fn tick(
         world.dock_ring_scale = Some(f64::from(profile.hitac.dock_ring_scale_percent) / 100.0);
     }
     (crew.auto_range).tick(world, profile.behaviours.auto_range, now);
-    crew.anti_push
-        .note_death(world, profile, rotation.wall, now, &mut crew.report.news);
+    (crew.anti_push).note_death(world, profile, &mut crew.notes);
     crew.pvp_defense.note_death(world, profile, now);
     clan_credits(crew, world, profile, (now, rotation.local), &mut orders);
     crew.revive.strike_and_exit = module.strike_and_exit(world);
@@ -1891,8 +1887,8 @@ mod logout_tests {
 
     use super::*;
 
-    /// The report is made apart from the module's tick: a death while logging out is told, and
-    /// the presence goes out too.
+    /// The hub is told apart from the module's tick: a death while logging out is told, by the
+    /// account on its map.
     #[test]
     fn a_death_while_logging_out_is_reported() {
         let mut world = with_hero(ShipInitializationCommand {
@@ -1903,6 +1899,9 @@ mod logout_tests {
             hitMax: 1000,
             ..Default::default()
         });
+        let mut hub = crate::game::hub::Hub::default();
+        let at = ("a", "de2", 15);
+        crate::game::testing::exchange(&mut hub, at, &mut world, Default::default(), 0);
         world.apply(
             &Message::KillScreenPostCommand(KillScreenPostCommand {
                 killerName: "Pusher".into(),
@@ -1922,21 +1921,16 @@ mod logout_tests {
         let profile = Profile::default();
         let mut crew = Crew::new(1);
         let module = module(ModuleKind::default(), 1);
-        fleet_tick(
-            &mut crew,
-            module.as_ref(),
-            &mut world,
-            &profile,
-            (false, 0),
-            1000,
-        );
+        hub_tick(&mut crew, module.as_ref(), &mut world, &profile, 1000);
         let mut logout = crate::game::behaviours::logout::Logout::new(false);
         logout_tick(&mut crew, &mut logout, &mut world, &profile, 1000);
-        let presence = crew.report.presence.as_ref().map(|p| (p.user_id, p.map));
-        assert_eq!(presence, Some((7, Some(15))));
-        assert!(
-            matches!(&crew.report.news[..], [crate::game::fleet::News::Killed(by)] if by.name() == "Pusher")
-        );
+        let notes = std::mem::take(&mut crew.notes);
+        crate::game::testing::exchange(&mut hub, at, &mut world, notes, 1000);
+        let told: Vec<_> = (world.hub.on_server())
+            .events::<crate::game::behaviours::shared_danger::Killed>()
+            .map(|e| (e.value.foe.name(), e.by.user_id, e.map))
+            .collect();
+        assert_eq!(told, [("Pusher", 7, Some(15))]);
     }
 
     #[test]

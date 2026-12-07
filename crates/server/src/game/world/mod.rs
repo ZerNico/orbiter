@@ -373,8 +373,8 @@ pub struct World {
     /// The group carried over from the last connection, the server having said nothing of it
     /// yet.
     pub group_kept: bool,
-    /// The fleet as this account last saw it (see [`crate::game::fleet`]).
-    pub fleet: std::sync::Arc<crate::game::fleet::View>,
+    /// The hub as this account saw it at this tick (see [`crate::game::hub`]).
+    pub hub: crate::game::hub::View,
     /// The fleet's group board, from that (see [`crate::game::behaviours::group::Board`]).
     pub board: crate::game::behaviours::group::Board,
     /// The fleet's group the hero is in, as the fleet last gave it.
@@ -391,9 +391,9 @@ pub struct World {
     /// The hero was destroyed and isn't back yet (`KillScreenPostCommand`, or its own
     /// `ShipDestroyedCommand`).
     pub death: Option<Death>,
-    /// The last connection left the hero dead with its death told: a kill screen sent again
-    /// on this one is the same death (see [`Death::told`]).
-    pub death_told: bool,
+    /// The last connection left the hero dead, since then (see [`Death::at`]): a kill screen
+    /// sent again on this one is the same death.
+    pub died_at: Option<Ms>,
     /// On a hangar facility: the equipment can be changed (`EquipReadyCommand`).
     pub equip_ready: bool,
     /// The ships' ids by loot id, and the one flown (`HangarShipsCommand`), since when.

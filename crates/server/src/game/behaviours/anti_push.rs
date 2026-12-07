@@ -2,14 +2,16 @@
 //! times in 180 minutes by default), or draw fire, and the bot reacts: ignores it, stops firing,
 //! flees to a safe place, pauses, or logs out for a while, or flees and then pauses or logs out.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
+use std::time::Duration;
 
-use super::{safety, shared_danger};
+use super::safety;
+use super::shared_danger::Killed;
 use crate::api::{AntiPushSettings, Profile, Response, ShipKind};
 use crate::game::bot::{FleetAsk, Orders};
-use crate::game::fleet::{News, Player, Scope};
 use crate::game::geometry::{along, distance};
-use crate::game::world::{Ms, Unix, World, mins, secs};
+use crate::game::hub::{Event, Foe, NameKey, Notes, Stamped, View};
+use crate::game::world::{Ms, World, mins, secs};
 
 /// Arrived where it fled to this near…
 const ARRIVED: f64 = 400.0;
@@ -17,6 +19,25 @@ const ARRIVED: f64 = 400.0;
 const BLIND_RUN: f64 = 4000.0;
 /// The draw-fire target modifier: a ship lured by a Citadel's draw fire (effect 39).
 const DRAW_FIRE_TARGET: i16 = 12;
+
+/// Anti Push acted on a killer: our deaths by it told before this count no more, for any of our
+/// accounts on that game server, whatever bot runs then.
+#[derive(Clone, Debug)]
+struct Acted {
+    foe: Foe,
+}
+
+impl Event for Acted {
+    const KEEP: Duration = Killed::KEEP;
+
+    fn about(&self) -> Option<&Foe> {
+        Some(&self.foe)
+    }
+
+    fn line(&self) -> Option<String> {
+        Some(format!("Anti Push acted on {}", self.foe.name()))
+    }
+}
 
 /// What to do and why, with its logout minutes.
 #[derive(Clone)]
@@ -36,9 +57,9 @@ struct Flee {
 
 #[derive(Default)]
 pub struct AntiPush {
-    /// Deaths by killer name (trimmed, lower case), when.
-    deaths: BTreeMap<String, VecDeque<Ms>>,
     seen_death: Option<Ms>,
+    /// The hero's death by a player to count, by its time, once it's in the hub.
+    judging: Option<Ms>,
     /// A death trigger, acted on once the hero is back.
     pending: Option<Trigger>,
     /// Lurers not acted on again until then.
@@ -144,75 +165,61 @@ impl AntiPush {
         }
     }
 
-    /// A new death by a player: counted against its name in the window, with Shared Danger's
-    /// "Count for Anti Push" the other accounts' deaths by it too (`wall`: now, on the fleet's
-    /// clock); enough of them, and a trigger waits for the hero to be back. Ticked before the
-    /// revive, which has the ship while it's dead and clears the death once back.
-    /// A trigger is told to the fleet (`news`, [`News::Pushed`]): the other accounts' deaths by
-    /// that killer count only once told after it, whatever bot runs then.
-    pub fn note_death(
-        &mut self,
-        world: &World,
-        profile: &Profile,
-        wall: Unix,
-        now: Ms,
-        news: &mut Vec<News>,
-    ) {
+    /// A new death by a player: counted with the earlier ones by that player in the window, and
+    /// with Shared Danger's "Count for Anti Push" the other accounts' deaths by it too; enough of
+    /// them, and a trigger waits for the hero to be back. The deaths are the hub's ([`Killed`],
+    /// told by Shared Danger), counted once the hero's own is in, a tick later. A trigger is told
+    /// to the hub ([`Acted`]): the deaths by that player told before count no more, for any of
+    /// our accounts, whatever bot runs then. Ticked before the revive, which has the ship while
+    /// it's dead and clears the death once back.
+    pub fn note_death(&mut self, world: &World, profile: &Profile, notes: &mut Notes) {
         let settings = &profile.behaviours.anti_push;
         if !settings.enabled {
             return;
         }
         // Once the kill screen says who: the hero's destruction comes first, nameless.
-        let Some(death) = &world.death else { return };
-        if death.options.is_empty() || self.seen_death == Some(death.at) {
-            return;
-        }
-        self.seen_death = Some(death.at);
-        self.cut_short();
-        let name = death.killer.trim().to_lowercase();
-        if !settings.track_killers
-            || name.is_empty()
-            || !matches!(death.cause.as_str(), "PLAYER" | "MISC")
+        if let Some(death) = &world.death
+            && !death.options.is_empty()
+            && self.seen_death != Some(death.at)
         {
+            self.seen_death = Some(death.at);
+            self.cut_short();
+            let by_player = matches!(death.cause.as_str(), "PLAYER" | "MISC");
+            if settings.track_killers && by_player && !death.killer.trim().is_empty() {
+                self.judging = Some(death.at);
+            }
+        }
+        let hub = &world.hub;
+        let me = hub.me().map(|m| &m.account);
+        let Some(died) = self.judging else { return };
+        let Some(mine) = (hub.on_server().events::<Killed>().rev())
+            .find(|k| Some(&k.by.account) == me && k.value.died == died)
+        else {
             return;
-        }
-        let window = mins(settings.window_min);
-        let times = self.deaths.entry(name.clone()).or_default();
-        times.push_back(now);
-        while times
-            .front()
-            .is_some_and(|&at| now.saturating_sub(at) > window)
-        {
-            times.pop_front();
-        }
-        let shared = &profile.behaviours.shared_danger;
-        let theirs = if shared.enabled && shared.anti_push {
-            let pushed = (world.fleet.own_news(Scope::Server))
-                .filter(|t| matches!(&t.news, News::Pushed(p) if p.key() == name))
-                .map(|t| t.at)
-                .max();
-            let since = (wall - window as Unix).max(pushed.unwrap_or(Unix::MIN));
-            shared_danger::their_deaths(&world.fleet, &name, since)
-        } else {
-            0
         };
-        let count = times.len() + theirs;
+        self.judging = None;
+        let shared = &profile.behaviours.shared_danger;
+        let fleet = shared.enabled && shared.anti_push;
+        let window = Duration::from_millis(mins(settings.window_min));
+        let (own, theirs) = counted(hub, mine, window, fleet);
+        let count = own + theirs;
+        let killer = mine.value.foe.name();
         tracing::info!(
-            "anti-push: killed by {} ({count}/{} within {}m, {theirs} of the other accounts)",
-            death.killer,
+            "anti-push: killed by {killer} ({count}/{} within {}m, {theirs} of the other accounts)",
             settings.max_deaths,
             settings.window_min
         );
         if count < settings.max_deaths as usize {
             return;
         }
-        times.clear();
         let offender = (world.ships.values())
-            .find(|s| !s.npc && s.name.trim().to_lowercase() == name)
+            .find(|s| !s.npc && NameKey::of(&s.name) == *mine.value.foe.key())
             .map(|s| s.user_id);
-        news.push(News::Pushed(Player::new(offender, &death.killer)));
+        notes.tell(Acted {
+            foe: mine.value.foe.clone(),
+        });
         self.pending = Some(Trigger {
-            why: format!("killed {} times by {}", settings.max_deaths, death.killer),
+            why: format!("killed {} times by {killer}", settings.max_deaths),
             response: settings.death_action,
             offender,
             minutes: settings.death_logout_min,
@@ -261,6 +268,23 @@ impl AntiPush {
     }
 }
 
+/// The deaths of ours by `mine`'s killer that count with it: told within `window` before it and
+/// after Anti Push last acted on that killer, up to it; its own account's, and (with `fleet`) the
+/// other accounts' on its game server.
+fn counted(hub: &View, mine: &Stamped<Killed>, window: Duration, fleet: bool) -> (usize, usize) {
+    let killer = mine.value.foe.key();
+    let server = hub.on_server();
+    let acted = (server.events::<Acted>().rev())
+        .find(|a| a.value.foe.key() == killer)
+        .map_or(0, |a| a.seq);
+    let since = hub.now().back(window);
+    let deaths = (server.events::<Killed>())
+        .filter(|k| acted < k.seq && k.seq <= mine.seq && since <= k.at)
+        .filter(|k| k.value.foe.key() == killer);
+    let (own, theirs): (Vec<_>, Vec<_>) = deaths.partition(|k| k.by.account == mine.by.account);
+    (own.len(), if fleet { theirs.len() } else { 0 })
+}
+
 /// What a response leaves to the fleet: a pause, or a logout for its minutes (0: until started
 /// again by hand).
 fn after(trigger: &Trigger) -> Option<FleetAsk> {
@@ -277,7 +301,9 @@ fn after(trigger: &Trigger) -> Option<FleetAsk> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::testing::spawn;
+    use crate::game::behaviours::shared_danger::SharedDanger;
+    use crate::game::hub::{Hub, Stamp, Who};
+    use crate::game::testing::{exchange, spawn};
     use orbiter_protocol::{
         DestructionCause, DestructionTypeModule, KillScreenPostCommand, Message, ShipCreateCommand,
         ShipInitializationCommand,
@@ -331,112 +357,213 @@ mod tests {
         );
     }
 
+    /// An account's bot on de2's map 5, as the bot loop runs it: its notes to the hub and its
+    /// view back, Shared Danger telling, the death noted, the rest once the hero is back.
+    struct Bot {
+        account: &'static str,
+        danger: SharedDanger,
+        push: AntiPush,
+        notes: Notes,
+    }
+
+    impl Bot {
+        fn new(account: &'static str) -> Self {
+            Self {
+                account,
+                danger: SharedDanger::default(),
+                push: AntiPush::default(),
+                notes: Notes::default(),
+            }
+        }
+
+        /// Started again (paused and resumed, say): a new Anti Push and Shared Danger.
+        fn restart(&mut self) {
+            (self.danger, self.push) = Default::default();
+        }
+
+        /// One tick at `now` (the fleet's clock too): `(fleeing, the last ask)`.
+        fn tick(
+            &mut self,
+            hub: &mut Hub,
+            world: &mut World,
+            profile: &Profile,
+            now: Ms,
+        ) -> (bool, Option<FleetAsk>) {
+            let notes = std::mem::take(&mut self.notes);
+            exchange(hub, (self.account, "de2", 5), world, notes, now);
+            self.danger.tell(world, profile, now, &mut self.notes);
+            self.push.note_death(world, profile, &mut self.notes);
+            let mut ask = Vec::new();
+            let fleeing = world.death.is_none()
+                && (self.push).tick(world, profile, now, &mut Orders::default(), &mut ask);
+            (fleeing, ask.pop())
+        }
+
+        /// Dies by `killer` at `at`, and is back a second later: the ask then.
+        fn dies(
+            &mut self,
+            hub: &mut Hub,
+            world: &mut World,
+            profile: &Profile,
+            (killer, at): (&str, Ms),
+        ) -> Option<FleetAsk> {
+            die(world, killer, at);
+            assert!(self.tick(hub, world, profile, at).1.is_none());
+            revive(world, at + 1000);
+            self.tick(hub, world, profile, at + 1000).1
+        }
+    }
+
+    /// Another account `account` (user id `user_id`) on de2 killed by `killer` `n` times at `at`.
+    fn they_die(hub: &mut Hub, (account, user_id): (&str, i32), killer: &str, n: Ms, at: Ms) {
+        let name = format!("mate{user_id}");
+        let who = |hub: &mut Hub, notes| {
+            let who = Who {
+                account,
+                server: Some("de2"),
+                user_id,
+                name: &name,
+                map: Some(5),
+                running: true,
+            };
+            hub.exchange(&who, notes, Stamp(at))
+        };
+        let view = who(hub, Notes::default());
+        let mut notes = Notes::default();
+        for i in 0..n {
+            let foe = view.foe(None, killer).unwrap();
+            notes.tell(Killed { foe, died: at + i });
+        }
+        who(hub, notes);
+    }
+
+    fn on() -> Profile {
+        let mut profile = Profile::default();
+        profile.behaviours.anti_push.enabled = true;
+        profile.behaviours.anti_push.death_action = Response::Pause;
+        profile
+    }
+
     #[test]
     fn the_fifth_death_by_one_player_pauses_the_bot_once_back() {
         let mut world = World::default();
         revive(&mut world, 0);
-        let mut profile = Profile::default();
-        profile.behaviours.anti_push.enabled = true;
-        profile.behaviours.anti_push.death_action = Response::Pause;
-        let mut push = AntiPush::default();
-        // As the bot: the death noted first, the rest once the hero is back.
-        let mut tick = |world: &World, now| {
-            let mut ask = Vec::new();
-            push.note_death(world, &profile, 0, now, &mut Vec::new());
-            if world.death.is_none() {
-                push.tick(
-                    &mut world.clone(),
-                    &profile,
-                    now,
-                    &mut Orders::default(),
-                    &mut ask,
-                );
-            }
-            ask.pop()
-        };
+        let profile = on();
+        let mut hub = Hub::default();
+        let mut bot = Bot::new("me");
         for i in 1..=5 {
-            die(&mut world, " Pusher ", i * 60_000);
-            assert!(tick(&world, i * 60_000).is_none());
-            revive(&mut world, i * 60_000 + 1000);
-            let ask = tick(&world, i * 60_000 + 1000);
+            let ask = bot.dies(&mut hub, &mut world, &profile, (" Pusher ", i * 60_000));
             assert_eq!(ask.is_some(), i == 5, "after death {i}");
         }
+        // Counted from there again.
+        let ask = bot.dies(&mut hub, &mut world, &profile, ("Pusher", 400_000));
+        assert!(ask.is_none());
     }
 
     /// With Shared Danger, the other accounts' deaths by the killer count too: 4 of theirs and
-    /// the hero's first make 5. The trigger is told to the fleet, so only theirs told after it
-    /// count again, though the bot (and its Anti Push) starts over in between.
+    /// the hero's first make 5. Once acted on, those count no more, though the bot (and its
+    /// Anti Push) starts over in between.
     #[test]
     fn the_fleets_deaths_by_one_player_count_toward_the_trigger() {
-        use crate::game::fleet::{Hub, Report};
         let mut world = World::default();
         revive(&mut world, 0);
-        let mut profile = Profile::default();
-        profile.behaviours.anti_push.enabled = true;
-        profile.behaviours.anti_push.death_action = Response::Pause;
+        let mut profile = on();
         let mut hub = Hub::default();
-        let killed = |by: &str| News::Killed(Player::new(None, by));
-        let news = (0..4)
-            .flat_map(|_| [killed("Pusher"), killed("Other")])
-            .collect();
-        let others = Report {
-            presence: None,
-            news,
-        };
-        hub.exchange("other", "de2", others, 1000);
-        world.fleet = hub.exchange("me", "de2", Report::default(), 2000);
-        // As the bot: the death noted (its news to the fleet), the rest once the hero is back;
-        // a new Anti Push each time, as after a pause.
-        let tick = |world: &mut World, hub: &mut Hub, wall| {
-            let mut push = AntiPush::default();
-            let mut news = Vec::new();
-            world.fleet = hub.exchange("me", "de2", Report::default(), wall);
-            push.note_death(world, &profile, wall, wall as Ms, &mut news);
-            let report = Report {
-                presence: None,
-                news,
-            };
-            world.fleet = hub.exchange("me", "de2", report, wall);
-            revive(world, wall as Ms + 1000);
-            let mut ask = Vec::new();
-            let now = wall as Ms + 1000;
-            push.tick(world, &profile, now, &mut Orders::default(), &mut ask);
-            ask.pop()
-        };
-        die(&mut world, "Pusher", 60_000);
-        let ask = tick(&mut world, &mut hub, 60_000);
+        they_die(&mut hub, ("other", 2), "Pusher", 4, 1000);
+        they_die(&mut hub, ("other", 2), "Other", 4, 2000);
+        let mut bot = Bot::new("me");
+        let ask = bot.dies(&mut hub, &mut world, &profile, ("Pusher", 60_000));
         assert!(matches!(ask, Some(FleetAsk::Pause(_))));
         // The same four again don't trigger it at the next death.
-        die(&mut world, "Pusher", 120_000);
-        assert!(tick(&mut world, &mut hub, 120_000).is_none());
+        bot.restart();
+        let ask = bot.dies(&mut hub, &mut world, &profile, ("Pusher", 120_000));
+        assert!(ask.is_none());
         // Another killer's four still count: the trigger was Pusher's.
-        die(&mut world, "Other", 150_000);
-        let ask = tick(&mut world, &mut hub, 150_000);
+        bot.restart();
+        let ask = bot.dies(&mut hub, &mut world, &profile, ("Other", 150_000));
         assert!(matches!(ask, Some(FleetAsk::Pause(_))));
         // Theirs told after the trigger count.
-        let more = Report {
-            presence: None,
-            news: (0..4).map(|_| killed("Pusher")).collect(),
-        };
-        hub.exchange("other", "de2", more, 170_000);
-        die(&mut world, "Pusher", 180_000);
-        let ask = tick(&mut world, &mut hub, 180_000);
+        they_die(&mut hub, ("other", 2), "Pusher", 4, 170_000);
+        bot.restart();
+        let ask = bot.dies(&mut hub, &mut world, &profile, ("Pusher", 180_000));
         assert!(matches!(ask, Some(FleetAsk::Pause(_))));
         // Shared Danger's count turned off: theirs don't count.
+        they_die(&mut hub, ("other", 2), "Other", 4, 190_000);
         profile.behaviours.shared_danger.anti_push = false;
-        let mut push = AntiPush::default();
-        die(&mut world, "Other", 200_000);
-        push.note_death(&world, &profile, 200_000, 200_000, &mut Vec::new());
-        revive(&mut world, 201_000);
-        let mut ask = Vec::new();
-        push.tick(
-            &mut world,
-            &profile,
-            201_000,
-            &mut Orders::default(),
-            &mut ask,
+        bot.restart();
+        let ask = bot.dies(&mut hub, &mut world, &profile, ("Other", 200_000));
+        assert!(ask.is_none());
+    }
+
+    /// The deaths count within the window only.
+    #[test]
+    fn deaths_count_within_the_window() {
+        let mut world = World::default();
+        revive(&mut world, 0);
+        let mut profile = on();
+        profile.behaviours.anti_push.window_min = 10;
+        profile.behaviours.anti_push.max_deaths = 2;
+        let mut hub = Hub::default();
+        they_die(&mut hub, ("other", 2), "Pusher", 1, 0);
+        let mut bot = Bot::new("me");
+        let late = mins(10u32) + 1000;
+        assert!(
+            bot.dies(&mut hub, &mut world, &profile, ("Pusher", late))
+                .is_none()
         );
-        assert!(ask.is_empty());
+        let ask = bot.dies(&mut hub, &mut world, &profile, ("Pusher", late + 60_000));
+        assert!(ask.is_some());
+    }
+
+    /// One account acts on the fleet's deaths: once it did, the others count from there.
+    #[test]
+    fn one_account_acts_on_the_fleets_deaths() {
+        let profile = on();
+        let mut hub = Hub::default();
+        they_die(&mut hub, ("third", 3), "Pusher", 3, 1000);
+        let (mut a, mut b) = (World::default(), World::default());
+        revive(&mut a, 0);
+        revive(&mut b, 0);
+        let (mut bot_a, mut bot_b) = (Bot::new("a"), Bot::new("b"));
+        bot_a.tick(&mut hub, &mut a, &profile, 0);
+        bot_b.tick(&mut hub, &mut b, &profile, 0);
+        assert!(
+            bot_b
+                .dies(&mut hub, &mut b, &profile, ("Pusher", 10_000))
+                .is_none()
+        );
+        let ask = bot_a.dies(&mut hub, &mut a, &profile, ("Pusher", 20_000));
+        assert!(matches!(ask, Some(FleetAsk::Pause(_))));
+        bot_a.tick(&mut hub, &mut a, &profile, 21_100);
+        assert!(
+            bot_b
+                .dies(&mut hub, &mut b, &profile, ("Pusher", 30_000))
+                .is_none()
+        );
+    }
+
+    /// A bot started again on a kill screen still up judges the same death again: not counted
+    /// twice, not acted on twice.
+    #[test]
+    fn a_restarted_bot_doesnt_count_its_death_again() {
+        let mut world = World::default();
+        revive(&mut world, 0);
+        let mut profile = on();
+        profile.behaviours.anti_push.max_deaths = 1;
+        let mut hub = Hub::default();
+        let mut bot = Bot::new("me");
+        die(&mut world, "Pusher", 1000);
+        bot.tick(&mut hub, &mut world, &profile, 1000);
+        bot.tick(&mut hub, &mut world, &profile, 1100);
+        assert!(bot.push.pending.is_some());
+        bot.tick(&mut hub, &mut world, &profile, 1200);
+        // Paused and resumed, still dead.
+        bot.restart();
+        for now in [1300, 1400, 1500] {
+            bot.tick(&mut hub, &mut world, &profile, now);
+        }
+        assert!(bot.push.pending.is_none());
+        assert_eq!(world.hub.on_server().events::<Killed>().count(), 1);
     }
 
     /// Died mid-flee, the flee's pause or logout is still owed and
@@ -445,39 +572,38 @@ mod tests {
     fn dying_mid_flee_still_pauses_once_back() {
         let mut world = World::default();
         revive(&mut world, 0);
-        let mut profile = Profile::default();
-        profile.behaviours.anti_push.enabled = true;
+        let mut profile = on();
         profile.behaviours.anti_push.max_deaths = 1;
         profile.behaviours.anti_push.death_action = Response::FleeThenPause;
         player(&mut world, 9, "Pusher", 2);
-        let mut push = AntiPush::default();
-        let mut tick = |world: &World, now| {
-            let mut ask = Vec::new();
-            push.note_death(world, &profile, 0, now, &mut Vec::new());
-            let fleeing = world.death.is_none()
-                && push.tick(
-                    &mut world.clone(),
-                    &profile,
-                    now,
-                    &mut Orders::default(),
-                    &mut ask,
-                );
-            (fleeing, ask.pop())
-        };
+        let mut hub = Hub::default();
+        let mut bot = Bot::new("me");
         die(&mut world, "Pusher", 1000);
-        tick(&world, 1000);
+        bot.tick(&mut hub, &mut world, &profile, 1000);
         revive(&mut world, 2000);
         player(&mut world, 9, "Pusher", 2);
         // Off to flee, nothing asked yet.
-        assert!(matches!(tick(&world, 2000), (true, None)));
+        let tick = |bot: &mut Bot, hub: &mut Hub, world: &mut World, now| {
+            bot.tick(hub, world, &profile, now)
+        };
+        assert!(matches!(
+            tick(&mut bot, &mut hub, &mut world, 2000),
+            (true, None)
+        ));
         die(&mut world, "Pusher", 3000);
-        assert!(matches!(tick(&world, 3000), (false, None)));
+        assert!(matches!(
+            tick(&mut bot, &mut hub, &mut world, 3000),
+            (false, None)
+        ));
         revive(&mut world, 4000);
         assert!(matches!(
-            tick(&world, 4000),
+            tick(&mut bot, &mut hub, &mut world, 4000),
             (false, Some(FleetAsk::Pause(_)))
         ));
-        assert!(matches!(tick(&world, 5000), (false, None)));
+        assert!(matches!(
+            tick(&mut bot, &mut hub, &mut world, 5000),
+            (false, None)
+        ));
     }
 
     /// Whatever the response, the offender is blacklisted for the ignore time,

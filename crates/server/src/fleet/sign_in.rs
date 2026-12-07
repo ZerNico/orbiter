@@ -285,6 +285,11 @@ impl Fleet {
                     );
                 }
                 live.session = Some((dosid.server.clone(), session.clone()));
+                // Ours on that game server from now on, running or not.
+                if let Ok(user_id) = session.user_id.parse() {
+                    state.hub.join(id, &dosid.server, user_id);
+                }
+                let live = state.live_mut(id);
                 let silence = Duration::from_secs(u64::from(silence));
                 self.join(&account, &session, live, silence, blocked);
                 let saved = SavedSession::from(&dosid);

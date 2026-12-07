@@ -178,6 +178,10 @@ impl Notes {
         self.notes.push(Box::new(Telling(value)));
     }
 
+    pub fn len(&self) -> usize {
+        self.notes.len()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.notes.is_empty()
     }
@@ -250,6 +254,24 @@ impl View {
     /// and the account's map may differ). For readers that work things out once per change.
     pub fn same(&self, other: &View) -> bool {
         self.server == other.server && Arc::ptr_eq(&self.snapshot, &other.snapshot)
+    }
+}
+
+impl PartialEq for View {
+    /// The same game server and account, map and time, and nothing changed (see [`View::same`]).
+    fn eq(&self, other: &View) -> bool {
+        self.same(other) && (&self.me, self.map, self.now) == (&other.me, other.map, other.now)
+    }
+}
+
+impl std::fmt::Debug for View {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        (f.debug_struct("View"))
+            .field("server", &self.server)
+            .field("me", &self.me)
+            .field("map", &self.map)
+            .field("now", &self.now)
+            .finish_non_exhaustive()
     }
 }
 
@@ -362,6 +384,7 @@ impl Hub {
                 let at = At {
                     by: &peer,
                     map: made_map,
+                    here: who.map,
                     now,
                     running: who.running,
                 };
@@ -650,11 +673,9 @@ impl<P: Post> Posts<P> {
         // A new user id (another hero) is another key: the old one goes.
         self.withdraw(&at.by.account);
         *seq += 1;
-        let map = at.map;
-        let by = at.by.clone();
         let stamped = Stamped {
-            by,
-            map,
+            by: at.by.clone(),
+            map: at.here,
             at: at.now,
             seq: *seq,
             value,
@@ -798,7 +819,9 @@ impl<E: Event> Slot for Events<E> {
 /// Who said a note, where and when.
 struct At<'a> {
     by: &'a Peer,
+    /// The map of the view it was made on (an event's), and the account's now (a post's).
     map: Option<u32>,
+    here: Option<u32>,
     now: Stamp,
     running: bool,
 }
@@ -1019,6 +1042,20 @@ mod tests {
         // A post's map is its account's now.
         let view = hub.exchange(&who("a", "de2", 1, 16), posting(1), at(2));
         assert_eq!(accounts(view.on_map().posts::<Seat>()), ["a", "b", "c"]);
+    }
+
+    /// An event is on the map of the view it was made on; a post on the account's map now.
+    #[test]
+    fn an_event_is_where_it_happened_a_post_where_its_account_is() {
+        let mut hub = Hub::default();
+        hub.exchange(&who("a", "de2", 1, 15), none(), at(0));
+        let mut notes = telling([killed("Pusher")]);
+        notes.post(Seat(1));
+        let view = hub.exchange(&who("a", "de2", 1, 16), notes, at(1));
+        let killed: Vec<_> = view.on_server().events::<Killed>().map(|e| e.map).collect();
+        assert_eq!(killed, [Some(15)]);
+        let seats: Vec<_> = view.on_server().posts::<Seat>().map(|p| p.map).collect();
+        assert_eq!(seats, [Some(16)]);
     }
 
     /// Posts are in user id order, the account's own among them; `others` leaves it out.

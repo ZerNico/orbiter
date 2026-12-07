@@ -3,7 +3,7 @@
 //! player, invite a tagged player, or leave once no member has the accept tag.
 //!
 //! The fleet's group board: every account running a group gate (Hades, Quarantine Zone, LoW) says
-//! which and its stage in its presence ([`crate::game::fleet`]); the board's leader for a gate invites the others by id, no tag needed, they
+//! which and its stage ([`GateSeat`], through [`crate::game::hub`]); the board's leader for a gate invites the others by id, no tag needed, they
 //! take its invite, and the gate's run waits for them on its stage ([`BoardHold`]). One Orbiter's
 //! accounts on one game server, so no relay.
 //!
@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::api::{BoardEntry, BoardGate, Profile, Recovery};
 use crate::game::bot::Orders;
 use crate::game::company::HOME_MAPS;
-use crate::game::fleet::{Scope, View};
+use crate::game::hub::{Post, View};
 use crate::game::world::{Group, Ms, World, due, secs};
 
 /// An invite waits this long…
@@ -44,6 +44,19 @@ const KEPT_WAIT: Ms = 10_000;
 
 /// A run waits for the board's members on its stage at most this long.
 const BOARD_HOLD: Ms = 60_000;
+
+/// What an account running a group gate's module says of it: the gate, its stage (0: not in
+/// yet) and the group it's in, by its leader's user id (0: in none). Only while its bot runs: a
+/// paused or logging-out account isn't going for its gate, so it's off the board, never its
+/// leader.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GateSeat {
+    pub gate: BoardGate,
+    pub stage: i32,
+    pub group_leader: i32,
+}
+
+impl Post for GateSeat {}
 
 /// The fleet's group board as an account sees it: the entries on its game server, by user id.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -73,23 +86,15 @@ impl Board {
     /// The board of the account's game server: it and the others there whose bot runs a group
     /// gate's module.
     pub fn of(view: &View) -> Self {
-        // A paused or logging-out account isn't going for its gate: off the board, never its
-        // leader.
-        let entries = (view.me().into_iter())
-            .chain(view.others(Scope::Server))
-            .filter(|m| m.presence.running)
-            .filter_map(|m| {
-                let (gate, stage) = m.presence.gate?;
-                Some(BoardEntry {
-                    account: m.presence.name.clone(),
-                    user_id: m.presence.user_id,
-                    gate,
-                    stage,
-                    map: m.presence.map.unwrap_or(0),
-                    group_leader: m.presence.group_leader.unwrap_or(0),
-                    leader: false,
-                })
-            });
+        let entries = view.on_server().posts::<GateSeat>().map(|p| BoardEntry {
+            account: p.by.name.to_string(),
+            user_id: p.by.user_id,
+            gate: p.value.gate,
+            stage: p.value.stage,
+            map: p.map.unwrap_or(0),
+            group_leader: p.value.group_leader,
+            leader: false,
+        });
         Self::new(entries.collect())
     }
 
@@ -949,26 +954,44 @@ mod tests {
         }
     }
 
-    /// The board is the account's game server's presence going for a group gate, itself too.
+    /// Account `account` (user id `user_id`, hero `hero{user_id}`) on `server`'s map 200,
+    /// running or not, with its seat (none: no group gate).
+    fn seated(
+        hub: &mut crate::game::hub::Hub,
+        (account, server, user_id): (&str, &str, i32),
+        seat: Option<GateSeat>,
+        running: bool,
+    ) -> View {
+        let mut notes = crate::game::hub::Notes::default();
+        match seat {
+            Some(seat) => notes.post(seat),
+            None => notes.withdraw::<GateSeat>(),
+        }
+        let name = format!("hero{user_id}");
+        let who = crate::game::hub::Who {
+            account,
+            server: Some(server),
+            user_id,
+            name: &name,
+            map: Some(200),
+            running,
+        };
+        hub.exchange(&who, notes, crate::game::hub::Stamp(0))
+    }
+
+    /// The board is the account's game server's seats, its own too.
     #[test]
     fn the_board_is_built_from_the_fleets_view() {
-        use crate::game::fleet::{Hub, Presence, Report};
-        let report = |user_id, gate| Report {
-            presence: Some(Presence {
-                name: format!("hero{user_id}"),
-                user_id,
-                map: Some(200),
-                group_leader: Some(9),
-                gate,
-                running: true,
-            }),
-            news: Vec::new(),
+        let seat = |stage| GateSeat {
+            gate: BoardGate::Hades,
+            stage,
+            group_leader: 9,
         };
-        let mut hub = Hub::default();
-        hub.exchange("a", "de2", report(9, Some((BoardGate::Hades, 2))), 0);
-        hub.exchange("b", "de2", report(5, None), 0);
-        hub.exchange("c", "int1", report(6, Some((BoardGate::Hades, 2))), 0);
-        let view = hub.exchange("d", "de2", report(7, Some((BoardGate::Hades, 2))), 0);
+        let mut hub = crate::game::hub::Hub::default();
+        seated(&mut hub, ("a", "de2", 9), Some(seat(2)), true);
+        seated(&mut hub, ("b", "de2", 5), None, true);
+        seated(&mut hub, ("c", "int1", 6), Some(seat(2)), true);
+        let view = seated(&mut hub, ("d", "de2", 7), Some(seat(2)), true);
         let board = Board::of(&view);
         let ids: Vec<_> = board.0.iter().map(|e| (e.user_id, e.leader)).collect();
         assert_eq!(ids, [(7, false), (9, true)]);
@@ -984,21 +1007,15 @@ mod tests {
     /// leads it, though its id is the lowest.
     #[test]
     fn a_paused_account_is_off_the_board() {
-        use crate::game::fleet::{Hub, Presence, Report};
-        let report = |user_id, running| Report {
-            presence: Some(Presence {
-                name: format!("hero{user_id}"),
-                user_id,
-                map: Some(200),
-                group_leader: None,
-                gate: Some((BoardGate::Hades, 0)),
-                running,
-            }),
-            news: Vec::new(),
+        let seat = GateSeat {
+            gate: BoardGate::Hades,
+            stage: 0,
+            group_leader: 0,
         };
-        let mut hub = Hub::default();
-        hub.exchange("paused", "de2", report(1, false), 0);
-        let view = hub.exchange("running", "de2", report(7, true), 0);
+        let mut hub = crate::game::hub::Hub::default();
+        seated(&mut hub, ("paused", "de2", 1), Some(seat.clone()), true);
+        seated(&mut hub, ("paused", "de2", 1), Some(seat.clone()), false);
+        let view = seated(&mut hub, ("running", "de2", 7), Some(seat), true);
         let board = Board::of(&view);
         let ids: Vec<_> = board.0.iter().map(|e| (e.user_id, e.leader)).collect();
         assert_eq!(ids, [(7, true)]);

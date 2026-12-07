@@ -28,7 +28,7 @@ impl World {
                 // Back, after a revive say.
                 if init.hitPoints > 0 {
                     self.death = None;
-                    self.death_told = false;
+                    self.died_at = None;
                 }
                 // Arriving anew, the P.E.T. is in until the server says.
                 self.pet.active = false;
@@ -117,15 +117,16 @@ impl World {
                 if self.death.is_none() {
                     self.hero_deaths += 1;
                 }
-                // The same death the hero's destruction began, if it did: its time stays.
-                let at = self.death.as_ref().map_or(now, |d| d.at);
+                // The same death the hero's destruction began, or the last connection left, if
+                // it did: its time stays.
+                let at = (self.death.as_ref().map(|d| d.at))
+                    .or(self.died_at)
+                    .unwrap_or(now);
                 self.death = Some(Death {
                     at,
                     killer: kill.killerName.clone(),
                     cause: cause_name(kill),
                     options: revive_options(&kill.options, now),
-                    // A kill screen sent again is the same death.
-                    told: self.death.as_ref().is_some_and(|d| d.told) || self.death_told,
                 });
                 if let Some(hero) = &mut self.hero {
                     hero.hitpoints = 0;
@@ -330,14 +331,13 @@ impl World {
 /// A destruction of the hero: when, by whom, and the ways back the kill screen offers.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Death {
+    /// When it died, on the account's clock: the same over a kill screen sent again and over a
+    /// reconnect while dead, so it tells one death from the next.
     pub at: Ms,
     pub killer: String,
     /// What killed it: `PLAYER`, `NPC`, `RADIATION`, `MINE`, `BATTLESTATION` or `MISC`.
     pub cause: String,
     pub options: Vec<ReviveOption>,
-    /// Told to the fleet (see [`crate::game::behaviours::shared_danger`]): once, whatever bot
-    /// runs meanwhile.
-    pub told: bool,
 }
 
 /// A way back from the kill screen.

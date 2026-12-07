@@ -269,8 +269,9 @@ impl World {
                     if self.death.is_none() {
                         self.hero_deaths += 1;
                     }
+                    let at = self.died_at.unwrap_or(now);
                     self.death.get_or_insert(Death {
-                        at: now,
+                        at,
                         ..Death::default()
                     });
                 }

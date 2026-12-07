@@ -40,7 +40,7 @@ impl World {
             fit_ship: self.seen.fit_ship,
             clan: self.clan.carried(),
             pages: super::super::windows::Kept::of(self),
-            death_told: self.death.as_ref().is_some_and(|d| d.told) || self.death_told,
+            died_at: self.death.as_ref().map(|d| d.at).or(self.died_at),
         }
     }
 
@@ -54,7 +54,7 @@ impl World {
         self.seen.fit_ship = carried.fit_ship;
         self.clan = carried.clan;
         carried.pages.carry_on(self);
-        self.death_told = carried.death_told;
+        self.died_at = carried.died_at;
     }
 
     /// The ship picked on the Equipment page, while it isn't the flown one.
@@ -594,6 +594,6 @@ pub struct Carried {
     pub clan: crate::game::clan::Clan,
     /// What the In-Game Windows pages showed (see [`crate::game::windows::Kept`]).
     pub pages: crate::game::windows::Kept,
-    /// The hero left dead, its death told to the fleet.
-    pub death_told: bool,
+    /// The hero left dead: since when (see [`super::Death::at`]).
+    pub died_at: Option<Ms>,
 }

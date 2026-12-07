@@ -9,6 +9,7 @@ use crate::game::atlas::Atlas;
 use crate::game::behaviours::rotation::Setup;
 use crate::game::bot::{FleetAsk, Module, Orders};
 use crate::game::gates::GateMark;
+use crate::game::hub::{Hub, Notes, Stamp, Who};
 use crate::game::world::{Ms, World};
 
 /// The hero's user id.
@@ -124,4 +125,25 @@ pub fn marks(orders: &Orders) -> Vec<&GateMark> {
             _ => None,
         })
         .collect()
+}
+
+/// `world`'s hero as one of our accounts, `account`, running on game server `server` and `map`:
+/// its `notes` in, its view of the hub into the world, at `now` on the fleet's clock.
+pub fn exchange(
+    hub: &mut Hub,
+    (account, server, map): (&str, &str, u32),
+    world: &mut World,
+    notes: Notes,
+    now: u64,
+) {
+    let hero = world.hero.as_ref();
+    let who = Who {
+        account,
+        server: Some(server),
+        user_id: hero.map_or(0, |h| h.user_id),
+        name: hero.map_or("", |h| &h.name),
+        map: Some(map),
+        running: true,
+    };
+    world.hub = hub.exchange(&who, notes, Stamp(now));
 }

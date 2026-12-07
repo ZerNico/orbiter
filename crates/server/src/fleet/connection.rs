@@ -24,6 +24,22 @@ pub(super) const BOT_TICK: Duration = Duration::from_micros(16_667);
 /// How often it looks while not in the game.
 pub(super) const BOT_IDLE_TICK: Duration = Duration::from_millis(250);
 
+/// Takes the account's posts off the hub once its bot's task ends, however that ends: stopped,
+/// paused, crashed, or the account closed or removed (see [`game::hub::Hub::leave`]). Part of the
+/// task's future, so it's dropped with it, inside the task (which tokio identifies then).
+struct OffHub {
+    fleet: std::sync::Weak<Fleet>,
+    id: String,
+}
+
+impl Drop for OffHub {
+    fn drop(&mut self) {
+        if let Some(fleet) = self.fleet.upgrade() {
+            fleet.bot_ended(&self.id, tokio::task::try_id());
+        }
+    }
+}
+
 /// What a bot tick plays with (see [`Fleet::bot_game`]).
 pub(super) struct BotGame {
     pub(super) events: Arc<GameEvents>,
@@ -42,8 +58,8 @@ pub(super) struct BotGame {
     pub(super) running: bool,
     /// The connection's number, to tell it from a later one.
     pub(super) connection: u64,
-    /// The fleet, as this account sees it.
-    pub(super) fleet: Arc<game::fleet::View>,
+    /// The hub, as this account sees it.
+    pub(super) hub: game::hub::View,
     /// Its part in a fleet's group.
     pub(super) pact: Option<game::behaviours::group::PactRole>,
 }
@@ -278,9 +294,7 @@ pub(super) fn tick_once(
     now: game::world::Ms,
 ) -> (Vec<orbiter_protocol::Message>, bool) {
     let world = &mut play.events.world();
-    let running = play.running && !play.logging_out;
-    let clocks = (running, play.rotation.wall);
-    game::bot::fleet_tick(crew, module.as_ref(), world, &play.profile, clocks, now);
+    game::bot::hub_tick(crew, module.as_ref(), world, &play.profile, now);
     // A captcha has the ship before a logout or with the bot stopped too; running, the bot's
     // tick has it first.
     if (play.logging_out || !play.running)
@@ -495,6 +509,11 @@ impl Fleet {
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(1, |d| d.as_nanos() as u64);
+        // However the task ends, even before it first runs, the account's posts go with it.
+        let off_hub = OffHub {
+            fleet: weak.clone(),
+            id: id.clone(),
+        };
         let task = tokio::spawn(tracing::Instrument::instrument(
             async move {
                 let mut kind = None;
@@ -503,8 +522,7 @@ impl Fleet {
                 let mut crew = game::bot::Crew::new(seed);
                 let mut logout: Option<game::behaviours::logout::Logout> = None;
                 let mut deaths = game::death_log::DeathLog::default();
-                // The game server the last tick's report was made on.
-                let mut made_on: Option<String> = None;
+                let _off_hub = off_hub;
                 let mut tick = tokio::time::interval(BOT_TICK);
                 tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
                 loop {
@@ -512,30 +530,28 @@ impl Fleet {
                     let Some(fleet) = weak.upgrade() else {
                         return;
                     };
-                    let report = std::mem::take(&mut crew.report);
-                    let Some(mut play) = fleet.bot_game(&id, (made_on.as_deref(), report)) else {
-                        made_on = None;
+                    let notes = std::mem::take(&mut crew.notes);
+                    let Some(mut play) = fleet.bot_game(&id, notes) else {
                         drop(fleet);
                         tokio::time::sleep(BOT_IDLE_TICK).await;
                         continue;
                     };
                     {
                         let mut world = play.events.world();
-                        if !Arc::ptr_eq(&world.fleet, &play.fleet) {
-                            world.fleet = Arc::clone(&play.fleet);
-                            let board = game::behaviours::group::Board::of(&world.fleet);
+                        if !world.hub.same(&play.hub) {
+                            let board = game::behaviours::group::Board::of(&play.hub);
                             // The board is in the UI's view.
                             if world.board != board {
                                 world.board = board;
                                 play.events.touch();
                             }
                         }
+                        world.hub = std::mem::take(&mut play.hub);
                         if world.pact != play.pact {
                             world.pact = play.pact.take();
                         }
                     }
                     let connection = play.connection;
-                    made_on = Some(play.fleet.server().to_owned());
                     let events = Arc::clone(&play.events);
                     if joined != Some(connection) {
                         joined = Some(connection);
@@ -574,6 +590,11 @@ impl Fleet {
                     }
                     if running {
                         events.stats.lock().unwrap().tick(now);
+                    }
+                    // An ask may stop this bot: what it told this tick (Anti Push acting on a
+                    // killer, say) is handed over first, not lost with it.
+                    if !crew.ask.is_empty() && !crew.notes.is_empty() {
+                        fleet.hand_over(&id, std::mem::take(&mut crew.notes));
                     }
                     for ask in std::mem::take(&mut crew.ask) {
                         fleet.asked(&id, connection, ask);
@@ -690,17 +711,13 @@ impl Fleet {
 
     /// What a bot plays with: only while the account is in the game, and running or logging
     /// out, or stopped for a jump by hand, Keep firing while paused or the PvP Helper's Attack
-    /// with bot paused. `report`: what it tells the fleet now, and the game server it was made
-    /// on (see [`State::exchange`]).
-    pub(super) fn bot_game(
-        &self,
-        id: &str,
-        report: (Option<&str>, game::fleet::Report),
-    ) -> Option<BotGame> {
+    /// with bot paused. `notes`: what it tells the hub, from its last tick (see
+    /// [`State::exchange`]).
+    pub(super) fn bot_game(&self, id: &str, notes: game::hub::Notes) -> Option<BotGame> {
         let mut state = self.state.lock().unwrap();
         let wall = unix_ms();
         state.lapse_instead(id, wall);
-        let fleet = state.exchange(id, report, wall);
+        let hub = state.exchange(id, notes, self.stamp());
         self.settle_pact(&mut state, id);
         let pact = state.pact_role(id);
         let state = &*state;
@@ -782,9 +799,25 @@ impl Fleet {
                 .is_some_and(|h| matches!(h.why, HoldWhy::Hangar { here: true, .. })),
             running: live.running,
             connection: number,
-            fleet,
+            hub,
             pact,
         })
+    }
+
+    /// The bot's notes from its last tick handed to the hub now, before an ask that may stop it.
+    pub(super) fn hand_over(&self, id: &str, notes: game::hub::Notes) {
+        let mut state = self.state.lock().unwrap();
+        state.exchange(id, notes, self.stamp());
+    }
+
+    /// A bot's task ended (`task`, if known): its account's posts leave the hub, unless another
+    /// bot of the account's runs by now.
+    pub(super) fn bot_ended(&self, id: &str, task: Option<tokio::task::Id>) {
+        let mut state = self.state.lock().unwrap();
+        let bot = state.live.get(id).and_then(|l| l.bot.as_ref());
+        if bot.is_none_or(|b| task.is_some() && b.id() == task) {
+            state.hub.leave(id);
+        }
     }
 
     /// Passes the hero's new state to the UI.

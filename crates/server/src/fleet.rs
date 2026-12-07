@@ -114,6 +114,8 @@ pub struct Fleet {
     /// Each account's game window viewer, kept from connection to connection so an open
     /// NaNaClient goes on with the next one; made once NaNaClient is set up.
     viewers: Mutex<HashMap<String, Arc<game::viewer::Viewer>>>,
+    /// When the fleet started: the hub's clock (see [`game::hub::Stamp`]).
+    epoch: Instant,
 }
 
 /// A change for the UIs.
@@ -183,8 +185,8 @@ struct State {
     gates: BTreeMap<String, GateAvailability>,
     /// Username Updater's state, by profile name. In memory only.
     usernames: HashMap<String, usernames::Updater>,
-    /// What the running accounts share (see [`game::fleet`]). In memory only.
-    hub: game::fleet::Hub,
+    /// What the accounts share on each game server (see [`game::hub`]). In memory only.
+    hub: game::hub::Hub,
     /// When each group to be formed once was asked for, by its leader's account. In memory only.
     pact_since: HashMap<String, Instant>,
     /// NaNaClient open, by account.
@@ -599,6 +601,7 @@ impl Fleet {
             nana: Mutex::new(nana_settings),
             desktop,
             viewers: Mutex::default(),
+            epoch: Instant::now(),
         })
     }
 
@@ -1995,7 +1998,7 @@ impl Fleet {
     fn removed(&self, state: &mut State, id: String) {
         state.live.remove(&id);
         state.stats.remove(&id);
-        state.hub.leave(&id);
+        state.hub.remove(&id);
         state.windows.remove(&id);
         self.viewers.lock().unwrap().remove(&id);
         if state.gates.remove(&id).is_some() {
@@ -2004,6 +2007,11 @@ impl Fleet {
         self.remove_files(&id);
         let ids = state.accounts.iter().map(|a| a.id.clone()).collect();
         let _ = self.events.send(Event::Order(ids));
+    }
+
+    /// Now, on the hub's clock.
+    fn stamp(&self) -> game::hub::Stamp {
+        game::hub::Stamp(self.epoch.elapsed().as_millis() as u64)
     }
 
     fn upserted(&self, state: &State, id: &str) {
@@ -2015,27 +2023,31 @@ impl Fleet {
 }
 
 impl State {
-    /// The account's report to the fleet in (see [`game::fleet::Hub::exchange`]), the fleet as
-    /// it sees it on its game server out. On no game server (no session): off the fleet, seeing
-    /// nothing. `made_on`: the game server the report was made on; one made on another than the
-    /// session's now is dropped, its presence and news being of that one.
+    /// The account's notes to the hub in (see [`game::hub::Hub::exchange`]), the hub as it sees
+    /// it out: its session's game server (none without one), its hero and map from its world,
+    /// and running while its bot runs in the game.
     fn exchange(
         &mut self,
         id: &str,
-        (made_on, report): (Option<&str>, game::fleet::Report),
-        wall: i64,
-    ) -> std::sync::Arc<game::fleet::View> {
-        let server = (self.live.get(id))
-            .and_then(|l| l.session.as_ref())
-            .map(|(server, _)| server.clone());
-        let Some(server) = server else {
-            return self.hub.leave(id);
+        notes: game::hub::Notes,
+        now: game::hub::Stamp,
+    ) -> game::hub::View {
+        let live = self.live.get(id);
+        let session = live.and_then(|l| l.session.as_ref());
+        let user_id = session.and_then(|(_, s)| s.user_id.parse().ok());
+        let world = (live.and_then(|l| l.connection.as_ref())).map(|c| c.events.world());
+        let hero = world.as_ref().and_then(|w| w.hero.as_ref());
+        let who = game::hub::Who {
+            account: id,
+            server: session
+                .map(|(server, _)| server.as_str())
+                .filter(|_| user_id.is_some()),
+            user_id: user_id.unwrap_or(0),
+            name: hero.map_or("", |h| &h.name),
+            map: world.as_ref().and_then(|w| w.map_id),
+            running: live.is_some_and(|l| l.running && l.status == Status::Online),
         };
-        let report = match made_on {
-            Some(made_on) if made_on != server => game::fleet::Report::default(),
-            _ => report,
-        };
-        (self.hub).exchange(id, &server, report, wall)
+        self.hub.exchange(&who, notes, now)
     }
 
     /// The profile `account` flies on now, and its name: Auto Rotation's, an event's, the
@@ -3068,33 +3080,61 @@ mod tests {
         fleet.call(Call::CreateAccount { account }).unwrap();
     }
 
-    /// A report made on another game server than the session's now (it moved meanwhile) is
-    /// dropped: its news is of that one.
+    /// The hub follows the fleet's own data: an account is ours on its session's game server
+    /// from the sign-in on, its bot's notes go there, and its posts leave once its bot stops.
     #[tokio::test]
-    async fn a_report_made_on_another_game_server_is_dropped() {
-        use game::fleet::{News, Player, Report, Scope};
+    async fn the_hub_follows_the_accounts_session_and_bot() {
+        use game::behaviours::shared_danger::Killed;
+        use game::hub::{Notes, Post, View, Who};
+        #[derive(Clone, PartialEq)]
+        struct Marker;
+        impl Post for Marker {}
         let dir = TestDir::new();
         let fleet = fleet_at(&dir).await;
         let id = create(&fleet, password(Some("pw"), AccountOptions::default()));
         fleet.call(Call::ConnectAccount { id: id.clone() }).unwrap();
         assert_eq!(settled(&fleet, &id).await.status, AccountStatus::Online);
-        let server = {
+        let (server, user_id) = {
             let state = fleet.state.lock().unwrap();
-            state.live[&id].session.as_ref().unwrap().0.clone()
+            let (server, session) = state.live[&id].session.clone().unwrap();
+            (server, session.user_id.parse::<i32>().unwrap())
         };
-        let report = || Report {
-            presence: None,
-            news: vec![News::Killed(Player::new(None, "Pusher"))],
-        };
-        let told = || {
+        let exchange = |account: &str, user_id, notes| -> View {
             let mut state = fleet.state.lock().unwrap();
-            let view = (state.hub).exchange("probe", &server, Report::default(), unix_ms());
-            view.news(Scope::Server).count()
+            let who = Who {
+                account,
+                server: Some(&server),
+                user_id,
+                name: account,
+                map: None,
+                running: true,
+            };
+            state.hub.exchange(&who, notes, fleet.stamp())
         };
-        fleet.bot_game(&id, (Some("elsewhere"), report()));
-        assert_eq!(told(), 0);
-        fleet.bot_game(&id, (Some(&server), report()));
-        assert_eq!(told(), 1);
+        let probe = || exchange("probe", -1, Notes::default());
+        // Ours there from the sign-in, its bot never run.
+        assert!(probe().foe(Some(user_id), "anyone").is_none());
+        // Stopped in the game, its bot's news still goes to its session's game server.
+        let mut notes = Notes::default();
+        let foe = probe().foe(None, "Pusher").unwrap();
+        notes.tell(Killed { foe, died: 1 });
+        assert!(fleet.bot_game(&id, notes).is_none());
+        let told: Vec<_> = (probe().on_server().events::<Killed>())
+            .map(|e| e.by.account.to_string())
+            .collect();
+        assert_eq!(told, [id.as_str()]);
+        // Running, its posts stay while its bot runs, though an old bot's task ends.
+        fleet.call(Call::StartAccount { id: id.clone() }).unwrap();
+        let mut notes = Notes::default();
+        notes.post(Marker);
+        exchange(&id, user_id, notes);
+        let marked = || probe().on_server().posts::<Marker>().count() == 1;
+        assert!(marked());
+        fleet.bot_ended(&id, Some(tokio::spawn(async {}).id()));
+        assert!(marked());
+        // Stopped: its bot's task ends, and its posts go with it.
+        fleet.call(Call::StopAccount { id: id.clone() }).unwrap();
+        until("the posts off the hub", || !marked()).await;
         drop(fleet);
     }
 
@@ -3135,11 +3175,11 @@ mod tests {
             let state = fleet.state.lock().unwrap();
             Arc::clone(&state.live[&id].connection.as_ref().unwrap().events)
         };
-        assert!(fleet.bot_game(&id, (None, Default::default())).is_none());
+        assert!(fleet.bot_game(&id, Default::default()).is_none());
         events.world().by_hand = Some(game::manual::ByHand::Jump(1));
         assert!(
             fleet
-                .bot_game(&id, (None, Default::default()))
+                .bot_game(&id, Default::default())
                 .is_some_and(|g| !g.running)
         );
         // Its tick drops a jump through a gate that isn't there.
@@ -3154,7 +3194,7 @@ mod tests {
         })
         .await;
         assert_eq!(events.world().by_hand, None);
-        assert!(fleet.bot_game(&id, (None, Default::default())).is_none());
+        assert!(fleet.bot_game(&id, Default::default()).is_none());
         assert_eq!(view(&fleet, &id).status, AccountStatus::Online);
         // A click on the map drops a jump asked for and not yet made.
         events.world().by_hand = Some(game::manual::ByHand::Jump(1));
@@ -3171,7 +3211,7 @@ mod tests {
         // The stopped bot ticks for the flight alone, and idles once the ship is there.
         assert!(
             fleet
-                .bot_game(&id, (None, Default::default()))
+                .bot_game(&id, Default::default())
                 .is_some_and(|g| !g.running)
         );
         until("the flight by hand to end", || {
@@ -3179,7 +3219,7 @@ mod tests {
         })
         .await;
         assert_eq!(events.world().by_hand, None);
-        assert!(fleet.bot_game(&id, (None, Default::default())).is_none());
+        assert!(fleet.bot_game(&id, Default::default()).is_none());
         let at = full(&fleet, &id).game.map(|g| (g.x, g.y));
         assert_eq!(at, Some((100, 100)));
         drop(fleet);
@@ -3550,7 +3590,7 @@ mod tests {
         assert!(account.scheduler.unwrap().starts_with("Running NPC Killer"));
         assert_eq!(
             fleet
-                .bot_game(&id, (None, Default::default()))
+                .bot_game(&id, Default::default())
                 .map(|g| g.profile.module),
             Some(ModuleKind::NpcKiller)
         );

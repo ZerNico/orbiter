@@ -1,72 +1,128 @@
 //! Shared Danger: what one account meets, the others on its game server know of, through the
-//! fleet ([`crate::game::fleet`]). Every account tells who killed it and which enemy players fire
-//! at it; with the behaviour on, its Safety runs from the players who did that to the others on
-//! sight for a while, it keeps off a map where one player killed ours again and again, and Anti
-//! Push counts the others' deaths by a killer too ([`their_deaths`]). All of it on the account's
-//! own game server only: player ids and names, and maps, mean nothing on another.
+//! hub ([`crate::game::hub`]). Every account tells who killed it ([`Killed`]) and which enemy
+//! players fire at it ([`Attacked`]); with the behaviour on, its Safety runs from the players who
+//! did that to the others on sight for a while, and it keeps off a map where one player killed
+//! ours again and again. Anti Push counts the deaths too. All of it on the account's own game
+//! server only: player ids and names, and maps, mean nothing on another.
 
 use std::collections::{BTreeSet, HashMap};
-use std::sync::Arc;
+use std::time::Duration;
 
 use super::safety::{self, Safety};
 use crate::api::{Profile, SharedDangerSettings};
 use crate::game::company::home_map;
-use crate::game::fleet::{ATTACKED_KEPT, News, Player, Scope, View, name_key};
-use crate::game::world::{Ms, Unix, World, map_name, mins};
+use crate::game::hub::{Event, Foe, NameKey, Notes, Peer, Stamp, View};
+use crate::game::world::{Ms, World, map_name, mins};
 
 /// An enemy player still firing at the hero is told again after this long: often enough to
 /// renew it, not every tick (each telling changes the server's view).
 const TELL_AGAIN: Ms = 30_000;
 
+/// An enemy player fired at one of ours: told again while it goes on, which renews the one told
+/// before.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Attacked {
+    pub foe: Foe,
+}
+
+impl Event for Attacked {
+    /// The longest "Flee attackers for".
+    const KEEP: Duration = Duration::from_secs(2 * 3600);
+
+    fn renews(&self, earlier: &Self) -> bool {
+        self.foe == earlier.foe
+    }
+
+    fn about(&self) -> Option<&Foe> {
+        Some(&self.foe)
+    }
+
+    fn line(&self) -> Option<String> {
+        Some(format!("Attacked by {}", self.foe.name()))
+    }
+}
+
+/// A player killed one of ours, which `died` then (on that account's clock: one death, however
+/// often a bot tells it).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Killed {
+    pub foe: Foe,
+    pub died: Ms,
+}
+
+impl Event for Killed {
+    /// The longest Anti Push window.
+    const KEEP: Duration = Duration::from_secs(24 * 3600);
+
+    fn occurrence(&self) -> Option<Ms> {
+        Some(self.died)
+    }
+
+    fn about(&self) -> Option<&Foe> {
+        Some(&self.foe)
+    }
+
+    fn line(&self) -> Option<String> {
+        Some(format!("Killed by {}", self.foe.name()))
+    }
+}
+
 #[derive(Default)]
 pub struct SharedDanger {
     /// Enemy players that fired at the hero, when last told.
     told: HashMap<i32, Ms>,
-    /// The fleet's danger as of its last view.
+    /// The death last told, by its time.
+    death_told: Option<Ms>,
+    /// The hub's danger as of its last change.
     danger: Danger,
     /// The map last kept off, to log it once.
     kept_off: Option<u32>,
 }
 
-/// What the fleet's view says, read once per view.
+/// What the hub's view says, read once per change.
 #[derive(Default)]
 struct Danger {
-    view: Arc<View>,
+    view: View,
     /// When the other accounts were last attacked or killed by a player, by its id and by its
-    /// name key.
-    by_id: HashMap<i32, Unix>,
-    by_key: HashMap<String, Unix>,
-    /// When ours were killed, by map and killer's name key.
-    kills: HashMap<(u32, String), Vec<Unix>>,
+    /// name.
+    by_id: HashMap<i32, Stamp>,
+    by_key: HashMap<NameKey, Stamp>,
+    /// When ours were killed, by map and killer.
+    kills: HashMap<(u32, NameKey), Vec<Stamp>>,
     /// The maps kept off: as of which settings (kills, minutes), and until when that holds
     /// (none: to be worked out).
     deadly: BTreeSet<u32>,
     deadly_for: (u32, u32),
-    deadly_until: Option<Unix>,
+    deadly_until: Option<Stamp>,
 }
 
 impl Danger {
-    fn of(view: &Arc<View>) -> Self {
+    fn of(view: &View) -> Self {
         let mut danger = Danger {
-            view: Arc::clone(view),
+            view: view.clone(),
             ..Danger::default()
         };
-        for told in view.others_news(Scope::Server) {
-            let by = match &told.news {
-                News::Attacked(by) | News::Killed(by) => by,
-                News::Pushed(_) => continue,
-            };
-            if let Some(id) = by.id {
-                let at = danger.by_id.entry(id).or_default();
-                *at = (*at).max(told.at);
+        let me = view.me().map(|m| &m.account);
+        let theirs = |by: &Peer| Some(&by.account) != me;
+        let mut note = |foe: &Foe, at: Stamp| {
+            if let Some(id) = foe.user_id() {
+                let last = danger.by_id.entry(id).or_default();
+                *last = (*last).max(at);
             }
-            let at = danger.by_key.entry(by.key().to_owned()).or_default();
-            *at = (*at).max(told.at);
+            let last = danger.by_key.entry(foe.key().clone()).or_default();
+            *last = (*last).max(at);
+        };
+        let server = view.on_server();
+        for told in server.events::<Attacked>().filter(|e| theirs(&e.by)) {
+            note(&told.value.foe, told.at);
         }
-        // Its own deaths too: a map deadly to it is to the others.
-        for told in view.news(Scope::Server) {
-            if let (News::Killed(by), Some(map)) = (&told.news, told.map) {
-                let key = (map, by.key().to_owned());
+        for told in server.events::<Killed>() {
+            if theirs(&told.by) {
+                note(&told.value.foe, told.at);
+            }
+            // Its own deaths too: a map deadly to it is to the others.
+            if let Some(map) = told.map {
+                let key = (map, told.value.foe.key().clone());
                 danger.kills.entry(key).or_default().push(told.at);
             }
         }
@@ -76,26 +132,25 @@ impl Danger {
     /// The maps where one player killed ours `keep_off_kills` times within the last
     /// `keep_off_min`, worked out again only when a kill ages out of that or the settings
     /// change.
-    fn deadly(&mut self, settings: &SharedDangerSettings, wall: Unix) {
+    fn deadly(&mut self, settings: &SharedDangerSettings, now: Stamp) {
         let set = (settings.keep_off_kills.max(1), settings.keep_off_min);
-        if set == self.deadly_for && self.deadly_until.is_some_and(|until| wall < until) {
+        if set == self.deadly_for && self.deadly_until.is_some_and(|until| now < until) {
             return;
         }
-        let window = mins(set.1) as Unix;
+        let window = Duration::from_millis(mins(set.1));
         self.deadly.clear();
-        self.deadly_until = Some(Unix::MAX);
+        self.deadly_until = Some(Stamp(u64::MAX));
         for ((map, _), times) in &self.kills {
-            let live: Vec<Unix> = times
-                .iter()
-                .copied()
-                .filter(|&at| at + window > wall)
+            let live: Vec<Stamp> = (times.iter())
+                .map(|at| at.after(window))
+                .filter(|&until| until > now)
                 .collect();
             if live.len() >= set.0 as usize {
                 self.deadly.insert(*map);
             }
             // The set changes no sooner than the first of these ages out.
-            if let Some(first) = live.iter().map(|at| at + window).min() {
-                self.deadly_until = self.deadly_until.map(|u| u.min(first));
+            if let Some(first) = live.iter().min() {
+                self.deadly_until = self.deadly_until.map(|u| u.min(*first));
             }
         }
         self.deadly_for = set;
@@ -103,23 +158,28 @@ impl Danger {
 }
 
 impl SharedDanger {
-    /// What the account tells the fleet, whatever its settings: the player who killed it (once
-    /// per death, the kill screen keeping it), and the enemy players firing at it (again every
-    /// [`TELL_AGAIN`] while they go on).
-    pub fn tell(&mut self, world: &mut World, profile: &Profile, now: Ms, news: &mut Vec<News>) {
+    /// What the account tells the others, whatever its settings: the player who killed it (once
+    /// per death), and the enemy players firing at it (again every [`TELL_AGAIN`] while they go
+    /// on). Never one of ours.
+    pub fn tell(&mut self, world: &World, profile: &Profile, now: Ms, notes: &mut Notes) {
         // Once the kill screen says who: the hero's destruction comes first, nameless.
-        if let Some(death) = &mut world.death
+        if let Some(death) = &world.death
             && !death.options.is_empty()
-            && !death.told
+            && self.death_told != Some(death.at)
         {
-            death.told = true;
+            self.death_told = Some(death.at);
             let name = death.killer.trim();
             if !name.is_empty() && matches!(death.cause.as_str(), "PLAYER" | "MISC") {
-                let key = name_key(name);
+                let key = NameKey::of(name);
                 let id = (world.ships.values())
-                    .find(|s| !s.npc && name_key(&s.name) == key)
+                    .find(|s| !s.npc && NameKey::of(&s.name) == key)
                     .map(|s| s.user_id);
-                news.push(News::Killed(Player::new(id, name)));
+                if let Some(foe) = world.hub.foe(id, name) {
+                    notes.tell(Killed {
+                        foe,
+                        died: death.at,
+                    });
+                }
             }
         }
         let Some(hero) = world.hero_id() else { return };
@@ -132,47 +192,50 @@ impl SharedDanger {
                 continue;
             }
             self.told.insert(id, now);
-            news.push(News::Attacked(Player::new(Some(id), &ship.name)));
+            if let Some(foe) = world.hub.foe(Some(id), &ship.name) {
+                notes.tell(Attacked { foe });
+            }
         }
     }
 
-    /// Reads the fleet's view again once it changed, and the maps kept off as they age: once a
+    /// Reads the hub's view again once it changed, and the maps kept off as they age: once a
     /// tick, before the rest. On another game server, the safety forgets every enemy it
     /// remembered: those ids are other players there.
-    pub fn update(&mut self, world: &World, profile: &Profile, wall: Unix, safety: &mut Safety) {
-        if !Arc::ptr_eq(&self.danger.view, &world.fleet) {
-            if self.danger.view.server() != world.fleet.server() {
+    pub fn update(&mut self, world: &World, profile: &Profile, safety: &mut Safety) {
+        if !self.danger.view.same(&world.hub) {
+            if self.danger.view.server() != world.hub.server() {
                 safety.forget();
             }
-            self.danger = Danger::of(&world.fleet);
+            self.danger = Danger::of(&world.hub);
         }
         let settings = &profile.behaviours.shared_danger;
         if settings.enabled && settings.keep_off {
-            self.danger.deadly(settings, wall);
+            self.danger.deadly(settings, world.hub.now());
         }
     }
 
     /// The enemy players in sight who fired at or killed another of ours on this game server
     /// within the last `remember_min` are remembered by the safety as if they'd fired at us, as
-    /// long as that. Its own attackers are the safety's own. `wall`: now, on the fleet's clock.
-    pub fn warn(&self, world: &World, profile: &Profile, wall: Unix, now: Ms, safety: &mut Safety) {
+    /// long as that. Its own attackers are the safety's own.
+    pub fn warn(&self, world: &World, profile: &Profile, now: Ms, safety: &mut Safety) {
         let settings = &profile.behaviours.shared_danger;
         let danger = &self.danger;
         if !settings.enabled || danger.by_id.is_empty() && danger.by_key.is_empty() {
             return;
         }
-        let remember = mins(settings.remember_min).min(ATTACKED_KEPT as Ms) as Unix;
+        let remember = Duration::from_millis(mins(settings.remember_min)).min(Attacked::KEEP);
+        let wall = world.hub.now();
         for id in safety::enemies(world, profile) {
             let Some(ship) = world.ships.get(&id) else {
                 continue;
             };
-            let by_name = || (!danger.by_key.is_empty()).then(|| name_key(&ship.name));
+            let by_name = || (!danger.by_key.is_empty()).then(|| NameKey::of(&ship.name));
             let at = (danger.by_id.get(&id).copied())
                 .max(by_name().and_then(|key| danger.by_key.get(&key).copied()));
-            if let Some(until) = at.map(|at| at + remember)
+            if let Some(until) = at.map(|at| at.after(remember))
                 && until > wall
             {
-                safety.remember(id, now + (until - wall) as Ms);
+                safety.remember(id, now + until.since(wall).as_millis() as Ms);
             }
         }
     }
@@ -201,22 +264,12 @@ impl SharedDanger {
     }
 }
 
-/// How many times `killer` killed the other accounts on this game server since `since` (unix
-/// ms), as they told it.
-pub fn their_deaths(view: &View, killer: &str, since: Unix) -> usize {
-    let killer = name_key(killer);
-    (view.others_news(Scope::Server))
-        .filter(|t| t.at > since)
-        .filter(|t| matches!(&t.news, News::Killed(by) if by.key() == killer))
-        .count()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::game::bot::Orders;
-    use crate::game::fleet::{Hub, Presence, Report};
-    use crate::game::testing::{spawn, with_hero};
+    use crate::game::hub::Hub;
+    use crate::game::testing::{exchange, spawn, with_hero};
     use orbiter_protocol::{
         AttackLaserRunCommand, DestructionCause, DestructionTypeModule, JumpgateCreateCommand,
         KillScreenOptionModule, KillScreenOptionTypeModule, KillScreenPostCommand, Message,
@@ -297,32 +350,35 @@ mod tests {
         );
     }
 
-    /// The world's account on `map`, telling `news`.
-    fn report(world: &World, map: u32, news: Vec<News>) -> Report {
-        let hero = world.hero.as_ref().unwrap();
-        Report {
-            presence: Some(Presence {
-                name: hero.name.clone(),
-                user_id: hero.user_id,
-                map: Some(map),
-                group_leader: None,
-                gate: None,
-                running: true,
-            }),
-            news,
-        }
+    /// `world`'s account `account` on de2's `map`: its notes in, its view out, at `now` ms on the
+    /// fleet's clock.
+    fn on_de2(hub: &mut Hub, account: &str, map: u32, world: &mut World, notes: Notes, now: u64) {
+        exchange(hub, (account, "de2", map), world, notes, now);
     }
 
-    fn killed(by: &str) -> News {
-        News::Killed(Player::new(None, by))
+    /// A kill of one of ours by `by`, as told from `world`'s view (the `n`th death).
+    fn killed(world: &World, by: &str, n: Ms) -> Killed {
+        let foe = world.hub.foe(None, by).unwrap();
+        Killed { foe, died: n }
     }
 
-    /// Whether the safety, told by the fleet, flies off at `now` (`wall` on the fleet's clock).
-    fn flees(world: &World, profile: &Profile, wall: Unix, now: Ms) -> bool {
+    fn telling(events: impl IntoIterator<Item = Killed>) -> Notes {
+        let mut notes = Notes::default();
+        events.into_iter().for_each(|e| notes.tell(e));
+        notes
+    }
+
+    /// The deaths of ours that `world`'s view holds.
+    fn deaths(world: &World) -> usize {
+        world.hub.on_server().events::<Killed>().count()
+    }
+
+    /// Whether the safety, told by the hub, flies off at `now`.
+    fn flees(world: &World, profile: &Profile, now: Ms) -> bool {
         let mut safety = Safety::new(1);
         let mut danger = SharedDanger::default();
-        danger.update(world, profile, wall, &mut safety);
-        danger.warn(world, profile, wall, now, &mut safety);
+        danger.update(world, profile, &mut safety);
+        danger.warn(world, profile, now, &mut safety);
         !safety.tick(world, profile, now, &mut Orders::default())
     }
 
@@ -334,33 +390,36 @@ mod tests {
         let profile = Profile::default();
         let mut hub = Hub::default();
         let mut a = world(1);
+        on_de2(&mut hub, "a", 15, &mut a, Notes::default(), 0);
         enemy(&mut a, 9, "Pusher");
         fire(&mut a, 9, 1);
-        let mut news = Vec::new();
+        let mut notes = Notes::default();
         let mut danger = SharedDanger::default();
-        danger.tell(&mut a, &profile, 0, &mut news);
+        danger.tell(&a, &profile, 0, &mut notes);
         // Told once, not again every tick.
-        danger.tell(&mut a, &profile, 100, &mut news);
-        assert_eq!(news.len(), 1);
-        hub.exchange("a", "de2", report(&a, 15, news), 0);
+        danger.tell(&a, &profile, 100, &mut notes);
+        assert_eq!(notes.len(), 1);
+        on_de2(&mut hub, "a", 15, &mut a, notes, 0);
 
         let mut b = world(2);
         enemy(&mut b, 9, "Pusher");
-        b.fleet = hub.exchange("b", "de2", report(&b, 16, vec![]), 0);
+        on_de2(&mut hub, "b", 16, &mut b, Notes::default(), 0);
         // Nothing fires at b: alone, it would stay.
         assert!(Safety::new(1).tick(&b, &profile, 0, &mut Orders::default()));
-        assert!(flees(&b, &profile, 0, 0));
+        assert!(flees(&b, &profile, 0));
         // Past the remember time, no more.
         let late = mins(profile.behaviours.shared_danger.remember_min);
-        assert!(!flees(&b, &profile, late as Unix, late));
+        on_de2(&mut hub, "b", 16, &mut b, Notes::default(), late);
+        assert!(!flees(&b, &profile, late));
         // Off: not run from.
+        on_de2(&mut hub, "b", 16, &mut b, Notes::default(), 0);
         let mut off = profile.clone();
         off.behaviours.shared_danger.enabled = false;
-        assert!(!flees(&b, &off, 0, 0));
+        assert!(!flees(&b, &off, 0));
         // Its own news doesn't feed its own safety: that's the safety's own memory.
         a.ships.get_mut(&9).unwrap().laser_target = None;
-        a.fleet = hub.exchange("a", "de2", report(&a, 15, vec![]), 0);
-        assert!(!flees(&a, &profile, 0, 0));
+        on_de2(&mut hub, "a", 15, &mut a, Notes::default(), 0);
+        assert!(!flees(&a, &profile, 0));
     }
 
     /// The same map id and player id on another game server is another universe: nothing.
@@ -371,26 +430,27 @@ mod tests {
         profile.behaviours.shared_danger.keep_off_kills = 1;
         let mut hub = Hub::default();
         let mut a = world(1);
+        on_de2(&mut hub, "a", 15, &mut a, Notes::default(), 0);
         enemy(&mut a, 9, "Pusher");
         fire(&mut a, 9, 1);
-        let mut news = vec![killed("Pusher")];
-        SharedDanger::default().tell(&mut a, &profile, 0, &mut news);
-        hub.exchange("a", "de2", report(&a, 15, news), 0);
+        let mut notes = telling([killed(&a, "Pusher", 1)]);
+        SharedDanger::default().tell(&a, &profile, 0, &mut notes);
+        on_de2(&mut hub, "a", 15, &mut a, notes, 0);
 
         let mut b = world(2);
         enemy(&mut b, 9, "Pusher");
-        b.fleet = hub.exchange("b", "de1", report(&b, 15, vec![]), 0);
-        assert!(!flees(&b, &profile, 0, 0));
+        exchange(&mut hub, ("b", "de1", 15), &mut b, Notes::default(), 0);
+        assert!(!flees(&b, &profile, 0));
         let mut danger = SharedDanger::default();
-        danger.update(&b, &profile, 0, &mut Safety::new(1));
+        danger.update(&b, &profile, &mut Safety::new(1));
         assert_eq!(danger.steer(&b, &profile, Some(15)), Some(15));
-        assert_eq!(their_deaths(&b.fleet, "Pusher", -1), 0);
+        assert_eq!(deaths(&b), 0);
         // On a's own server, all three.
-        b.fleet = hub.exchange("b", "de2", report(&b, 15, vec![]), 0);
-        assert!(flees(&b, &profile, 0, 0));
-        danger.update(&b, &profile, 0, &mut Safety::new(1));
+        on_de2(&mut hub, "b", 15, &mut b, Notes::default(), 0);
+        assert!(flees(&b, &profile, 0));
+        danger.update(&b, &profile, &mut Safety::new(1));
         assert_eq!(danger.steer(&b, &profile, Some(15)), Some(1));
-        assert_eq!(their_deaths(&b.fleet, "Pusher", -1), 1);
+        assert_eq!(deaths(&b), 1);
     }
 
     /// The kill screen only names the killer: it's known by name when it comes in sight, by
@@ -398,65 +458,83 @@ mod tests {
     #[test]
     fn a_killer_is_known_by_name() {
         let profile = Profile::default();
-        let mut a = world(1);
-        die(&mut a, " Pusher ", 1000);
-        let mut news = Vec::new();
-        let mut danger = SharedDanger::default();
-        danger.tell(&mut a, &profile, 1000, &mut news);
-        danger.tell(&mut a, &profile, 1100, &mut news);
-        assert_eq!(news, [killed("Pusher")]);
         let mut hub = Hub::default();
-        hub.exchange("a", "de2", report(&a, 15, news), 0);
+        let mut a = world(1);
+        on_de2(&mut hub, "a", 15, &mut a, Notes::default(), 0);
+        die(&mut a, " Pusher ", 1000);
+        let mut notes = Notes::default();
+        let mut danger = SharedDanger::default();
+        danger.tell(&a, &profile, 1000, &mut notes);
+        danger.tell(&a, &profile, 1100, &mut notes);
+        assert_eq!(notes.len(), 1);
+        on_de2(&mut hub, "a", 15, &mut a, notes, 0);
+        let told: Vec<_> = (a.hub.on_server().events::<Killed>())
+            .map(|e| (e.value.foe.name(), e.value.died))
+            .collect();
+        assert_eq!(told, [("Pusher", 1000)]);
         let mut b = world(2);
         enemy(&mut b, 9, "pusher");
         enemy(&mut b, 10, "Bystander");
-        b.fleet = hub.exchange("b", "de2", report(&b, 16, vec![]), 0);
-        assert!(flees(&b, &profile, 0, 0));
+        on_de2(&mut hub, "b", 16, &mut b, Notes::default(), 0);
+        assert!(flees(&b, &profile, 0));
         // The bystander alone isn't run from.
         b.ships.remove(&9);
-        assert!(!flees(&b, &profile, 0, 0));
+        assert!(!flees(&b, &profile, 0));
         // Nor an ally that goes by the killer's name.
         ship(&mut b, 9, "Pusher", 1);
-        assert!(!flees(&b, &profile, 0, 0));
+        assert!(!flees(&b, &profile, 0));
     }
 
-    /// A bot started again (a new Crew) while the kill screen is still up doesn't tell the
-    /// death again; a death on the next life is told.
+    /// A bot started again (a new Shared Danger) while the kill screen is still up tells the
+    /// death again, and the hub keeps it once; a death on the next life is another.
     #[test]
     fn a_death_is_told_once_across_bot_restarts() {
         let profile = Profile::default();
+        let mut hub = Hub::default();
         let mut world = world(1);
+        on_de2(&mut hub, "a", 15, &mut world, Notes::default(), 0);
+        let mut tick = |world: &mut World, now| {
+            let mut notes = Notes::default();
+            SharedDanger::default().tell(world, &profile, now, &mut notes);
+            on_de2(&mut hub, "a", 15, world, notes, now);
+            deaths(world)
+        };
         die(&mut world, "Pusher", 1000);
-        let mut news = Vec::new();
-        SharedDanger::default().tell(&mut world, &profile, 1000, &mut news);
-        SharedDanger::default().tell(&mut world, &profile, 1100, &mut news);
+        tick(&mut world, 1000);
+        assert_eq!(tick(&mut world, 1100), 1);
         // The server sends the kill screen again: the same death.
         die(&mut world, "Pusher", 1200);
-        SharedDanger::default().tell(&mut world, &profile, 1200, &mut news);
-        assert_eq!(news.len(), 1);
+        assert_eq!(tick(&mut world, 1200), 1);
         world.death = None;
         die(&mut world, "Pusher", 9000);
-        SharedDanger::default().tell(&mut world, &profile, 9000, &mut news);
-        assert_eq!(news.len(), 2);
+        assert_eq!(tick(&mut world, 9000), 2);
     }
 
     /// A reconnect while dead (a fresh world, the kill screen sent again) is the same death:
-    /// not told again. Back alive, the next death is.
+    /// kept once. Back alive, the next death is another.
     #[test]
     fn a_death_is_told_once_across_a_reconnect() {
         let profile = Profile::default();
+        let mut hub = Hub::default();
+        let mut tick = |world: &mut World, now| {
+            let mut notes = Notes::default();
+            SharedDanger::default().tell(world, &profile, now, &mut notes);
+            on_de2(&mut hub, "a", 15, world, notes, now);
+            deaths(world)
+        };
         let mut old = world(1);
+        tick(&mut old, 0);
         die(&mut old, "Pusher", 1000);
-        let mut news = Vec::new();
-        SharedDanger::default().tell(&mut old, &profile, 1000, &mut news);
+        tick(&mut old, 1000);
         let mut new = World::default();
         new.carry_on(old.carried());
+        new.hero = old.hero.clone();
         die(&mut new, "Pusher", 5000);
-        SharedDanger::default().tell(&mut new, &profile, 5000, &mut news);
-        assert_eq!(news.len(), 1);
+        assert_eq!(tick(&mut new, 5000), 1);
         new.apply(
             &Message::ShipInitializationCommand(ShipInitializationCommand {
                 userId: 1,
+                userName: "hero1".into(),
                 hitPoints: 1000,
                 hitMax: 1000,
                 ..Default::default()
@@ -464,28 +542,35 @@ mod tests {
             6000,
         );
         die(&mut new, "Pusher", 9000);
-        SharedDanger::default().tell(&mut new, &profile, 9000, &mut news);
-        assert_eq!(news.len(), 2);
+        assert_eq!(tick(&mut new, 9000), 2);
     }
 
-    /// One of ours on another side, firing at another of ours, isn't fled.
+    /// One of ours on another side, firing at another of ours, isn't fled, though it was told
+    /// before it was known as ours.
     #[test]
     fn our_own_accounts_arent_fled() {
         let profile = Profile::default();
         let mut hub = Hub::default();
         let mut a = world(1);
+        on_de2(&mut hub, "a", 15, &mut a, Notes::default(), 0);
         enemy(&mut a, 2, "hero2");
         fire(&mut a, 2, 1);
-        let mut news = Vec::new();
-        SharedDanger::default().tell(&mut a, &profile, 0, &mut news);
-        assert_eq!(news.len(), 1);
-        hub.exchange("a", "de2", report(&a, 15, news), 0);
-        hub.exchange("b", "de2", report(&world(2), 15, vec![]), 0);
+        let mut notes = Notes::default();
+        SharedDanger::default().tell(&a, &profile, 0, &mut notes);
+        assert_eq!(notes.len(), 1);
+        on_de2(&mut hub, "a", 15, &mut a, notes, 0);
+        on_de2(&mut hub, "b", 15, &mut world(2), Notes::default(), 0);
+        hub.leave("b");
         let mut c = world(3);
         enemy(&mut c, 2, "hero2");
-        // Long after b's presence lapsed, b's hero is still ours.
-        c.fleet = hub.exchange("c", "de2", report(&c, 15, vec![]), 60_000);
-        assert!(!flees(&c, &profile, 60_000, 60_000));
+        // Long after b stopped, b's hero is still ours.
+        on_de2(&mut hub, "c", 15, &mut c, Notes::default(), 60_000);
+        assert!(!flees(&c, &profile, 60_000));
+        // And not told again, once known.
+        on_de2(&mut hub, "a", 15, &mut a, Notes::default(), 0);
+        let mut notes = Notes::default();
+        SharedDanger::default().tell(&a, &profile, 0, &mut notes);
+        assert!(notes.is_empty());
     }
 
     /// A map where one player killed ours 3 times within 30 minutes is kept off: the home map
@@ -496,17 +581,23 @@ mod tests {
         profile.behaviours.shared_danger.keep_off = true;
         let mut world = world(1);
         let mut hub = Hub::default();
-        let news = vec![killed("Pusher"), killed("Other"), killed("pusher")];
-        hub.exchange("a", "de2", report(&world, 15, news), 0);
-        world.fleet = hub.exchange("b", "de2", Report::default(), 0);
+        on_de2(&mut hub, "a", 15, &mut world, Notes::default(), 0);
+        let notes = telling([
+            killed(&world, "Pusher", 1),
+            killed(&world, "Other", 2),
+            killed(&world, "pusher", 3),
+        ]);
+        on_de2(&mut hub, "a", 15, &mut world, notes, 0);
+        on_de2(&mut hub, "b", 15, &mut world, Notes::default(), 0);
         let mut danger = SharedDanger::default();
         let mut safety = Safety::new(1);
-        danger.update(&world, &profile, 0, &mut safety);
+        danger.update(&world, &profile, &mut safety);
         assert_eq!(danger.steer(&world, &profile, Some(15)), Some(15));
-        let third = vec![killed("PUSHER")];
-        hub.exchange("c", "de2", report(&world, 15, third), 60_000);
-        world.fleet = hub.exchange("b", "de2", Report::default(), 60_000);
-        danger.update(&world, &profile, 60_000, &mut safety);
+        on_de2(&mut hub, "c", 15, &mut world, Notes::default(), 60_000);
+        let third = telling([killed(&world, "PUSHER", 4)]);
+        on_de2(&mut hub, "c", 15, &mut world, third, 60_000);
+        on_de2(&mut hub, "b", 15, &mut world, Notes::default(), 60_000);
+        danger.update(&world, &profile, &mut safety);
         assert_eq!(danger.steer(&world, &profile, Some(15)), Some(1));
         assert_eq!(danger.steer(&world, &profile, Some(16)), Some(16));
         assert_eq!(danger.steer(&world, &profile, None), None);
@@ -517,14 +608,16 @@ mod tests {
         assert_eq!(danger.steer(&world, &off, Some(15)), Some(15));
         // Still within the window, nothing's worked out again; then the first two age out: one
         // left.
-        danger.update(&world, &profile, 60_001, &mut safety);
+        on_de2(&mut hub, "b", 15, &mut world, Notes::default(), 60_001);
+        danger.update(&world, &profile, &mut safety);
         assert!(danger.keeps_off(&profile, 15));
-        let later = mins(30u32) as Unix;
-        danger.update(&world, &profile, later, &mut safety);
+        let later = mins(30u32);
+        on_de2(&mut hub, "b", 15, &mut world, Notes::default(), later);
+        danger.update(&world, &profile, &mut safety);
         assert_eq!(danger.steer(&world, &profile, Some(15)), Some(15));
         // Fewer kills needed: worked out again at once.
         profile.behaviours.shared_danger.keep_off_kills = 1;
-        danger.update(&world, &profile, later, &mut safety);
+        danger.update(&world, &profile, &mut safety);
         assert!(danger.keeps_off(&profile, 15));
     }
 
@@ -536,29 +629,17 @@ mod tests {
         let mut hub = Hub::default();
         let mut world = world(1);
         enemy(&mut world, 9, "Pusher");
-        world.fleet = hub.exchange("a", "de2", report(&world, 15, vec![]), 0);
+        on_de2(&mut hub, "a", 15, &mut world, Notes::default(), 0);
         let remembered = |server: &str, hub: &mut Hub, world: &mut World| {
             let mut danger = SharedDanger::default();
             let mut safety = Safety::new(1);
-            danger.update(world, &profile, 0, &mut safety);
+            danger.update(world, &profile, &mut safety);
             safety.remember(9, 60_000);
-            world.fleet = hub.exchange("a", server, report(world, 15, vec![]), 0);
-            danger.update(world, &profile, 0, &mut safety);
+            exchange(hub, ("a", server, 15), world, Notes::default(), 0);
+            danger.update(world, &profile, &mut safety);
             !safety.tick(world, &profile, 100, &mut Orders::default())
         };
         assert!(remembered("de2", &mut hub, &mut world));
         assert!(!remembered("de1", &mut hub, &mut world));
-    }
-
-    #[test]
-    fn their_deaths_are_the_others_kills_by_that_player_since() {
-        let mut hub = Hub::default();
-        let others = vec![killed("Pusher"), killed("Other")];
-        hub.exchange("a", "de2", report(&world(1), 15, others), 1000);
-        let mine = vec![killed("Pusher")];
-        hub.exchange("b", "de2", report(&world(2), 15, mine), 2000);
-        let view = hub.exchange("b", "de2", Report::default(), 3000);
-        assert_eq!(their_deaths(&view, " pusher", 0), 1);
-        assert_eq!(their_deaths(&view, "pusher", 1000), 0);
     }
 }
