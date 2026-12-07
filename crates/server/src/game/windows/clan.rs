@@ -51,15 +51,32 @@ fn clan_block(world: &World, right: &str, now: Ms) -> Option<String> {
     if !record.has_right(me, right) {
         return Some(format!("Lacks '{right}'"));
     }
+    busy(world, now)
+}
+
+/// The action awaiting its answer, if any, worded.
+fn busy(world: &World, now: Ms) -> Option<String> {
     world.clan.awaiting(now).map(|ask| {
         use crate::game::clan::Ask;
         match ask {
             Ask::Kick(_) => "A removal is already awaiting the server",
+            Ask::Leave => "Leaving is already awaiting the server",
             Ask::Payout(_) => "A payout is already awaiting the server",
             Ask::Accept(_) | Ask::Decline(_) => "A decision is already awaiting the server",
         }
         .into()
     })
+}
+
+/// Why this account can't leave its clan now: none read, it leads it, or an action is awaited.
+fn leave_block(world: &World, now: Ms) -> Option<String> {
+    let Some(record) = world.clan.record.as_ref().filter(|_| !clanless(world)) else {
+        return Some("Not in a clan".into());
+    };
+    if world.hero_is(record.leader_id) {
+        return Some("The leader can't leave".into());
+    }
+    busy(world, now)
 }
 
 fn clan_may(world: &World, right: &str, now: Ms) -> Result<(), String> {
@@ -107,6 +124,21 @@ pub(super) fn clan(page: &mut WindowPage, world: &World, now: Ms) {
         ..Kpi::new("Credits", "")
     });
     page.kpis.push(Kpi::new("Tax rate", format!("{}%", c.tax)));
+    page.actions.push(
+        plain("Leave clan", ClanAction::Leave)
+            .off(leave_block(world, now))
+            .confirm(format!(
+                "Leave [{}] {}? Joining another clan is blocked for 48 hours.",
+                c.tag, c.name
+            )),
+    );
+    if world.clan.awaiting(now) == Some(crate::game::clan::Ask::Leave) {
+        page.notice = Some("Leaving the clan…".into());
+    } else if let Some((text, false, _)) = &world.clan.last
+        && text.starts_with(crate::game::clan::LEAVE_REFUSED)
+    {
+        page.notice = Some(format!("The server {text}"));
+    }
     page.sections
         .push(Section::new("", cards(1), vec![card], ""));
     if !c.description.is_empty() {
@@ -193,9 +225,8 @@ pub(super) fn clan_members(page: &mut WindowPage, world: &World, now: Ms) {
             .confirm(format!("Pay {} out of the clan treasury?", m.name));
             let kick = menu("Kick member", ClanAction::Kick { user: m.user_id })
                 .off(kick_block.clone().or_else(|| {
-                    (m.user_id == me).then(|| {
-                        "That's this account: leaving the clan isn't done from here".into()
-                    })
+                    (m.user_id == me)
+                        .then(|| "That's this account: Leave clan is on General Info".into())
                 }))
                 .confirm(format!(
                     "Kick {} from the clan? They would have to apply again.",
@@ -629,12 +660,19 @@ pub(super) fn act(
         A::Kick { user } => {
             clan_may(world, crate::game::clan::FIRE, now)?;
             if world.hero_is(user) {
-                return Err("That's this account: leaving the clan isn't done from here".into());
+                return Err("That's this account: Leave clan is on General Info".into());
             }
             let record = world.clan.record.as_ref().ok_or("Refresh first")?;
             record.member(user).ok_or("Select a member")?;
             world.clan.asked = Some((crate::game::clan::Ask::Kick(user), now));
             orders.requests.push(crate::game::clan::kick(user));
+        }
+        A::Leave => {
+            if let Some(why) = leave_block(world, now) {
+                return Err(why);
+            }
+            world.clan.asked = Some((crate::game::clan::Ask::Leave, now));
+            orders.requests.push(crate::game::clan::leave());
         }
         A::Payout {
             user,
@@ -757,6 +795,67 @@ mod tests {
         );
         let sent = act_at(pay, &mut world, 10_000).unwrap().requests;
         assert!(matches!(&sent[..], [Message::PayoutClanRequest(p)] if p.reason == "fuel"));
+    }
+
+    #[test]
+    fn this_account_leaves_its_clan_after_a_question() {
+        let leave = |world: &World, now| {
+            let v = view(GameWindow::Clan, world, None, &context(), now);
+            let act = (v.page.actions.iter()).find(|a| a.label == "Leave clan");
+            (act.cloned(), v.page.notice)
+        };
+        let mut world = in_clan(&[]);
+        let (act, _) = leave(&world, 0);
+        let act = act.unwrap();
+        assert_eq!(act.disabled, None);
+        assert!(act.confirm.unwrap().contains("48 hours"));
+        let sent = act_at(ClanAction::Leave, &mut world, 0).unwrap().requests;
+        assert!(matches!(&sent[..], [Message::LeaveClanRequest(_)]));
+        // One at a time; the page says it's on its way.
+        assert_eq!(
+            act_at(ClanAction::Leave, &mut world, 1_000),
+            Err("Leaving is already awaiting the server".into())
+        );
+        assert_eq!(leave(&world, 1_000).1.as_deref(), Some("Leaving the clan…"));
+        // Refused: the server's reason shows, and it may be tried again.
+        let refused = orbiter_protocol::LeaveClanCommand {
+            success: false,
+            errorMsg: Some(Box::new(orbiter_protocol::BaseStackCommand {
+                stringBasekey: "clan_errmsg_leave_at_station".into(),
+                ..Default::default()
+            })),
+        };
+        world.apply(&Message::LeaveClanCommand(refused), 2_000);
+        assert_eq!(
+            leave(&world, 2_000).1.as_deref(),
+            Some("The server refused: leaving the clan clan_errmsg_leave_at_station")
+        );
+        act_at(ClanAction::Leave, &mut world, 3_000).unwrap();
+        // Out: no clan, the hero's too, and nothing more to leave.
+        let left = orbiter_protocol::LeaveClanCommand {
+            success: true,
+            errorMsg: None,
+        };
+        world.apply(&Message::LeaveClanCommand(left), 4_000);
+        assert_eq!(world.hero.as_ref().unwrap().clan_id, 0);
+        let v = view(GameWindow::Clan, &world, None, &context(), 4_000);
+        assert!(v.page.actions.is_empty());
+        assert_eq!(
+            act_at(ClanAction::Leave, &mut world, 5_000),
+            Err("Not in a clan".into())
+        );
+    }
+
+    #[test]
+    fn the_leader_can_t_leave() {
+        let mut world = in_clan(&[]);
+        world.clan.record.as_mut().unwrap().leader_id = 7;
+        let v = view(GameWindow::Clan, &world, None, &context(), 0);
+        let act = (v.page.actions.iter())
+            .find(|a| a.label == "Leave clan")
+            .unwrap();
+        assert_eq!(act.disabled.as_deref(), Some("The leader can't leave"));
+        assert!(act_at(ClanAction::Leave, &mut world, 0).is_err());
     }
 
     #[test]

@@ -879,6 +879,9 @@ pub enum ClanAction {
     /// Removes a member (`DeleteClanMemberRequest`).
     #[serde(rename = "clanKick")]
     Kick { user: i32 },
+    /// This account leaves its clan (`LeaveClanRequest`).
+    #[serde(rename = "clanLeave")]
+    Leave,
     /// Pays a member out of the clan treasury, `reason` in the tax log.
     #[serde(rename = "clanPayout")]
     Payout {

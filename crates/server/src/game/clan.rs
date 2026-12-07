@@ -1,6 +1,6 @@
 //! The clan as the game tells of it: the clan record (info, members, ranks, news, diplomacy,
-//! applications; kick, payout, accept, remove), the bases overview and their log, and the search
-//! (find a clan, apply). All in-game packets; none of it is pushed, so each is asked for.
+//! applications; kick, payout, accept, remove, leave), the bases overview and their log, and the
+//! search (find a clan, apply). All in-game packets; none of it is pushed, so each is asked for.
 //!
 //! The game client asks for the record (`LoginInitClanRequest`) each time its clan window's
 //! info tab shows, and nothing else for it: the server answers with the whole record
@@ -58,6 +58,8 @@ pub struct Clan {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ask {
     Kick(i32),
+    /// This account leaving its clan.
+    Leave,
     Payout(i32),
     Accept(i32),
     Decline(i32),
@@ -499,6 +501,9 @@ fn members<T: std::ops::Deref<Target = orbiter_protocol::ClanMemberInfoCommand>>
         .collect()
 }
 
+/// How [`Clan::last`] starts when the server refused to let this account leave.
+pub const LEAVE_REFUSED: &str = "refused: leaving the clan";
+
 /// The server's reason for a refusal, as its text key.
 fn reason(error: Option<&orbiter_protocol::BaseStackCommand>) -> String {
     error.map_or_else(String::new, |e| e.stringBasekey.clone())
@@ -613,6 +618,24 @@ impl Clan {
                 } else {
                     let why = reason(c.errorMsg.as_deref());
                     self.answered(format!("refused: removing {who} {why}"), false, now);
+                }
+            }
+            // Out of the clan: the server says so again with `LoginInitMyApplyCommand` (seen on
+            // OpenOrbit), and joining another is blocked for 48 hours (`clan_user_2dayblock`).
+            Message::LeaveClanCommand(c) => {
+                if c.success {
+                    self.record = None;
+                    self.bases = None;
+                    self.log = None;
+                    self.clanless = true;
+                    self.answered("left the clan".into(), true, now);
+                } else {
+                    let why = reason(c.errorMsg.as_deref());
+                    self.answered(
+                        format!("{LEAVE_REFUSED} {why}").trim_end().into(),
+                        false,
+                        now,
+                    );
                 }
             }
             Message::ApplyAcceptCommand(c) => {
@@ -735,6 +758,10 @@ pub fn kick(user_id: i32) -> Message {
     Message::DeleteClanMemberRequest(orbiter_protocol::DeleteClanMemberRequest {
         removeUserID: user_id,
     })
+}
+
+pub fn leave() -> Message {
+    Message::LeaveClanRequest(orbiter_protocol::LeaveClanRequest {})
 }
 
 pub fn payout(user_id: i32, amount: i32, reason: String) -> Message {
@@ -1130,6 +1157,7 @@ mod tests {
             (2, 500, "fuel")
         );
         assert!(matches!(kick(2), Message::DeleteClanMemberRequest(k) if k.removeUserID == 2));
+        assert!(matches!(leave(), Message::LeaveClanRequest(_)));
         assert!(matches!(accept(9), Message::ApplyAcceptRequest(a) if a.applyId == 9));
         assert!(matches!(decline(9), Message::ApplyDeclineRequest(a) if a.applyId == 9));
         assert!(

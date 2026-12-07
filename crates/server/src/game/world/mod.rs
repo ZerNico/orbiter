@@ -3032,6 +3032,34 @@ mod view_tests {
     }
 
     #[test]
+    fn a_clan_change_moves_the_hero_or_a_ship() {
+        let mut world = World::default();
+        world.apply(&hero(5), 0);
+        spawn(
+            &mut world,
+            ShipCreateCommand {
+                userId: 8,
+                clanId: 5,
+                ..Default::default()
+            },
+        );
+        let changed = |user, clan: i32, tag: &str| {
+            Message::ClanTagChangedCommand(ClanTagChangedCommand {
+                userId: user,
+                clanId: clan,
+                clanTag: tag.into(),
+            })
+        };
+        world.apply(&changed(7, 0, ""), 0);
+        world.apply(&changed(8, 6, "NEW"), 0);
+        assert_eq!(world.hero.as_ref().unwrap().clan_id, 0);
+        assert_eq!(
+            (world.ships[&8].clan_id, world.ships[&8].clan_tag.as_str()),
+            (6, "NEW")
+        );
+    }
+
+    #[test]
     fn shows_the_ship_its_effects_timers_locator_and_log() {
         let mut world = World::default();
         world.apply(&hero(0), 0);

@@ -3,4 +3,4 @@
 /**
  * The clan.
  */
-export type ClanAction = { "type": "clanStations" } | { "type": "clanRefresh" } | { "type": "clanLog", more: boolean, } | { "type": "clanKick", user: number, } | { "type": "clanPayout", user: number, amount: number, reason: string, } | { "type": "clanAccept", apply: number, } | { "type": "clanDecline", apply: number, } | { "type": "clanSearch", lookup: string, } | { "type": "clanApply", clan: number, };
+export type ClanAction = { "type": "clanStations" } | { "type": "clanRefresh" } | { "type": "clanLog", more: boolean, } | { "type": "clanKick", user: number, } | { "type": "clanLeave" } | { "type": "clanPayout", user: number, amount: number, reason: string, } | { "type": "clanAccept", apply: number, } | { "type": "clanDecline", apply: number, } | { "type": "clanSearch", lookup: string, } | { "type": "clanApply", clan: number, };

@@ -81,6 +81,22 @@ impl World {
                     },
                 );
             }
+            // A ship's clan changed: joined, left, renamed. The hero's too.
+            Message::ClanTagChangedCommand(c) => {
+                if let Some(hero) = self.hero.as_mut().filter(|h| h.user_id == c.userId) {
+                    hero.clan_id = c.clanId;
+                    hero.clan_tag.clone_from(&c.clanTag);
+                } else if let Some(ship) = self.ships.get_mut(&c.userId) {
+                    ship.clan_id = c.clanId;
+                    ship.clan_tag.clone_from(&c.clanTag);
+                }
+            }
+            Message::LeaveClanCommand(c) if c.success => {
+                if let Some(hero) = &mut self.hero {
+                    hero.clan_id = 0;
+                    hero.clan_tag.clear();
+                }
+            }
             // Who fires lasers at whom, until they stop (`uid` the attacker).
             Message::AttackLaserRunCommand(run) => {
                 if let Some(ship) = self.ships.get_mut(&run.attackerId) {
