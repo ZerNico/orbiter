@@ -434,6 +434,11 @@ impl Safety {
         *at = (*at).max(until);
     }
 
+    /// Every enemy remembered forgotten: ids from another game server mean other players.
+    pub fn forget(&mut self) {
+        self.remembered.clear();
+    }
+
     /// No repair escape now, fleeing enemies only (the Ore Seller holds
     /// it while selling); renewed every tick, it lapses after 2 s.
     pub fn skip_hp_repair(&mut self, now: Ms) {
@@ -461,6 +466,7 @@ impl Safety {
         let Some(hero) = &world.hero else {
             return true;
         };
+        self.remembered.retain(|_, until| now < *until);
         let hp = hero.hitpoints;
         if self.hp.is_some_and(|before| hp < before) {
             self.hp_fell_at = Some(now);
@@ -517,7 +523,7 @@ impl Safety {
             let repair = tier == Escaping::Repair
                 || (tier == Escaping::Waiting && !self.hp_repair_skipped(now));
             let stay = place.jump == JumpMode::AlwaysOtherSide || repair;
-            match self.jump(world, &place, now, stay, repair, orders) {
+            match self.jump(world, profile, &place, now, (stay, repair), orders) {
                 Some(held) => return held,
                 None => return self.given_up(),
             }
@@ -541,7 +547,7 @@ impl Safety {
         let jumping = self.jump_try.is_some_and(|(at, _)| at == place.at());
         let repair = !self.hp_repair_skipped(now);
         if place.portal && place.jump != JumpMode::Never && ((losing && repair) || jumping) {
-            match self.jump(world, &place, now, true, true, orders) {
+            match self.jump(world, profile, &place, now, (true, true), orders) {
                 Some(held) => return held,
                 None => return self.given_up(),
             }
@@ -586,10 +592,10 @@ impl Safety {
     fn jump(
         &mut self,
         world: &World,
+        profile: &Profile,
         place: &Place,
         now: Ms,
-        stay: bool,
-        repair: bool,
+        (stay, repair): (bool, bool),
         orders: &mut Orders,
     ) -> Option<bool> {
         let here = world.hero_at(now)?;
@@ -606,10 +612,13 @@ impl Safety {
             orders.jump = true;
             self.jumped_at = Some(now);
             if let Some(from) = world.map_id {
+                // No longer than its own memory would wait: the fleet's, kept longer for
+                // fleeing on sight, doesn't stretch the wait.
+                let own = now + secs(profile.running.remember_enemies_s);
                 let until = (self.remembered.values().copied())
                     .filter(|&until| until > now)
                     .max()
-                    .unwrap_or(0);
+                    .map_or(0, |until| until.min(own));
                 self.far_side.get_or_insert(FarSide {
                     from,
                     stay,

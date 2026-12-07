@@ -41,6 +41,8 @@ pub struct Presence {
     pub group_leader: Option<i32>,
     /// The group gate its module goes for, and the stage it's on (0: not in yet).
     pub gate: Option<(BoardGate, i32)>,
+    /// Its bot runs its module (not paused, not logging out).
+    pub running: bool,
 }
 
 /// Something that happened to an account, told once.
@@ -51,14 +53,24 @@ pub enum News {
     Attacked(Player),
     /// A player killed it.
     Killed(Player),
+    /// Its Anti Push acted on a player (who killed it, with the others' kills, too often): the
+    /// kills told before are counted.
+    Pushed(Player),
 }
 
 impl News {
+    /// The player it's about.
+    pub fn player(&self) -> &Player {
+        match self {
+            News::Attacked(p) | News::Killed(p) | News::Pushed(p) => p,
+        }
+    }
+
     /// How long the fleet keeps it.
     fn kept(&self) -> Unix {
         match self {
             News::Attacked(_) => ATTACKED_KEPT,
-            News::Killed(_) => KILLED_KEPT,
+            News::Killed(_) | News::Pushed(_) => KILLED_KEPT,
         }
     }
 }
@@ -67,7 +79,7 @@ impl News {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Player {
     pub id: Option<i32>,
-    pub name: String,
+    name: String,
     key: String,
 }
 
@@ -78,6 +90,10 @@ impl Player {
             name: name.trim().to_owned(),
             key: name_key(name),
         }
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
     }
 
     /// Its name as compared: trimmed, lower case.
@@ -121,7 +137,7 @@ struct Snapshot {
     /// Its accounts, by account id.
     mates: Vec<Mate>,
     /// Its news, oldest first, none about our own heroes.
-    news: Vec<Told>,
+    news: Vec<Arc<Told>>,
 }
 
 /// The fleet as an account sees it: its game server's, read by [`Scope`]. [`Self::others`]
@@ -149,12 +165,24 @@ impl View {
 
     /// What happened within `scope`, oldest first, to the account itself too.
     pub fn news(&self, scope: Scope) -> impl Iterator<Item = &Told> {
-        (self.shared.news.iter()).filter(move |t| self.within(scope, t.map))
+        (self.shared.news.iter())
+            .map(|t| &**t)
+            .filter(move |t| self.within(scope, t.map))
     }
 
     /// What happened to the other accounts within `scope`.
     pub fn others_news(&self, scope: Scope) -> impl Iterator<Item = &Told> {
         self.news(scope).filter(|t| t.account != self.me)
+    }
+
+    /// What the account itself told, within `scope`.
+    pub fn own_news(&self, scope: Scope) -> impl Iterator<Item = &Told> {
+        self.news(scope).filter(|t| t.account == self.me)
+    }
+
+    /// The game server it's of (none: on none).
+    pub fn server(&self) -> &str {
+        &self.server
     }
 
     fn within(&self, scope: Scope, map: Option<u32>) -> bool {
@@ -174,7 +202,7 @@ struct Posted {
 #[derive(Default)]
 struct Server {
     presence: HashMap<String, Posted>,
-    news: VecDeque<Told>,
+    news: VecDeque<Arc<Told>>,
     /// Our heroes here, by user id and name key: ours for good, so news about them is dropped.
     ours: HashSet<i32>,
     our_names: HashSet<String>,
@@ -198,7 +226,7 @@ impl Server {
         self.presence.retain(|_, p| now - p.at < PRESENCE_LAPSE);
         if self.next_out.is_some_and(|at| now >= at) {
             self.news.retain(|t| now < out(t));
-            self.next_out = self.news.iter().map(out).min();
+            self.next_out = self.news.iter().map(|t| out(t)).min();
         }
         if (self.presence.len(), self.news.len()) != before {
             self.changed();
@@ -226,8 +254,7 @@ impl Server {
     }
 
     fn tell(&mut self, told: Told) {
-        let (News::Attacked(by) | News::Killed(by)) = &told.news;
-        if self.ours(by) {
+        if self.ours(told.news.player()) {
             return;
         }
         // An attack told again renews the one before.
@@ -235,7 +262,7 @@ impl Server {
             (self.news).retain(|t| !(t.account == told.account && t.news == told.news));
         }
         self.next_out = Some(self.next_out.map_or(out(&told), |at| at.min(out(&told))));
-        self.news.push_back(told);
+        self.news.push_back(Arc::new(told));
         if self.news.len() > NEWS_MAX {
             self.news.pop_front();
         }
@@ -255,10 +282,7 @@ impl Server {
         mates.sort_by(|a, b| a.account.cmp(&b.account));
         // News told before its hero was known as ours.
         let news = (self.news.iter())
-            .filter(|t| {
-                let (News::Attacked(by) | News::Killed(by)) = &t.news;
-                !self.ours(by)
-            })
+            .filter(|t| !self.ours(t.news.player()))
             .cloned()
             .collect();
         let snapshot = Arc::new(Snapshot { mates, news });
@@ -353,6 +377,7 @@ mod tests {
                 map: Some(map),
                 group_leader: None,
                 gate: None,
+                running: true,
             }),
             news,
         }

@@ -278,7 +278,9 @@ pub(super) fn tick_once(
     now: game::world::Ms,
 ) -> (Vec<orbiter_protocol::Message>, bool) {
     let world = &mut play.events.world();
-    game::bot::report(crew, module.as_ref(), world, &play.profile, now);
+    let running = play.running && !play.logging_out;
+    let clocks = (running, play.rotation.wall);
+    game::bot::fleet_tick(crew, module.as_ref(), world, &play.profile, clocks, now);
     // A captcha has the ship before a logout or with the bot stopped too; running, the bot's
     // tick has it first.
     if (play.logging_out || !play.running)
@@ -501,6 +503,8 @@ impl Fleet {
                 let mut crew = game::bot::Crew::new(seed);
                 let mut logout: Option<game::behaviours::logout::Logout> = None;
                 let mut deaths = game::death_log::DeathLog::default();
+                // The game server the last tick's report was made on.
+                let mut made_on: Option<String> = None;
                 let mut tick = tokio::time::interval(BOT_TICK);
                 tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
                 loop {
@@ -509,7 +513,8 @@ impl Fleet {
                         return;
                     };
                     let report = std::mem::take(&mut crew.report);
-                    let Some(mut play) = fleet.bot_game(&id, report) else {
+                    let Some(mut play) = fleet.bot_game(&id, (made_on.as_deref(), report)) else {
+                        made_on = None;
                         drop(fleet);
                         tokio::time::sleep(BOT_IDLE_TICK).await;
                         continue;
@@ -530,6 +535,7 @@ impl Fleet {
                         }
                     }
                     let connection = play.connection;
+                    made_on = Some(play.fleet.server().to_owned());
                     let events = Arc::clone(&play.events);
                     if joined != Some(connection) {
                         joined = Some(connection);
@@ -684,8 +690,13 @@ impl Fleet {
 
     /// What a bot plays with: only while the account is in the game, and running or logging
     /// out, or stopped for a jump by hand, Keep firing while paused or the PvP Helper's Attack
-    /// with bot paused. `report`: what it tells the fleet now.
-    pub(super) fn bot_game(&self, id: &str, report: game::fleet::Report) -> Option<BotGame> {
+    /// with bot paused. `report`: what it tells the fleet now, and the game server it was made
+    /// on (see [`State::exchange`]).
+    pub(super) fn bot_game(
+        &self,
+        id: &str,
+        report: (Option<&str>, game::fleet::Report),
+    ) -> Option<BotGame> {
         let mut state = self.state.lock().unwrap();
         let wall = unix_ms();
         state.lapse_instead(id, wall);

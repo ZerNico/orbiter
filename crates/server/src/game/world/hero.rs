@@ -28,6 +28,7 @@ impl World {
                 // Back, after a revive say.
                 if init.hitPoints > 0 {
                     self.death = None;
+                    self.death_told = false;
                 }
                 // Arriving anew, the P.E.T. is in until the server says.
                 self.pet.active = false;
@@ -124,7 +125,7 @@ impl World {
                     cause: cause_name(kill),
                     options: revive_options(&kill.options, now),
                     // A kill screen sent again is the same death.
-                    told: self.death.as_ref().is_some_and(|d| d.told),
+                    told: self.death.as_ref().is_some_and(|d| d.told) || self.death_told,
                 });
                 if let Some(hero) = &mut self.hero {
                     hero.hitpoints = 0;

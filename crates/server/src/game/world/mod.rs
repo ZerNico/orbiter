@@ -391,6 +391,9 @@ pub struct World {
     /// The hero was destroyed and isn't back yet (`KillScreenPostCommand`, or its own
     /// `ShipDestroyedCommand`).
     pub death: Option<Death>,
+    /// The last connection left the hero dead with its death told: a kill screen sent again
+    /// on this one is the same death (see [`Death::told`]).
+    pub death_told: bool,
     /// On a hangar facility: the equipment can be changed (`EquipReadyCommand`).
     pub equip_ready: bool,
     /// The ships' ids by loot id, and the one flown (`HangarShipsCommand`), since when.

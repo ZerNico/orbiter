@@ -70,10 +70,14 @@ impl Board {
         Self(entries)
     }
 
-    /// The board of the account's game server: it and the others there going for a group gate.
+    /// The board of the account's game server: it and the others there whose bot runs a group
+    /// gate's module.
     pub fn of(view: &View) -> Self {
+        // A paused or logging-out account isn't going for its gate: off the board, never its
+        // leader.
         let entries = (view.me().into_iter())
             .chain(view.others(Scope::Server))
+            .filter(|m| m.presence.running)
             .filter_map(|m| {
                 let (gate, stage) = m.presence.gate?;
                 Some(BoardEntry {
@@ -956,6 +960,7 @@ mod tests {
                 map: Some(200),
                 group_leader: Some(9),
                 gate,
+                running: true,
             }),
             news: Vec::new(),
         };
@@ -973,6 +978,30 @@ mod tests {
             ("hero9", 2, 200)
         );
         assert_eq!(mine.group_leader, 9);
+    }
+
+    /// A paused (or logging-out) account with a gate's module isn't on the board, so it never
+    /// leads it, though its id is the lowest.
+    #[test]
+    fn a_paused_account_is_off_the_board() {
+        use crate::game::fleet::{Hub, Presence, Report};
+        let report = |user_id, running| Report {
+            presence: Some(Presence {
+                name: format!("hero{user_id}"),
+                user_id,
+                map: Some(200),
+                group_leader: None,
+                gate: Some((BoardGate::Hades, 0)),
+                running,
+            }),
+            news: Vec::new(),
+        };
+        let mut hub = Hub::default();
+        hub.exchange("paused", "de2", report(1, false), 0);
+        let view = hub.exchange("running", "de2", report(7, true), 0);
+        let board = Board::of(&view);
+        let ids: Vec<_> = board.0.iter().map(|e| (e.user_id, e.leader)).collect();
+        assert_eq!(ids, [(7, true)]);
     }
 
     #[test]

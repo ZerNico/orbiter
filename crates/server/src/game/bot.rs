@@ -88,7 +88,7 @@ use super::tasks::Tasks;
 use super::tasks::clan_credits::ClanOrder;
 use super::tasks::skylab::SkylabOrder;
 use super::travel::Travel;
-use super::world::{Ms, Skylab, World};
+use super::world::{Ms, Skylab, Unix, World};
 use crate::api::Recovery;
 use crate::api::{LoadoutTemplate, ModuleKind, Profile, RotationView, ShipMode};
 use crate::game::geometry::distance;
@@ -678,10 +678,19 @@ impl Crew {
     }
 }
 
-/// What the account tells the fleet this tick, on every path a bot ticks (running, paused,
-/// logging out): its presence (its hero, map and group, and its module's group gate and stage),
-/// and its news.
-pub fn report(crew: &mut Crew, module: &dyn Module, world: &mut World, profile: &Profile, now: Ms) {
+/// The account and the fleet, once a tick on every path a bot ticks (running, paused, logging
+/// out), before anything else: what it tells the fleet (its presence, with its module's group
+/// gate and stage and whether it runs, and its news), and the fleet's danger read into the
+/// safety, which every path runs. `running`: the module runs (not paused, not logging out);
+/// `wall`: now, on the fleet's clock.
+pub fn fleet_tick(
+    crew: &mut Crew,
+    module: &dyn Module,
+    world: &mut World,
+    profile: &Profile,
+    (running, wall): (bool, Unix),
+    now: Ms,
+) {
     crew.report.presence = world
         .hero
         .as_ref()
@@ -691,8 +700,12 @@ pub fn report(crew: &mut Crew, module: &dyn Module, world: &mut World, profile: 
             map: world.map_id,
             group_leader: world.group.as_ref().map(|g| g.leader),
             gate: module.board(world),
+            running,
         });
-    (crew.shared_danger).tell(world, profile, now, &mut crew.report.news);
+    let danger = &mut crew.shared_danger;
+    danger.tell(world, profile, now, &mut crew.report.news);
+    danger.update(world, profile, wall, &mut crew.safety);
+    danger.warn(world, profile, wall, now, &mut crew.safety);
 }
 
 /// One bot tick: the safety first, which takes the ship when the hull is low or an enemy is after
@@ -716,7 +729,7 @@ pub fn tick(
     }
     (crew.auto_range).tick(world, profile.behaviours.auto_range, now);
     crew.anti_push
-        .note_death(world, profile, rotation.wall, now);
+        .note_death(world, profile, rotation.wall, now, &mut crew.report.news);
     crew.pvp_defense.note_death(world, profile, now);
     clan_credits(crew, world, profile, (now, rotation.local), &mut orders);
     crew.revive.strike_and_exit = module.strike_and_exit(world);
@@ -782,11 +795,10 @@ pub fn tick(
         ModuleKind::Palladium => palladium::travel_target(world, profile, now),
         _ => module.travel(world, profile, atlas, now),
     };
-    crew.shared_danger.update(world);
     let target = if in_gate {
         target
     } else {
-        (crew.shared_danger).steer(world, profile, rotation.wall, target)
+        (crew.shared_danger).steer(world, profile, target)
     };
     world.detail = None;
     let captcha = crew.captcha.tick(world, profile, now, &mut orders);
@@ -797,7 +809,6 @@ pub fn tick(
     // Safety first, then the working map, then the job; each in its ship config and formation:
     // fleeing and travelling in the run config, roaming and collecting in the roam config,
     // repairing in the repair config.
-    (crew.shared_danger).warn(world, profile, rotation.wall, now, &mut crew.safety);
     // A captcha first: nothing else flies or fires meanwhile.
     // The PvP Helper as the module: its idle part runs too.
     let idle_module = profile.module == ModuleKind::PvpHelper;
@@ -828,7 +839,7 @@ pub fn tick(
         });
         // Through a portal and back again.
         if let Some(map) = crew.safety.returning() {
-            if crew.shared_danger.keeps_off(profile, rotation.wall, map) {
+            if crew.shared_danger.keeps_off(profile, map) {
                 crew.safety.stay_here("Shared danger: keeping off");
             } else {
                 world.detail = Some(format!("Returning to {}", super::world::map_name(map)));
@@ -1911,13 +1922,20 @@ mod logout_tests {
         let profile = Profile::default();
         let mut crew = Crew::new(1);
         let module = module(ModuleKind::default(), 1);
-        report(&mut crew, module.as_ref(), &mut world, &profile, 1000);
+        fleet_tick(
+            &mut crew,
+            module.as_ref(),
+            &mut world,
+            &profile,
+            (false, 0),
+            1000,
+        );
         let mut logout = crate::game::behaviours::logout::Logout::new(false);
         logout_tick(&mut crew, &mut logout, &mut world, &profile, 1000);
         let presence = crew.report.presence.as_ref().map(|p| (p.user_id, p.map));
         assert_eq!(presence, Some((7, Some(15))));
         assert!(
-            matches!(&crew.report.news[..], [crate::game::fleet::News::Killed(by)] if by.name == "Pusher")
+            matches!(&crew.report.news[..], [crate::game::fleet::News::Killed(by)] if by.name() == "Pusher")
         );
     }
 

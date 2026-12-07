@@ -1979,6 +1979,7 @@ impl Fleet {
     /// Account `id`, no longer saved, forgotten at runtime too.
     fn removed(&self, state: &mut State, id: String) {
         state.live.remove(&id);
+        state.hub.leave(&id);
         state.windows.remove(&id);
         self.viewers.lock().unwrap().remove(&id);
         if state.gates.remove(&id).is_some() {
@@ -2000,20 +2001,25 @@ impl Fleet {
 impl State {
     /// The account's report to the fleet in (see [`game::fleet::Hub::exchange`]), the fleet as
     /// it sees it on its game server out. On no game server (no session): off the fleet, seeing
-    /// nothing.
+    /// nothing. `made_on`: the game server the report was made on; one made on another than the
+    /// session's now is dropped, its presence and news being of that one.
     fn exchange(
         &mut self,
         id: &str,
-        report: game::fleet::Report,
+        (made_on, report): (Option<&str>, game::fleet::Report),
         wall: i64,
     ) -> std::sync::Arc<game::fleet::View> {
         let server = (self.live.get(id))
             .and_then(|l| l.session.as_ref())
             .map(|(server, _)| server.clone());
-        match server {
-            Some(server) => (self.hub).exchange(id, &server, report, wall),
-            None => self.hub.leave(id),
-        }
+        let Some(server) = server else {
+            return self.hub.leave(id);
+        };
+        let report = match made_on {
+            Some(made_on) if made_on != server => game::fleet::Report::default(),
+            _ => report,
+        };
+        (self.hub).exchange(id, &server, report, wall)
     }
 
     /// The profile `account` flies on now, and its name: Auto Rotation's, an event's, the
@@ -3033,6 +3039,36 @@ mod tests {
         fleet.call(Call::CreateAccount { account }).unwrap();
     }
 
+    /// A report made on another game server than the session's now (it moved meanwhile) is
+    /// dropped: its news is of that one.
+    #[tokio::test]
+    async fn a_report_made_on_another_game_server_is_dropped() {
+        use game::fleet::{News, Player, Report, Scope};
+        let dir = TestDir::new();
+        let fleet = fleet_at(&dir).await;
+        let id = create(&fleet, password(Some("pw"), AccountOptions::default()));
+        fleet.call(Call::ConnectAccount { id: id.clone() }).unwrap();
+        assert_eq!(settled(&fleet, &id).await.status, AccountStatus::Online);
+        let server = {
+            let state = fleet.state.lock().unwrap();
+            state.live[&id].session.as_ref().unwrap().0.clone()
+        };
+        let report = || Report {
+            presence: None,
+            news: vec![News::Killed(Player::new(None, "Pusher"))],
+        };
+        let told = || {
+            let mut state = fleet.state.lock().unwrap();
+            let view = (state.hub).exchange("probe", &server, Report::default(), unix_ms());
+            view.news(Scope::Server).count()
+        };
+        fleet.bot_game(&id, (Some("elsewhere"), report()));
+        assert_eq!(told(), 0);
+        fleet.bot_game(&id, (Some(&server), report()));
+        assert_eq!(told(), 1);
+        drop(fleet);
+    }
+
     #[tokio::test]
     async fn map_actions_in_the_game_and_a_stopped_bot_ticks_for_a_jump_or_a_flight() {
         use MapAction;
@@ -3070,11 +3106,11 @@ mod tests {
             let state = fleet.state.lock().unwrap();
             Arc::clone(&state.live[&id].connection.as_ref().unwrap().events)
         };
-        assert!(fleet.bot_game(&id, Default::default()).is_none());
+        assert!(fleet.bot_game(&id, (None, Default::default())).is_none());
         events.world().by_hand = Some(game::manual::ByHand::Jump(1));
         assert!(
             fleet
-                .bot_game(&id, Default::default())
+                .bot_game(&id, (None, Default::default()))
                 .is_some_and(|g| !g.running)
         );
         // Its tick drops a jump through a gate that isn't there.
@@ -3089,7 +3125,7 @@ mod tests {
         })
         .await;
         assert_eq!(events.world().by_hand, None);
-        assert!(fleet.bot_game(&id, Default::default()).is_none());
+        assert!(fleet.bot_game(&id, (None, Default::default())).is_none());
         assert_eq!(view(&fleet, &id).status, AccountStatus::Online);
         // A click on the map drops a jump asked for and not yet made.
         events.world().by_hand = Some(game::manual::ByHand::Jump(1));
@@ -3106,7 +3142,7 @@ mod tests {
         // The stopped bot ticks for the flight alone, and idles once the ship is there.
         assert!(
             fleet
-                .bot_game(&id, Default::default())
+                .bot_game(&id, (None, Default::default()))
                 .is_some_and(|g| !g.running)
         );
         until("the flight by hand to end", || {
@@ -3114,7 +3150,7 @@ mod tests {
         })
         .await;
         assert_eq!(events.world().by_hand, None);
-        assert!(fleet.bot_game(&id, Default::default()).is_none());
+        assert!(fleet.bot_game(&id, (None, Default::default())).is_none());
         let at = full(&fleet, &id).game.map(|g| (g.x, g.y));
         assert_eq!(at, Some((100, 100)));
         drop(fleet);
@@ -3481,7 +3517,7 @@ mod tests {
         assert!(account.scheduler.unwrap().starts_with("Running NPC Killer"));
         assert_eq!(
             fleet
-                .bot_game(&id, Default::default())
+                .bot_game(&id, (None, Default::default()))
                 .map(|g| g.profile.module),
             Some(ModuleKind::NpcKiller)
         );
