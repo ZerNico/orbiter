@@ -88,6 +88,17 @@ type QuestText = login::Fetched<login::QuestText>;
 /// The profile every account starts with, made on the first start.
 const DEFAULT_PROFILE: &str = "default";
 
+/// Reads the hub across game servers (see [`game::hub::Hub::everywhere`]). Only the fleet
+/// manager makes one, for the UI: bot logic stays on its own game server.
+pub struct Fleetwide(());
+
+#[cfg(test)]
+impl Fleetwide {
+    pub fn for_tests() -> Self {
+        Self(())
+    }
+}
+
 pub struct Fleet {
     data: DataDir,
     state: Mutex<State>,

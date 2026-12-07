@@ -19,6 +19,7 @@ pub mod fmt;
 pub mod gate_rewards;
 pub mod gates;
 pub mod geometry;
+pub mod hub;
 pub mod human;
 pub mod items;
 pub mod jump_cpu;
