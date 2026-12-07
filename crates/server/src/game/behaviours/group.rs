@@ -46,14 +46,14 @@ const KEPT_WAIT: Ms = 10_000;
 const BOARD_HOLD: Ms = 60_000;
 
 /// What an account running a group gate's module says of it: the gate, its stage (0: not in
-/// yet) and the group it's in, by its leader's user id (0: in none). Only while its bot runs: a
+/// yet) and the group it's in, by its leader's user id. Only while its bot runs: a
 /// paused or logging-out account isn't going for its gate, so it's off the board, never its
 /// leader.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GateSeat {
     pub gate: BoardGate,
     pub stage: i32,
-    pub group_leader: i32,
+    pub group_leader: Option<i32>,
 }
 
 impl Post for GateSeat {}
@@ -92,7 +92,7 @@ impl Board {
             gate: p.value.gate,
             stage: p.value.stage,
             map: p.map.unwrap_or(0),
-            group_leader: p.value.group_leader,
+            group_leader: p.value.group_leader.unwrap_or(0),
             leader: false,
         });
         Self::new(entries.collect())
@@ -985,7 +985,7 @@ mod tests {
         let seat = |stage| GateSeat {
             gate: BoardGate::Hades,
             stage,
-            group_leader: 9,
+            group_leader: Some(9),
         };
         let mut hub = crate::game::hub::Hub::default();
         seated(&mut hub, ("a", "de2", 9), Some(seat(2)), true);
@@ -1010,7 +1010,7 @@ mod tests {
         let seat = GateSeat {
             gate: BoardGate::Hades,
             stage: 0,
-            group_leader: 0,
+            group_leader: None,
         };
         let mut hub = crate::game::hub::Hub::default();
         seated(&mut hub, ("paused", "de2", 1), Some(seat.clone()), true);

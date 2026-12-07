@@ -36,14 +36,11 @@ impl Event for Attacked {
     fn about(&self) -> Option<&Foe> {
         Some(&self.foe)
     }
-
-    fn line(&self) -> Option<String> {
-        Some(format!("Attacked by {}", self.foe.name()))
-    }
 }
 
 /// A player killed one of ours, which `died` then (on that account's clock: one death, however
-/// often a bot tells it).
+/// often a bot tells it, a reconnect while dead keeping that time). Anti Push counts the other
+/// accounts' deaths from these, so they're told whatever Shared Danger's settings.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Killed {
     pub foe: Foe,
@@ -54,16 +51,12 @@ impl Event for Killed {
     /// The longest Anti Push window.
     const KEEP: Duration = Duration::from_secs(24 * 3600);
 
-    fn occurrence(&self) -> Option<Ms> {
-        Some(self.died)
-    }
-
     fn about(&self) -> Option<&Foe> {
         Some(&self.foe)
     }
 
-    fn line(&self) -> Option<String> {
-        Some(format!("Killed by {}", self.foe.name()))
+    fn identity(&self) -> Option<u64> {
+        Some(self.died)
     }
 }
 
@@ -158,9 +151,10 @@ impl Danger {
 }
 
 impl SharedDanger {
-    /// What the account tells the others, whatever its settings: the player who killed it (once
-    /// per death), and the enemy players firing at it (again every [`TELL_AGAIN`] while they go
-    /// on). Never one of ours.
+    /// What the account tells the others, whatever its settings (Anti Push counts the other
+    /// accounts' deaths from it, Shared Danger on or off): the player who killed it (once per
+    /// death), and the enemy players firing at it (again every [`TELL_AGAIN`] while they go on).
+    /// Never one of ours.
     pub fn tell(&mut self, world: &World, profile: &Profile, now: Ms, notes: &mut Notes) {
         // Once the kill screen says who: the hero's destruction comes first, nameless.
         if let Some(death) = &world.death

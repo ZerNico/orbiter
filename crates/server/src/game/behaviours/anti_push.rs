@@ -10,7 +10,7 @@ use super::shared_danger::Killed;
 use crate::api::{AntiPushSettings, Profile, Response, ShipKind};
 use crate::game::bot::{FleetAsk, Orders};
 use crate::game::geometry::{along, distance};
-use crate::game::hub::{Event, Foe, NameKey, Notes, Stamped, View};
+use crate::game::hub::{Event, Foe, NameKey, Notes, View};
 use crate::game::world::{Ms, World, mins, secs};
 
 /// Arrived where it fled to this near…
@@ -20,8 +20,28 @@ const BLIND_RUN: f64 = 4000.0;
 /// The draw-fire target modifier: a ship lured by a Citadel's draw fire (effect 39).
 const DRAW_FIRE_TARGET: i16 = 12;
 
-/// Anti Push acted on a killer: our deaths by it told before this count no more, for any of our
-/// accounts on that game server, whatever bot runs then.
+/// The account's death by `foe` that its Anti Push counts (it was on, tracking killers), which
+/// `died` then on its clock: kept in the hub, so a bot started again counts it once.
+#[derive(Clone, Debug)]
+struct Counted {
+    foe: Foe,
+    died: Ms,
+}
+
+impl Event for Counted {
+    const KEEP: Duration = Killed::KEEP;
+
+    fn about(&self) -> Option<&Foe> {
+        Some(&self.foe)
+    }
+
+    fn identity(&self) -> Option<u64> {
+        Some(self.died)
+    }
+}
+
+/// The account's Anti Push acted on `foe`: the deaths by it told before this count no more for
+/// this account, whatever bot runs then. Each account acts for itself.
 #[derive(Clone, Debug)]
 struct Acted {
     foe: Foe,
@@ -32,10 +52,6 @@ impl Event for Acted {
 
     fn about(&self) -> Option<&Foe> {
         Some(&self.foe)
-    }
-
-    fn line(&self) -> Option<String> {
-        Some(format!("Anti Push acted on {}", self.foe.name()))
     }
 }
 
@@ -58,7 +74,7 @@ struct Flee {
 #[derive(Default)]
 pub struct AntiPush {
     seen_death: Option<Ms>,
-    /// The hero's death by a player to count, by its time, once it's in the hub.
+    /// The hero's death to count, by its time, once its [`Counted`] is in the hub.
     judging: Option<Ms>,
     /// A death trigger, acted on once the hero is back.
     pending: Option<Trigger>,
@@ -165,18 +181,20 @@ impl AntiPush {
         }
     }
 
-    /// A new death by a player: counted with the earlier ones by that player in the window, and
-    /// with Shared Danger's "Count for Anti Push" the other accounts' deaths by it too; enough of
-    /// them, and a trigger waits for the hero to be back. The deaths are the hub's ([`Killed`],
-    /// told by Shared Danger), counted once the hero's own is in, a tick later. A trigger is told
-    /// to the hub ([`Acted`]): the deaths by that player told before count no more, for any of
-    /// our accounts, whatever bot runs then. Ticked before the revive, which has the ship while
-    /// it's dead and clears the death once back.
+    /// A new death by a player, with Anti Push on and tracking killers, is counted ([`Counted`],
+    /// in the hub, so a bot started again counts it once) with the account's earlier ones by that
+    /// player in the window, and with Shared Danger's "Count for Anti Push" the other accounts'
+    /// deaths by it too ([`Killed`], which Shared Danger tells whatever its settings): all since
+    /// this account last acted on that player ([`Acted`]). Enough of them, and a trigger waits
+    /// for the hero to be back. The count is made once the death is in the hub, a tick later.
+    /// Ticked before the revive, which has the ship while it's dead and clears the death once
+    /// back.
     pub fn note_death(&mut self, world: &World, profile: &Profile, notes: &mut Notes) {
         let settings = &profile.behaviours.anti_push;
         if !settings.enabled {
             return;
         }
+        let hub = &world.hub;
         // Once the kill screen says who: the hero's destruction comes first, nameless.
         if let Some(death) = &world.death
             && !death.options.is_empty()
@@ -185,15 +203,21 @@ impl AntiPush {
             self.seen_death = Some(death.at);
             self.cut_short();
             let by_player = matches!(death.cause.as_str(), "PLAYER" | "MISC");
-            if settings.track_killers && by_player && !death.killer.trim().is_empty() {
+            if settings.track_killers
+                && by_player
+                && let Some(foe) = hub.foe(None, &death.killer).filter(|f| !f.key().is_empty())
+            {
+                notes.tell(Counted {
+                    foe,
+                    died: death.at,
+                });
                 self.judging = Some(death.at);
             }
         }
-        let hub = &world.hub;
-        let me = hub.me().map(|m| &m.account);
         let Some(died) = self.judging else { return };
-        let Some(mine) = (hub.on_server().events::<Killed>().rev())
-            .find(|k| Some(&k.by.account) == me && k.value.died == died)
+        let Some(me) = hub.me() else { return };
+        let Some(mine) = (hub.on_server().events::<Counted>().rev())
+            .find(|c| c.by.account == me.account && c.value.died == died)
         else {
             return;
         };
@@ -201,7 +225,7 @@ impl AntiPush {
         let shared = &profile.behaviours.shared_danger;
         let fleet = shared.enabled && shared.anti_push;
         let window = Duration::from_millis(mins(settings.window_min));
-        let (own, theirs) = counted(hub, mine, window, fleet);
+        let (own, theirs) = counted(hub, &mine.value.foe, window, fleet);
         let count = own + theirs;
         let killer = mine.value.foe.name();
         tracing::info!(
@@ -268,21 +292,27 @@ impl AntiPush {
     }
 }
 
-/// The deaths of ours by `mine`'s killer that count with it: told within `window` before it and
-/// after Anti Push last acted on that killer, up to it; its own account's, and (with `fleet`) the
-/// other accounts' on its game server.
-fn counted(hub: &View, mine: &Stamped<Killed>, window: Duration, fleet: bool) -> (usize, usize) {
-    let killer = mine.value.foe.key();
+/// The deaths by `killer` that count for the account `hub` is of: told within `window` and
+/// after it last acted on that killer; its own (those its Anti Push counted), and (with `fleet`)
+/// the other accounts' on its game server.
+fn counted(hub: &View, killer: &Foe, window: Duration, fleet: bool) -> (usize, usize) {
+    let Some(me) = hub.me() else { return (0, 0) };
+    let key = killer.key();
     let server = hub.on_server();
     let acted = (server.events::<Acted>().rev())
-        .find(|a| a.value.foe.key() == killer)
+        .find(|a| a.by.account == me.account && a.value.foe.key() == key)
         .map_or(0, |a| a.seq);
     let since = hub.now().back(window);
-    let deaths = (server.events::<Killed>())
-        .filter(|k| acted < k.seq && k.seq <= mine.seq && since <= k.at)
-        .filter(|k| k.value.foe.key() == killer);
-    let (own, theirs): (Vec<_>, Vec<_>) = deaths.partition(|k| k.by.account == mine.by.account);
-    (own.len(), if fleet { theirs.len() } else { 0 })
+    let counts = |seq: u64, at| acted < seq && since <= at;
+    let own = (server.events::<Counted>())
+        .filter(|c| c.by.account == me.account && c.value.foe.key() == key)
+        .filter(|c| counts(c.seq, c.at))
+        .count();
+    let theirs = (server.events::<Killed>())
+        .filter(|k| fleet && k.by.account != me.account && k.value.foe.key() == key)
+        .filter(|k| counts(k.seq, k.at))
+        .count();
+    (own, theirs)
 }
 
 /// What a response leaves to the fleet: a pause, or a logout for its minutes (0: until started
@@ -515,9 +545,11 @@ mod tests {
         assert!(ask.is_some());
     }
 
-    /// One account acts on the fleet's deaths: once it did, the others count from there.
+    /// Each account acts for itself: once one acted on a killer, the next of ours he kills
+    /// reacts at once (the fleet's count since its own last action is reached), and the one that
+    /// acted counts from there.
     #[test]
-    fn one_account_acts_on_the_fleets_deaths() {
+    fn each_account_acts_on_the_fleets_deaths_for_itself() {
         let profile = on();
         let mut hub = Hub::default();
         they_die(&mut hub, ("third", 3), "Pusher", 3, 1000);
@@ -527,19 +559,36 @@ mod tests {
         let (mut bot_a, mut bot_b) = (Bot::new("a"), Bot::new("b"));
         bot_a.tick(&mut hub, &mut a, &profile, 0);
         bot_b.tick(&mut hub, &mut b, &profile, 0);
-        assert!(
-            bot_b
-                .dies(&mut hub, &mut b, &profile, ("Pusher", 10_000))
-                .is_none()
-        );
+        let b_dies = |bot: &mut Bot, hub: &mut Hub, b: &mut World, at| {
+            bot.dies(hub, b, &profile, ("Pusher", at))
+        };
+        assert!(b_dies(&mut bot_b, &mut hub, &mut b, 10_000).is_none());
         let ask = bot_a.dies(&mut hub, &mut a, &profile, ("Pusher", 20_000));
         assert!(matches!(ask, Some(FleetAsk::Pause(_))));
         bot_a.tick(&mut hub, &mut a, &profile, 21_100);
-        assert!(
-            bot_b
-                .dies(&mut hub, &mut b, &profile, ("Pusher", 30_000))
-                .is_none()
-        );
+        let ask = b_dies(&mut bot_b, &mut hub, &mut b, 30_000);
+        assert!(matches!(ask, Some(FleetAsk::Pause(_))));
+        // a counts from its own action: its next death and b's since make 2.
+        let ask = bot_a.dies(&mut hub, &mut a, &profile, ("Pusher", 40_000));
+        assert!(ask.is_none());
+    }
+
+    /// The hero's deaths while Anti Push was off don't count once it's on.
+    #[test]
+    fn deaths_while_off_dont_count() {
+        let mut world = World::default();
+        revive(&mut world, 0);
+        let mut profile = on();
+        profile.behaviours.anti_push.enabled = false;
+        let mut hub = Hub::default();
+        let mut bot = Bot::new("me");
+        for i in 1..=4 {
+            bot.dies(&mut hub, &mut world, &profile, ("Pusher", i * 60_000));
+        }
+        profile.behaviours.anti_push.enabled = true;
+        let ask = bot.dies(&mut hub, &mut world, &profile, ("Pusher", 300_000));
+        assert!(ask.is_none());
+        assert_eq!(world.hub.on_server().events::<Killed>().count(), 5);
     }
 
     /// A bot started again on a kill screen still up judges the same death again: not counted

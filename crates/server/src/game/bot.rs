@@ -695,7 +695,7 @@ pub fn hub_tick(
         Some((gate, stage)) => crew.notes.post(super::behaviours::group::GateSeat {
             gate,
             stage,
-            group_leader: world.group.as_ref().map_or(0, |g| g.leader),
+            group_leader: world.group.as_ref().map(|g| g.leader),
         }),
         None => crew.notes.withdraw::<super::behaviours::group::GateSeat>(),
     }

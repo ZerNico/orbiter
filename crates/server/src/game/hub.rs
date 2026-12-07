@@ -18,22 +18,21 @@
 //! Derived state (a leader, a count, maps to avoid) isn't kept here: readers work it out from the
 //! posts (in user id order) and events (in the order told), so every account gets the same
 //! answer and a bot that starts again loses nothing. The hub reads no clock: the fleet passes
-//! [`Stamp`]s in.
+//! [`Stamp`]s in, never going back (it exchanges under its lock; tests pass them in order).
 //!
 //! Adding a kind: a type in the feature's file with `impl Post` or `impl Event`; written with
-//! [`Notes::post`] (every tick) or [`Notes::tell`] (once, when it happens); read with
-//! `world.hub.on_server()` or `.on_map()`, then `.posts::<T>()` or `.events::<T>()`.
+//! [`Notes::post`] or [`Notes::tell`] (once, when it happens); read with `world.hub.on_server()`
+//! or `.on_map()`, then `.posts::<T>()` or `.events::<T>()`.
 
 use std::any::{Any, TypeId};
-use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::sync::Arc;
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use crate::fleet::Fleetwide;
-use crate::game::world::Ms;
 
 /// A time on the fleet's clock: milliseconds since the fleet started. Every account shares it,
-/// unlike its own [`Ms`]; a type of its own, so the two can't be mixed up.
+/// unlike its own [`crate::game::world::Ms`]; a type of its own, so the two can't be mixed up.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
 pub struct Stamp(pub u64);
 
@@ -69,10 +68,11 @@ impl NameKey {
 }
 
 /// What an account says about itself now: one per account and kind, kept until it says another,
-/// withdraws it ([`Notes::withdraw`]) or the fleet takes the account off its game server (its bot
-/// stopped, paused, logging out, disconnected, or on another game server now). Coarse state only
-/// (nothing that changes every tick, such as a position): each change rebuilds that kind's view
-/// of the server.
+/// withdraws it ([`Notes::withdraw`]), or the fleet takes the account off its game server (its
+/// bot stopped, or it's on another game server now). Hidden meanwhile while the account doesn't
+/// run (paused for a jump by hand, logging out, reconnecting), shown again once it does. Coarse
+/// state only (nothing that changes every tick, such as a position): each change rebuilds that
+/// kind's view of the server.
 pub trait Post: Clone + PartialEq + Send + Sync + 'static {}
 
 /// Something that happened, kept for [`Self::KEEP`] and at most the latest [`Self::MAX`] per game
@@ -82,9 +82,13 @@ pub trait Event: Clone + Send + Sync + 'static {
     const KEEP: Duration;
     const MAX: usize = 1000;
 
-    /// The occurrence it tells of, when a bot may tell the same one again (one started again on
-    /// a kill screen still up): told again by the same account, it's dropped.
-    fn occurrence(&self) -> Option<Ms> {
+    /// The player it's about, if any: never one of ours, even one known as ours only later, and
+    /// only on the game server the [`Foe`] was seen on.
+    fn about(&self) -> Option<&Foe>;
+
+    /// Its identity, when a bot may tell the same one again (a death, by a bot started again on
+    /// a kill screen still up): unique for the account that tells it, which tells it once.
+    fn identity(&self) -> Option<u64> {
         None
     }
 
@@ -92,16 +96,6 @@ pub trait Event: Clone + Send + Sync + 'static {
     /// repeats never pile up.
     fn renews(&self, _earlier: &Self) -> bool {
         false
-    }
-
-    /// The player it's about, if any: never one of ours, even one known as ours only later.
-    fn about(&self) -> Option<&Foe> {
-        None
-    }
-
-    /// A line for the Fleet page's feed, if it shows there.
-    fn line(&self) -> Option<String> {
-        None
     }
 }
 
@@ -122,15 +116,17 @@ pub struct Stamped<T> {
     pub map: Option<u32>,
     /// A post: when it last changed. An event: when it was told.
     pub at: Stamp,
-    /// The order told, over the whole fleet: events are read in it.
+    /// The order over the whole fleet: of an event, its telling (events are read in it); of a
+    /// post, its last change.
     pub seq: u64,
     pub value: T,
 }
 
-/// A player who isn't one of our accounts on this game server. Only [`View::foe`] makes one, so
-/// an event about an enemy can't name one of ours.
+/// A player who isn't one of our accounts, on the game server it was seen on. Only [`View::foe`]
+/// makes one, so an event about an enemy can't name one of ours, nor land on another server.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Foe {
+    server: Arc<str>,
     user_id: Option<i32>,
     name: Box<str>,
     key: NameKey,
@@ -160,9 +156,8 @@ pub struct Notes {
 }
 
 impl Notes {
-    /// Says `value` from now on, instead of what it said before. Post it every tick, from code
-    /// every tick runs: once the fleet took the account off (paused, say), the next post puts it
-    /// back.
+    /// Says `value` from now on, instead of what it said before (the same again changes
+    /// nothing). After the fleet took the account off its game server, it's said again.
     pub fn post<P: Post>(&mut self, value: P) {
         self.notes.push(Box::new(Posting(Some(value))));
     }
@@ -189,13 +184,28 @@ impl Notes {
 
 /// The hub as one account sees it at one tick: its own game server only. Cheap to clone. The
 /// default (no game server) shows nothing.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct View {
     server: Option<Arc<str>>,
     me: Option<Peer>,
     map: Option<u32>,
     now: Stamp,
     snapshot: Arc<Snapshot>,
+}
+
+/// What every view of no game server points to, so they're all the [`View::same`].
+static NOTHING: LazyLock<Arc<Snapshot>> = LazyLock::new(Arc::default);
+
+impl Default for View {
+    fn default() -> Self {
+        Self {
+            server: None,
+            me: None,
+            map: None,
+            now: Stamp::default(),
+            snapshot: Arc::clone(&NOTHING),
+        }
+    }
 }
 
 impl View {
@@ -230,20 +240,16 @@ impl View {
         }
     }
 
-    /// One of our accounts on this game server, by user id, or by name.
-    pub fn is_ours(&self, user_id: Option<i32>, name: &str) -> bool {
-        let key = NameKey::of(name);
-        self.snapshot.ours.is(user_id, &key)
-    }
-
-    /// The player `user_id` (if known) named `name`, as an enemy: none if it's one of ours, or
-    /// off any game server.
+    /// The player `user_id` (if known) named `name`, as an enemy on this game server: none if
+    /// it's one of ours, or off any game server.
     pub fn foe(&self, user_id: Option<i32>, name: &str) -> Option<Foe> {
+        let server = self.server.as_ref()?;
         let key = NameKey::of(name);
-        if self.server.is_none() || self.snapshot.ours.is(user_id, &key) {
+        if self.snapshot.ours.is(user_id, &key) {
             return None;
         }
         Some(Foe {
+            server: Arc::clone(server),
             user_id,
             name: name.trim().into(),
             key,
@@ -258,7 +264,8 @@ impl View {
 }
 
 impl PartialEq for View {
-    /// The same game server and account, map and time, and nothing changed (see [`View::same`]).
+    /// For [`crate::game::world::World`]'s own `PartialEq`: the same game server and account,
+    /// map and time, and nothing changed (see [`View::same`]).
     fn eq(&self, other: &View) -> bool {
         self.same(other) && (&self.me, self.map, self.now) == (&other.me, other.map, other.now)
     }
@@ -322,8 +329,8 @@ pub struct Who<'a> {
     /// Its hero's name and map, from its world.
     pub name: &'a str,
     pub map: Option<u32>,
-    /// Its bot runs its module and it's in the game. Not: its posts are withdrawn and new ones
-    /// ignored; its events still count.
+    /// Its bot runs its module and it's in the game. Not: its posts are hidden until it does;
+    /// its events still count.
     pub running: bool,
 }
 
@@ -339,54 +346,67 @@ pub struct Hub {
 
 struct Seat {
     peer: Peer,
-    server: Option<Arc<str>>,
+    server: Arc<str>,
     map: Option<u32>,
+    running: bool,
 }
 
 impl Hub {
     /// One bot, once a tick, under the fleet's lock: its notes in, its view back. Notes made on a
     /// view of another game server than the session's now are dropped: they were about that one.
     pub fn exchange(&mut self, who: &Who, notes: Notes, now: Stamp) -> View {
-        let peer = Peer {
-            account: who.account.into(),
-            user_id: who.user_id,
-            name: who.name.into(),
-        };
-        let server: Option<Arc<str>> = who.server.map(Into::into);
-        let seat = self.seats.get(who.account);
-        // The game server and map its notes were made on: those of its last view.
-        let made = seat.map(|s| (s.server.clone(), s.map));
-        if let Some(old) = seat.and_then(|s| s.server.clone())
-            && Some(&old) != server.as_ref()
+        let seat = self.seats.remove(who.account);
+        if let Some(old) = &seat
+            && Some(&*old.server) != who.server
         {
-            self.leave_realm(&old, who.account);
+            self.leave_realm(&old.server.clone(), who.account);
         }
-        self.seats.insert(
-            Arc::clone(&peer.account),
-            Seat {
-                peer: peer.clone(),
-                server: server.clone(),
-                map: who.map,
-            },
-        );
-        let Some(server) = server else {
+        let Some(name) = who.server else {
             return View {
                 now,
                 ..View::default()
             };
         };
+        // Unchanged, the seat's `Arc`s go on and the realm has nothing to learn.
+        let same = seat.as_ref().filter(|s| {
+            (&*s.server, s.peer.user_id, &*s.peer.name, s.map, s.running)
+                == (name, who.user_id, who.name, who.map, who.running)
+        });
+        let (peer, server) = match same {
+            Some(s) => (s.peer.clone(), Arc::clone(&s.server)),
+            None => {
+                let account = seat
+                    .as_ref()
+                    .map_or_else(|| who.account.into(), |s| Arc::clone(&s.peer.account));
+                let peer = Peer {
+                    account,
+                    user_id: who.user_id,
+                    name: who.name.into(),
+                };
+                let server = (self.realms.get_key_value(name))
+                    .map_or_else(|| name.into(), |(k, _)| Arc::clone(k));
+                (peer, server)
+            }
+        };
+        let changed = same.is_none();
+        // The game server and map its notes were made on: those of its last view (a new seat's
+        // were made on this one).
+        let made = seat.as_ref().map_or((Arc::clone(&server), who.map), |s| {
+            (Arc::clone(&s.server), s.map)
+        });
         let realm = self.realms.entry(Arc::clone(&server)).or_default();
-        realm.ours(&peer);
-        realm.seat(&peer, who.map, who.running);
-        let (made_on, made_map) = made.unwrap_or((Some(Arc::clone(&server)), who.map));
-        if made_on.is_none_or(|s| s == server) {
+        if changed {
+            realm.ours(&peer);
+            realm.seat(&peer, who.map, who.running);
+        }
+        if made.0 == server {
             for note in notes.notes {
                 let at = At {
+                    server: &server,
                     by: &peer,
-                    map: made_map,
+                    map: made.1,
                     here: who.map,
                     now,
-                    running: who.running,
                 };
                 note.apply(realm, &at, &mut self.seq);
             }
@@ -395,20 +415,31 @@ impl Hub {
         if realm.rebuild() {
             self.generation += 1;
         }
-        View {
-            server: Some(server),
-            me: Some(peer),
+        let view = View {
+            server: Some(Arc::clone(&server)),
+            me: Some(peer.clone()),
             map: who.map,
             now,
             snapshot: Arc::clone(&realm.snapshot),
-        }
+        };
+        let seat = Seat {
+            peer,
+            server,
+            map: who.map,
+            running: who.running,
+        };
+        self.seats.insert(Arc::clone(&seat.peer.account), seat);
+        view
     }
 
     /// The account is ours on `server` (from its session), whether its bot runs or not: never an
     /// enemy there. On every sign-in.
     pub fn join(&mut self, account: &str, server: &str, user_id: i32) {
+        // Its hero's name, if it was last seen there.
+        let name = (self.seats.get(account))
+            .filter(|s| &*s.server == server)
+            .map_or_else(|| "".into(), |s| Arc::clone(&s.peer.name));
         let realm = self.realms.entry(server.into()).or_default();
-        let name = (self.seats.get(account)).map_or_else(|| "".into(), |s| s.peer.name.clone());
         realm.ours(&Peer {
             account: account.into(),
             user_id,
@@ -419,20 +450,20 @@ impl Hub {
         }
     }
 
-    /// The account's bot stopped (or it's off its game server): its posts go, its events stay.
+    /// The account's bot stopped: its posts go (hidden ones too), its events stay. Its next bot
+    /// starts on a new seat.
     pub fn leave(&mut self, account: &str) {
-        if let Some(server) = self.seats.get(account).and_then(|s| s.server.clone()) {
-            self.leave_realm(&server, account);
+        if let Some(seat) = self.seats.remove(account) {
+            self.leave_realm(&seat.server, account);
         }
     }
 
     /// The account was removed: its posts go, and it's no longer ours anywhere.
     pub fn remove(&mut self, account: &str) {
         self.leave(account);
-        self.seats.remove(account);
         for realm in self.realms.values_mut() {
             if realm.ours.remove(account) {
-                realm.retell();
+                realm.stale();
                 if realm.rebuild() {
                     self.generation += 1;
                 }
@@ -445,9 +476,15 @@ impl Hub {
         self.generation
     }
 
-    /// Every game server's view, by name, for the UI only: needs the fleet manager's token.
-    pub fn everywhere(&self, _: &Fleetwide, now: Stamp) -> impl Iterator<Item = (&str, View)> {
-        self.realms.iter().map(move |(server, realm)| {
+    /// Every game server's view at `now`, by name, for the UI only: needs the fleet manager's
+    /// token. Events past their time go first, as at an exchange.
+    pub fn everywhere(&mut self, _: &Fleetwide, now: Stamp) -> Vec<(Arc<str>, View)> {
+        let mut views = Vec::with_capacity(self.realms.len());
+        for (server, realm) in &mut self.realms {
+            realm.prune(now);
+            if realm.rebuild() {
+                self.generation += 1;
+            }
             let view = View {
                 server: Some(Arc::clone(server)),
                 me: None,
@@ -455,23 +492,9 @@ impl Hub {
                 now,
                 snapshot: Arc::clone(&realm.snapshot),
             };
-            (&**server, view)
-        })
-    }
-
-    /// The events of every game server as lines for the Fleet page's feed, oldest first, for the
-    /// UI only: (game server, when, by whom, the line).
-    pub fn lines(&self, _: &Fleetwide) -> Vec<(&str, Stamp, Peer, String)> {
-        let mut lines: Vec<_> = (self.realms.iter())
-            .flat_map(|(server, realm)| {
-                (realm.slots.values()).flat_map(move |slot| {
-                    (slot.lines().into_iter())
-                        .map(move |(at, seq, by, line)| (seq, (&**server, at, by, line)))
-                })
-            })
-            .collect();
-        lines.sort_by_key(|(seq, _)| *seq);
-        lines.into_iter().map(|(_, line)| line).collect()
+            views.push((Arc::clone(server), view));
+        }
+        views
     }
 
     fn leave_realm(&mut self, server: &str, account: &str) {
@@ -485,15 +508,17 @@ impl Hub {
 }
 
 // The rest is the hub's own: each kind kept in a slot of its game server's realm, behind a
-// trait object keyed by the kind's `TypeId`, and handed to readers as an `Arc<Vec<Stamped<T>>>`
+// trait object keyed by the slot's `TypeId`, and handed to readers as an `Arc<Vec<Stamped<T>>>`
 // that `Snapshot::kind` downcasts back. Only this file sees the type erasure.
 
 /// One game server: its kinds, our accounts there, and what its views point to.
 #[derive(Default)]
 struct Realm {
-    /// Each kind's slot, by the kind's `TypeId`: made at the first note of that kind.
+    /// Each kind's slot, by the slot's `TypeId`: made at the first note of that kind.
     slots: HashMap<TypeId, Box<dyn Slot>>,
     ours: Ours,
+    /// The accounts not running now: their posts are kept, but not shown.
+    hidden: BTreeSet<Arc<str>>,
     snapshot: Arc<Snapshot>,
     /// Something changed since the snapshot was made.
     dirty: bool,
@@ -512,31 +537,36 @@ impl Realm {
     fn ours(&mut self, peer: &Peer) {
         if self.ours.add(peer) {
             // News told before it was known as ours goes.
-            self.retell();
+            self.stale();
         }
     }
 
-    /// The account's map and name on its posts, and its posts gone while it doesn't run.
+    /// The account's map and name on its posts, which are shown only while it runs.
     fn seat(&mut self, peer: &Peer, map: Option<u32>, running: bool) {
         for slot in self.slots.values_mut() {
-            self.dirty |= if running {
-                slot.seat(peer, map)
-            } else {
-                slot.withdraw(&peer.account)
-            };
+            self.dirty |= slot.seat(peer, map);
+        }
+        let shown = if running {
+            self.hidden.remove(&peer.account)
+        } else {
+            self.hidden.insert(Arc::clone(&peer.account))
+        };
+        if shown {
+            self.stale();
         }
     }
 
     fn withdraw(&mut self, account: &str) {
+        self.hidden.remove(account);
         for slot in self.slots.values_mut() {
             self.dirty |= slot.withdraw(account);
         }
     }
 
-    /// Every event kind worked out again (who's ours changed).
-    fn retell(&mut self) {
+    /// Every list made again (who's ours or hidden changed).
+    fn stale(&mut self) {
         for slot in self.slots.values_mut() {
-            slot.retell();
+            slot.stale();
         }
         self.dirty = true;
     }
@@ -567,8 +597,9 @@ impl Realm {
         }
         self.dirty = false;
         let ours = Arc::new(self.ours.clone());
+        let hidden = &self.hidden;
         let kinds = (self.slots.iter_mut())
-            .map(|(kind, slot)| (*kind, slot.view(&ours)))
+            .map(|(kind, slot)| (*kind, slot.view(&ours, hidden)))
             .collect();
         self.snapshot = Arc::new(Snapshot { kinds, ours });
         true
@@ -592,8 +623,7 @@ impl Ours {
         if known == Some(&(peer.user_id, key.clone())) {
             return false;
         }
-        self.0
-            .insert(Arc::clone(&peer.account), (peer.user_id, key));
+        (self.0).insert(Arc::clone(&peer.account), (peer.user_id, key));
         true
     }
 
@@ -635,14 +665,13 @@ trait Slot: Send + Sync {
     fn withdraw(&mut self, account: &str) -> bool;
     /// The account's posts with its map and name now. Whether any changed.
     fn seat(&mut self, peer: &Peer, map: Option<u32>) -> bool;
-    /// Built again at the next view, as who's ours changed.
-    fn retell(&mut self);
+    /// Made again at the next view (who's ours or hidden changed).
+    fn stale(&mut self);
     /// The events past their time go. Whether any did, and when the next one does.
     fn prune(&mut self, now: Stamp) -> (bool, Option<Stamp>);
-    /// The list readers get, made again only if it changed.
-    fn view(&mut self, ours: &Ours) -> Arc<dyn Any + Send + Sync>;
-    /// Events as lines for the feed: when, the order told, by whom, the line.
-    fn lines(&self) -> Vec<(Stamp, u64, Peer, String)>;
+    /// The list readers get, made again only if it changed: no post of a `hidden` account, no
+    /// event about one of `ours`.
+    fn view(&mut self, ours: &Ours, hidden: &BTreeSet<Arc<str>>) -> Arc<dyn Any + Send + Sync>;
 }
 
 /// A kind of post: each account's, by user id (then account).
@@ -713,20 +742,21 @@ impl<P: Post> Slot for Posts<P> {
         true
     }
 
-    fn retell(&mut self) {}
+    fn stale(&mut self) {
+        self.view = None;
+    }
 
     fn prune(&mut self, _: Stamp) -> (bool, Option<Stamp>) {
         (false, None)
     }
 
-    fn view(&mut self, _: &Ours) -> Arc<dyn Any + Send + Sync> {
+    fn view(&mut self, _: &Ours, hidden: &BTreeSet<Arc<str>>) -> Arc<dyn Any + Send + Sync> {
         let by = &self.by;
-        let view = (self.view).get_or_insert_with(|| Arc::new(by.values().cloned().collect()));
+        let view = self.view.get_or_insert_with(|| {
+            let shown = by.values().filter(|p| !hidden.contains(&p.by.account));
+            Arc::new(shown.cloned().collect())
+        });
         Arc::clone(view) as _
-    }
-
-    fn lines(&self) -> Vec<(Stamp, u64, Peer, String)> {
-        Vec::new()
     }
 }
 
@@ -748,11 +778,15 @@ impl<E> Default for Events<E> {
 impl<E: Event> Events<E> {
     /// Whether it was kept.
     fn tell(&mut self, value: E, at: &At, seq: &mut u64) -> bool {
+        // About a player of another game server: not this one's.
+        if value.about().is_some_and(|f| f.server != *at.server) {
+            return false;
+        }
         let mine = |e: &&Stamped<E>| e.by.account == at.by.account;
-        if let Some(occurrence) = value.occurrence()
+        if let Some(identity) = value.identity()
             && (self.log.iter())
                 .filter(mine)
-                .any(|e| e.value.occurrence() == Some(occurrence))
+                .any(|e| e.value.identity() == Some(identity))
         {
             return false;
         }
@@ -787,10 +821,11 @@ impl<E: Event> Slot for Events<E> {
         false
     }
 
-    fn retell(&mut self) {
+    fn stale(&mut self) {
         self.view = None;
     }
 
+    /// The log is in the order told, so in time order: stamps never go back.
     fn prune(&mut self, now: Stamp) -> (bool, Option<Stamp>) {
         let before = self.log.len();
         self.log.retain(|e| now < e.at.after(E::KEEP));
@@ -801,7 +836,7 @@ impl<E: Event> Slot for Events<E> {
         (changed, self.log.front().map(|e| e.at.after(E::KEEP)))
     }
 
-    fn view(&mut self, ours: &Ours) -> Arc<dyn Any + Send + Sync> {
+    fn view(&mut self, ours: &Ours, _: &BTreeSet<Arc<str>>) -> Arc<dyn Any + Send + Sync> {
         let log = &self.log;
         let view = self.view.get_or_insert_with(|| {
             let about_ours = |e: &&Stamped<E>| e.value.about().is_some_and(|f| ours.of(f));
@@ -809,21 +844,17 @@ impl<E: Event> Slot for Events<E> {
         });
         Arc::clone(view) as _
     }
-
-    fn lines(&self) -> Vec<(Stamp, u64, Peer, String)> {
-        let line = |e: &Stamped<E>| Some((e.at, e.seq, e.by.clone(), e.value.line()?));
-        self.log.iter().filter_map(line).collect()
-    }
 }
 
 /// Who said a note, where and when.
 struct At<'a> {
+    /// The game server it's told on.
+    server: &'a Arc<str>,
     by: &'a Peer,
     /// The map of the view it was made on (an event's), and the account's now (a post's).
     map: Option<u32>,
     here: Option<u32>,
     now: Stamp,
-    running: bool,
 }
 
 /// A note, its kind erased until it's applied to its slot.
@@ -835,10 +866,7 @@ struct Posting<P>(Option<P>);
 
 impl<P: Post> Note for Posting<P> {
     fn apply(self: Box<Self>, realm: &mut Realm, at: &At, seq: &mut u64) {
-        // Not running: nothing it says counts (and what it said went at its seat).
-        if at.running {
-            realm.dirty |= realm.slot::<Posts<P>>().put(self.0, at, seq);
-        }
+        realm.dirty |= realm.slot::<Posts<P>>().put(self.0, at, seq);
     }
 }
 
@@ -879,9 +907,15 @@ pub(crate) mod testing {
         notes
     }
 
-    /// A foe as seen on `server` (no one of ours there by that name).
+    /// A foe as seen on de2 (no one of ours there by that name).
     pub fn foe(user_id: Option<i32>, name: &str) -> Foe {
+        foe_on("de2", user_id, name)
+    }
+
+    /// A foe as seen on `server`.
+    pub fn foe_on(server: &str, user_id: Option<i32>, name: &str) -> Foe {
         Foe {
+            server: server.into(),
             user_id,
             name: name.trim().into(),
             key: NameKey::of(name),
@@ -891,24 +925,21 @@ pub(crate) mod testing {
 
 #[cfg(test)]
 mod tests {
-    use super::testing::{foe, telling, who};
+    use super::testing::{foe, foe_on, telling, who};
     use super::*;
 
     /// An event of the tests: a player killed one of ours.
     #[derive(Clone, Debug, PartialEq)]
-    struct Killed(Foe, Ms);
+    struct Killed(Foe, u64);
 
     impl Event for Killed {
         const KEEP: Duration = Duration::from_secs(100);
         const MAX: usize = 10;
-        fn occurrence(&self) -> Option<Ms> {
+        fn identity(&self) -> Option<u64> {
             Some(self.1)
         }
         fn about(&self) -> Option<&Foe> {
             Some(&self.0)
-        }
-        fn line(&self) -> Option<String> {
-            Some(format!("Killed by {}", self.0.name()))
         }
     }
 
@@ -933,12 +964,15 @@ mod tests {
 
     impl Post for Seat {}
 
+    /// A kill on de2.
     fn killed(by: &str) -> Killed {
+        killed_on("de2", by)
+    }
+
+    fn killed_on(server: &str, by: &str) -> Killed {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-        Killed(
-            foe(None, by),
-            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-        )
+        let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Killed(foe_on(server, None, by), next)
     }
 
     fn posting(seat: u32) -> Notes {
@@ -966,7 +1000,11 @@ mod tests {
         hub.exchange(&who("a", "de2", 1, 15), posting(1), at(0));
         hub.exchange(&who("a", "de2", 1, 15), telling([killed("Pusher")]), at(0));
         hub.exchange(&who("b", "int1", 1, 15), posting(1), at(0));
-        hub.exchange(&who("b", "int1", 1, 15), telling([killed("Other")]), at(0));
+        hub.exchange(
+            &who("b", "int1", 1, 15),
+            telling([killed_on("int1", "Other")]),
+            at(0),
+        );
         let view = hub.exchange(&who("c", "de2", 3, 15), none(), at(1));
         assert_eq!(accounts(view.on_server().posts::<Seat>()), ["a"]);
         assert_eq!(accounts(view.on_server().events::<Killed>()), ["a"]);
@@ -989,11 +1027,15 @@ mod tests {
     fn a_session_moved_to_another_server_sees_only_that_one() {
         let mut hub = Hub::default();
         hub.exchange(&who("a", "de1", 1, 15), posting(1), at(0));
-        hub.exchange(&who("a", "de1", 1, 15), telling([killed("Pusher")]), at(0));
+        hub.exchange(
+            &who("a", "de1", 1, 15),
+            telling([killed_on("de1", "Pusher")]),
+            at(0),
+        );
         let before = hub.exchange(&who("b", "de1", 2, 15), posting(2), at(0));
         assert_eq!(before.on_server().others::<Seat>().count(), 1);
         // Made on de1's view, handed over once on de2: dropped.
-        let mut notes = telling([killed("Moved")]);
+        let mut notes = telling([killed_on("de1", "Moved")]);
         notes.post(Seat(9));
         let after = hub.exchange(&who("b", "de2", 2, 15), notes, at(1));
         assert_eq!(after.on_server().posts::<Seat>().count(), 0);
@@ -1102,14 +1144,58 @@ mod tests {
         hub.exchange(&who("a", "de2", 1, 15), posting(8), at(4));
         hub.leave("a");
         assert!(seats(&mut hub, 1003).is_empty());
-        // Not running: gone, and what it posts meanwhile doesn't count; back once it runs.
+        // Not running: hidden, what it posts meanwhile too; shown once it runs.
         hub.exchange(&who("a", "de2", 1, 15), posting(8), at(5));
         let mut paused = who("a", "de2", 1, 15);
         paused.running = false;
-        hub.exchange(&paused, posting(8), at(6));
+        hub.exchange(&paused, posting(9), at(6));
         assert!(seats(&mut hub, 1004).is_empty());
-        hub.exchange(&who("a", "de2", 1, 15), posting(8), at(7));
-        assert_eq!(seats(&mut hub, 1005), [8]);
+        hub.exchange(&who("a", "de2", 1, 15), none(), at(7));
+        assert_eq!(seats(&mut hub, 1005), [9]);
+    }
+
+    /// A post made once lasts through a map change (a new connection, not running meanwhile)
+    /// and a reconnect, hidden while the account doesn't run, with its time and order kept;
+    /// `leave` deletes it.
+    #[test]
+    fn a_post_made_once_is_hidden_while_not_running_and_kept() {
+        let mut hub = Hub::default();
+        hub.exchange(&who("a", "de2", 1, 15), posting(1), at(0));
+        let seen = |hub: &mut Hub, s| {
+            let view = hub.exchange(&who("b", "de2", 2, 15), none(), at(s));
+            (view.on_server().posts::<Seat>())
+                .map(|p| (p.value.0, p.map, p.at, p.seq))
+                .collect::<Vec<_>>()
+        };
+        let first = seen(&mut hub, 1);
+        assert_eq!(first.len(), 1);
+        // Connecting to the next map: no map yet, not running.
+        let mut hopping = who("a", "de2", 1, 15);
+        (hopping.map, hopping.running) = (None, false);
+        hub.exchange(&hopping, none(), at(2));
+        assert!(seen(&mut hub, 2).is_empty());
+        hub.exchange(&who("a", "de2", 1, 16), none(), at(3));
+        let (_, _, when, seq) = first[0];
+        assert_eq!(seen(&mut hub, 3), [(1, Some(16), when, seq)]);
+        // Lost and joined again on the same map.
+        hopping.map = Some(16);
+        hub.exchange(&hopping, none(), at(4));
+        hub.exchange(&who("a", "de2", 1, 16), none(), at(5));
+        assert_eq!(seen(&mut hub, 5), [(1, Some(16), when, seq)]);
+        hub.leave("a");
+        assert!(seen(&mut hub, 6).is_empty());
+        hub.exchange(&who("a", "de2", 1, 16), none(), at(7));
+        assert!(seen(&mut hub, 7).is_empty());
+    }
+
+    /// An event about a player seen on another game server isn't kept here.
+    #[test]
+    fn an_event_about_another_servers_player_is_dropped() {
+        let mut hub = Hub::default();
+        let notes = telling([killed_on("de1", "Pusher"), killed("Pusher")]);
+        let view = hub.exchange(&who("a", "de2", 1, 15), notes, at(0));
+        let told: Vec<_> = view.on_server().events::<Killed>().collect();
+        assert_eq!(told.len(), 1);
     }
 
     /// While not running, its events still count.
@@ -1135,7 +1221,6 @@ mod tests {
         assert!(view.foe(Some(1), "x").is_none());
         assert!(view.foe(None, " HERO1 ").is_none());
         assert!(view.foe(Some(9), "Pusher").is_some());
-        assert!(view.is_ours(Some(7), "x"));
         // Another game server: 7 is someone else there.
         let elsewhere = hub.exchange(&who("b", "de1", 2, 15), none(), at(0));
         assert!(elsewhere.foe(Some(7), "anyone").is_some());
@@ -1152,10 +1237,39 @@ mod tests {
         assert!(view.foe(Some(7), "anyone").is_some());
     }
 
+    /// A sign-in takes the hero's name from the account's seat only on that game server.
+    #[test]
+    fn a_sign_in_knows_the_heros_name_only_from_that_game_server() {
+        let mut hub = Hub::default();
+        hub.exchange(&who("a", "de1", 1, 15), none(), at(0));
+        hub.join("a", "de2", 5);
+        let view = hub.exchange(&who("b", "de2", 2, 15), none(), at(0));
+        assert!(view.foe(Some(5), "x").is_none());
+        assert!(view.foe(Some(9), "hero1").is_some());
+        hub.join("a", "de1", 1);
+        let view = hub.exchange(&who("c", "de1", 3, 15), none(), at(0));
+        assert!(view.foe(None, "hero1").is_none());
+    }
+
+    /// Off any game server, the account's seat goes (a removed one doesn't come back), and every
+    /// such view is the same, so readers don't work things out again.
+    #[test]
+    fn off_any_game_server_nothing_is_kept_and_nothing_changes() {
+        let mut hub = Hub::default();
+        hub.exchange(&who("a", "de2", 1, 15), posting(1), at(0));
+        hub.remove("a");
+        let mut nowhere = who("a", "de2", 1, 15);
+        nowhere.server = None;
+        let first = hub.exchange(&nowhere, posting(2), at(1));
+        assert!(!hub.seats.contains_key("a"));
+        let again = hub.exchange(&nowhere, none(), at(2));
+        assert!(first.same(&again) && first.same(&View::default()));
+    }
+
     /// A bot started again on the same kill screen tells the same death again: kept once. The
     /// next death is told.
     #[test]
-    fn the_same_occurrence_told_again_is_kept_once() {
+    fn the_same_identity_told_again_is_kept_once() {
         let mut hub = Hub::default();
         let death = Killed(foe(None, "Pusher"), 1000);
         hub.exchange(&who("a", "de2", 1, 15), telling([death.clone()]), at(0));
@@ -1195,7 +1309,11 @@ mod tests {
         let mut notes = telling([killed("Pusher")]);
         notes.tell(Attacked(foe(Some(9), "Pusher")));
         hub.exchange(&who("a", "de2", 1, 15), notes, at(0));
-        hub.exchange(&who("x", "int1", 5, 15), telling([killed("Other")]), at(0));
+        hub.exchange(
+            &who("x", "int1", 5, 15),
+            telling([killed_on("int1", "Other")]),
+            at(0),
+        );
         hub.exchange(&who("a", "de2", 1, 15), telling([killed("Late")]), at(5));
         let view = hub.exchange(&who("b", "de2", 2, 15), none(), at(9));
         let seqs: Vec<_> = view.on_server().events::<Killed>().map(|e| e.seq).collect();
@@ -1214,7 +1332,11 @@ mod tests {
     #[test]
     fn events_past_the_cap_drop_the_oldest_of_that_server() {
         let mut hub = Hub::default();
-        hub.exchange(&who("x", "int1", 9, 15), telling([killed("Kept")]), at(0));
+        hub.exchange(
+            &who("x", "int1", 9, 15),
+            telling([killed_on("int1", "Kept")]),
+            at(0),
+        );
         let names: Vec<_> = (0..Killed::MAX + 5)
             .map(|i| killed(&i.to_string()))
             .collect();
@@ -1242,7 +1364,11 @@ mod tests {
         let same = hub.exchange(&who("b", "de2", 2, 15), posting(2), at(1));
         assert!(same.same(&first));
         assert_eq!(hub.generation(), generation);
-        hub.exchange(&who("c", "int1", 3, 15), telling([killed("Other")]), at(1));
+        hub.exchange(
+            &who("c", "int1", 3, 15),
+            telling([killed_on("int1", "Other")]),
+            at(1),
+        );
         let same = hub.exchange(&who("b", "de2", 2, 15), posting(2), at(1));
         assert!(same.same(&first));
         assert!(hub.generation() > generation);
@@ -1254,7 +1380,8 @@ mod tests {
         assert_eq!(moved.on_map().others::<Seat>().count(), 0);
     }
 
-    /// The UI's read covers every game server, each apart, and the events' lines.
+    /// The UI's read covers every game server, each apart, without events past their time
+    /// though nothing was exchanged there since.
     #[test]
     fn everywhere_holds_every_game_server_apart() {
         let mut hub = Hub::default();
@@ -1262,29 +1389,22 @@ mod tests {
         hub.exchange(&who("a", "de2", 1, 15), telling([killed("Pusher")]), at(1));
         hub.exchange(&who("b", "int1", 1, 15), posting(2), at(2));
         let token = Fleetwide::for_tests();
-        let mut servers: Vec<_> = (hub.everywhere(&token, at(3)))
-            .map(|(server, view)| {
-                let seats = view
-                    .on_server()
-                    .posts::<Seat>()
-                    .map(|p| p.value.0)
-                    .collect();
-                (
-                    server.to_owned(),
-                    seats,
-                    view.on_server().events::<Killed>().count(),
-                )
-            })
-            .collect::<Vec<(String, Vec<u32>, usize)>>();
-        servers.sort();
-        assert_eq!(
-            servers,
-            [("de2".into(), vec![1], 1), ("int1".into(), vec![2], 0)]
-        );
-        let lines: Vec<_> = (hub.lines(&token).into_iter())
-            .map(|(server, _, by, line)| (server, by.account, line))
-            .collect();
-        assert_eq!(lines, [("de2", "a".into(), "Killed by Pusher".to_owned())]);
+        let servers = |hub: &mut Hub, s| {
+            let mut servers: Vec<(String, Vec<u32>, usize)> = (hub.everywhere(&token, at(s)))
+                .into_iter()
+                .map(|(server, view)| {
+                    let seats = view.on_server().posts::<Seat>().map(|p| p.value.0);
+                    let killed = view.on_server().events::<Killed>().count();
+                    (server.to_string(), seats.collect(), killed)
+                })
+                .collect();
+            servers.sort();
+            servers
+        };
+        let expected = [("de2".into(), vec![1], 1), ("int1".into(), vec![2], 0)];
+        assert_eq!(servers(&mut hub, 3), expected);
+        let expected = [("de2".into(), vec![1], 0), ("int1".into(), vec![2], 0)];
+        assert_eq!(servers(&mut hub, 200), expected);
     }
 
     #[test]

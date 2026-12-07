@@ -2035,16 +2035,26 @@ impl State {
         let live = self.live.get(id);
         let session = live.and_then(|l| l.session.as_ref());
         let user_id = session.and_then(|(_, s)| s.user_id.parse().ok());
-        let world = (live.and_then(|l| l.connection.as_ref())).map(|c| c.events.world());
-        let hero = world.as_ref().and_then(|w| w.hero.as_ref());
+        // The world only to copy its hero's name and map: not held over the exchange.
+        let (name, map) = (live.and_then(|l| l.connection.as_ref())).map_or_else(
+            || (String::new(), None),
+            |c| {
+                let world = c.events.world();
+                let name = world
+                    .hero
+                    .as_ref()
+                    .map_or_else(String::new, |h| h.name.clone());
+                (name, world.map_id)
+            },
+        );
         let who = game::hub::Who {
             account: id,
             server: session
                 .map(|(server, _)| server.as_str())
                 .filter(|_| user_id.is_some()),
             user_id: user_id.unwrap_or(0),
-            name: hero.map_or("", |h| &h.name),
-            map: world.as_ref().and_then(|w| w.map_id),
+            name: &name,
+            map,
             running: live.is_some_and(|l| l.running && l.status == Status::Online),
         };
         self.hub.exchange(&who, notes, now)
