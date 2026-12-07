@@ -1698,6 +1698,22 @@ mod tests {
     }
 
     #[test]
+    fn the_fleets_longer_memory_doesnt_stretch_the_far_side_wait() {
+        let mut profile = Profile::default();
+        profile.running.remember_enemies_s = 30;
+        let mut world = world(1000);
+        world.map_id = Some(1);
+        let mut safety = Safety::new(1);
+        // Told by the fleet: remembered for 10 minutes.
+        safety.remember(9, 600_000);
+        let portal = Place::new(PlaceKind::Portal, 1000, 1000, RunMode::Always, "P".into());
+        let mut orders = Orders::default();
+        safety.jump(&world, &profile, &portal, 0, (false, false), &mut orders);
+        assert!(orders.jump);
+        assert_eq!(safety.far_side.map(|f| f.until), Some(30_000));
+    }
+
+    #[test]
     fn smart_fleeing_passes_over_a_portal_behind_the_enemy() {
         let mut profile = Profile::default();
         // The near portal (2000) is 1200 away, the enemy right on the way there.
