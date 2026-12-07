@@ -4,7 +4,9 @@
 //! A refused lot waits until it changes; one refused for being under its minimum (an opening
 //! bid's is above the smallest bid now and then) is bid on again at twice that, up to the max.
 //! The list comes every 5 minutes, every 15 s near a window or once a round is over (for its
-//! results).
+//! results), and every 3 s in a slot's last minute, so the countdown stays right and an outbid
+//! shows at once. With several lots in a slot, its window opens 3 s earlier per extra lot, so a
+//! short one still fits a bid on each.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,11 +19,16 @@ use crate::game::world::{Lot, Ms, World, due, secs_left};
 
 /// A list or bid unanswered this long counts as lost.
 const ANSWER_TIMEOUT: Ms = 10_000;
-/// The list asked again this often near a window, and otherwise.
+/// The list asked again this often in a slot's last minute, near a window, and otherwise.
+const CLOSE_REFRESH: Ms = 3000;
 const FAST_REFRESH: Ms = 15_000;
 const SLOW_REFRESH: Ms = 300_000;
 /// "Near" a window: this many seconds before it opens.
 const NEAR: i64 = 60;
+/// A slot's last this many seconds: the list asked every [`CLOSE_REFRESH`].
+const CLOSE: i64 = 60;
+/// A slot's window opens this many seconds earlier per lot to bid on past the first.
+const PER_EXTRA_LOT: i64 = 3;
 /// The smallest bid.
 const MIN_BID: i64 = 10_000;
 /// After a too-fast refusal, no bid for this long.
@@ -62,8 +69,13 @@ fn slots(s: &AuctionSettings) -> [(&AuctionSlot, &'static str, &'static str); 3]
     ]
 }
 
-fn window(slot: &AuctionSlot) -> i64 {
-    i64::from(slot.before_min) * 60 + i64::from(slot.before_s)
+/// A slot's window in seconds before its end, as set, plus [`PER_EXTRA_LOT`] per lot of `kind`
+/// to bid on past the first.
+fn window(slot: &AuctionSlot, world: &World, kind: &str) -> i64 {
+    let lots = (world.auction.lots.iter())
+        .filter(|l| l.kind == kind && slot.items.get(&l.loot).is_some_and(|e| e.bid))
+        .count() as i64;
+    i64::from(slot.before_min) * 60 + i64::from(slot.before_s) + PER_EXTRA_LOT * (lots - 1).max(0)
 }
 
 impl AutoAuction {
@@ -122,10 +134,21 @@ impl AutoAuction {
         }
         // Near a window, or a round over (its results come with the next list).
         let near = world.auction.round_ended(now)
-            || slots(s).iter().enumerate().any(|(i, (slot, ..))| {
-                slot.enabled && left(i).is_some_and(|l| l <= window(slot) + NEAR)
+            || slots(s).iter().enumerate().any(|(i, (slot, kind, _))| {
+                slot.enabled && left(i).is_some_and(|l| l <= window(slot, world, kind) + NEAR)
             });
-        let interval = if near { FAST_REFRESH } else { SLOW_REFRESH };
+        // A slot's last minute: the countdown kept right, an outbid seen at once.
+        let close = slots(s).iter().enumerate().any(|(i, (slot, kind, _))| {
+            slot.enabled
+                && left(i).is_some_and(|l| l > 0 && l <= CLOSE.max(window(slot, world, kind)))
+        });
+        let interval = if close {
+            CLOSE_REFRESH
+        } else if near {
+            FAST_REFRESH
+        } else {
+            SLOW_REFRESH
+        };
         let refresh = self.refresh_now || due(world.auction.at, interval, now);
         if self.list_asked.is_none() && refresh {
             orders.auction.push(AuctionOrder::List);
@@ -142,11 +165,13 @@ impl AutoAuction {
             self.hold_for_list_after = None;
         }
         for (i, (slot, kind, label)) in slots(s).into_iter().enumerate() {
-            let open = left(i).is_some_and(|l| l > 0 && l <= window(slot));
-            if !slot.enabled || !open {
+            let Some(secs) = left(i).filter(|&l| l > 0 && l <= window(slot, world, kind)) else {
+                continue;
+            };
+            if !slot.enabled {
                 continue;
             }
-            if let Some((order, lot)) = self.pick(world, s, slot, kind, label) {
+            if let Some((order, lot)) = self.pick(world, s, slot, (kind, label), secs) {
                 let price = match &order {
                     AuctionOrder::Bid { price, .. } => *price,
                     AuctionOrder::List => 0,
@@ -165,8 +190,8 @@ impl AutoAuction {
         world: &World,
         s: &AuctionSettings,
         slot: &AuctionSlot,
-        kind: &str,
-        label: &str,
+        (kind, label): (&str, &str),
+        left: i64,
     ) -> Option<(AuctionOrder, String)> {
         let me = world.hero_id().unwrap_or(0);
         let credits = world.hero.as_ref().map_or(-1, |h| h.credits);
@@ -234,7 +259,7 @@ impl AutoAuction {
                 continue;
             }
             self.said.remove(&key);
-            tracing::info!("auction: bidding {price} on {name}");
+            tracing::info!("auction: bidding {price} on {name}, {left} s left");
             let order = AuctionOrder::Bid {
                 loot: lot.loot.clone(),
                 kind: lot.kind.clone(),
@@ -367,11 +392,62 @@ mod tests {
         let minimum = BaseKey::auction_bid_minBid_not_reached;
         world.auction.answer = Some((1, false, minimum));
         assert_eq!(tick(&world, 2000), vec![bid(20_000)]);
-        // Twice that is over the max: the max, once.
+        // Twice that is over the max: the max, once (and the list, every 3 s in the last
+        // minute).
         world.auction.answer = Some((2, false, minimum));
-        assert_eq!(tick(&world, 3000), vec![bid(30_000)]);
+        assert_eq!(tick(&world, 3000), vec![AuctionOrder::List, bid(30_000)]);
         world.auction.answer = Some((3, false, minimum));
         assert_eq!(tick(&world, 4000), vec![]);
+    }
+
+    #[test]
+    fn the_last_minute_lists_every_3_s_and_more_lots_open_the_window_earlier() {
+        let mut world = with_hero(ShipInitializationCommand {
+            userId: 7,
+            credits: 10_000_000,
+            ..Default::default()
+        });
+        let mut profile = Profile::default();
+        let a = &mut profile.behaviours.auction;
+        (a.enabled, a.hourly.enabled) = (true, true);
+        (a.hourly.before_min, a.hourly.before_s) = (0, 10);
+        for loot in ["ship_goliath", "ship_vengeance", "ship_piranha"] {
+            let entry = AuctionLot {
+                bid: true,
+                max_bid: 100_000,
+                group: String::new(),
+            };
+            a.hourly.items.insert(loot.into(), entry);
+        }
+        let mut auction = AutoAuction::default();
+        let mut tick = |world: &World, now| {
+            let mut orders = Orders::default();
+            auction.tick(world, &profile, now, &mut orders);
+            orders.auction
+        };
+        world.auction.lots = ["ship_goliath", "ship_vengeance", "ship_piranha"]
+            .map(|l| lot(l, 0, 0, 0))
+            .to_vec();
+        world.auction.left = [70, 5000, 50_000];
+        (world.auction.at, world.auction.lists) = (Some(0), 1);
+        // 70 s left: near (15 s), not the last minute.
+        assert_eq!(tick(&world, 3000), vec![]);
+        // 55 s left: the list every 3 s.
+        assert_eq!(tick(&world, 15_000), vec![AuctionOrder::List]);
+        world.auction.at = Some(15_000);
+        world.auction.left = [55, 5000, 50_000];
+        world.auction.lists = 2;
+        assert_eq!(tick(&world, 17_000), vec![]);
+        assert_eq!(tick(&world, 18_000), vec![AuctionOrder::List]);
+        // 10 s set, 3 lots: the window opens at 16 s left.
+        world.auction.lists = 3;
+        let bids = |orders: &[AuctionOrder]| {
+            (orders.iter())
+                .filter(|o| matches!(o, AuctionOrder::Bid { .. }))
+                .count()
+        };
+        assert_eq!(bids(&tick(&world, 15_000 + 38_000)), 0);
+        assert_eq!(bids(&tick(&world, 15_000 + 39_500)), 1);
     }
 
     #[test]
