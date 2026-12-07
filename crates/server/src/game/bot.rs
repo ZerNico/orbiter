@@ -62,6 +62,7 @@ use super::behaviours::repair::AutoRepair;
 use super::behaviours::revive::Revive;
 use super::behaviours::rotation::{self, Rotation};
 use super::behaviours::safety::{Escaping, Safety};
+use super::behaviours::shared_danger::SharedDanger;
 use super::behaviours::stuck::StuckDetector;
 use super::behaviours::trinity::TrinityUpgrade;
 use super::behaviours::upgrade::AutoUpgrade;
@@ -590,8 +591,9 @@ pub struct Crew {
     pub gate_exit: gate::GateExit,
     /// What a behaviour asks of the fleet, which the bot can't do itself.
     pub ask: Vec<FleetAsk>,
-    /// What the account says on the fleet's group board, from the last tick.
-    pub board: Option<crate::api::BoardEntry>,
+    pub shared_danger: SharedDanger,
+    /// What the account tells the fleet, from the last tick (see [`crate::game::fleet`]).
+    pub report: crate::game::fleet::Report,
     pub loadout: Loadout,
     pub human: Human,
     pub shop: Shop,
@@ -665,7 +667,8 @@ impl Crew {
             rotation: Rotation::default(),
             gate_exit: gate::GateExit::default(),
             ask: Vec::new(),
-            board: None,
+            shared_danger: SharedDanger::default(),
+            report: Default::default(),
             loadout: Loadout::default(),
             human: Human::new(seed.rotate_left(43)),
             shop: Shop::default(),
@@ -675,18 +678,16 @@ impl Crew {
     }
 }
 
-/// What the account says on the group board: its module's group gate and stage, if any.
-fn board_entry(module: &dyn Module, world: &World) -> Option<crate::api::BoardEntry> {
-    let (gate, stage) = module.board(world)?;
+/// The account's presence in the fleet: its hero, map and group, and its module's group gate and
+/// stage, if any.
+fn presence(module: &dyn Module, world: &World) -> Option<crate::game::fleet::Presence> {
     let hero = world.hero.as_ref()?;
-    Some(crate::api::BoardEntry {
-        account: hero.name.clone(),
+    Some(crate::game::fleet::Presence {
+        name: hero.name.clone(),
         user_id: hero.user_id,
-        gate,
-        stage,
-        map: world.map_id.unwrap_or(0),
+        map: world.map_id,
         group_leader: world.group.as_ref().map_or(0, |g| g.leader),
-        leader: false,
+        gate: module.board(world),
     })
 }
 
@@ -706,12 +707,14 @@ pub fn tick(
     now: Ms,
 ) -> Vec<Message> {
     let mut orders = Orders::default();
-    crew.board = board_entry(module, world);
+    crew.report.presence = presence(module, world);
+    (crew.shared_danger).tell(world, profile, now, &mut crew.report.news);
     if profile.module == ModuleKind::Hitac {
         world.dock_ring_scale = Some(f64::from(profile.hitac.dock_ring_scale_percent) / 100.0);
     }
     (crew.auto_range).tick(world, profile.behaviours.auto_range, now);
-    crew.anti_push.note_death(world, profile, now);
+    crew.anti_push
+        .note_death(world, profile, rotation.wall, now);
     crew.pvp_defense.note_death(world, profile, now);
     clan_credits(crew, world, profile, (now, rotation.local), &mut orders);
     crew.revive.strike_and_exit = module.strike_and_exit(world);
@@ -777,6 +780,11 @@ pub fn tick(
         ModuleKind::Palladium => palladium::travel_target(world, profile, now),
         _ => module.travel(world, profile, atlas, now),
     };
+    let target = if in_gate {
+        target
+    } else {
+        (crew.shared_danger).steer(world, profile, rotation.wall, target)
+    };
     world.detail = None;
     let captcha = crew.captcha.tick(world, profile, now, &mut orders);
     // Selling ores, the safety flees enemies only.
@@ -786,6 +794,7 @@ pub fn tick(
     // Safety first, then the working map, then the job; each in its ship config and formation:
     // fleeing and travelling in the run config, roaming and collecting in the roam config,
     // repairing in the repair config.
+    (crew.shared_danger).warn(world, profile, rotation.wall, now, &mut crew.safety);
     // A captcha first: nothing else flies or fires meanwhile.
     // The PvP Helper as the module: its idle part runs too.
     let idle_module = profile.module == ModuleKind::PvpHelper;

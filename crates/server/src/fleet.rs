@@ -16,11 +16,11 @@ use tokio::sync::broadcast;
 use crate::AbortOnDrop;
 use crate::api::{
     AccountGroup, AccountInput, AccountOptions, AccountRotation, AccountStatus, AccountView,
-    ApiError, BoardEntry, Brush, Call, ClanOutcome, FleetEvent, FleetNpc, FleetShip, GameDetails,
-    GameSummary, GameView, GateAvailability, HangarView, LoadoutTemplate, LoginInput, LoginView,
-    ModuleKind, NamedProfile, NamedRotationPlan, NamedSchedule, Pact, Profile, ProxyInput,
-    QuestView, Recovery, Reply, RotationPlan, RotationView, Schedule, Server, SessionView,
-    ShipCommand, ShipKind, StatsSummary, StatsView,
+    ApiError, Brush, Call, ClanOutcome, FleetEvent, FleetNpc, FleetShip, GameDetails, GameSummary,
+    GameView, GateAvailability, HangarView, LoadoutTemplate, LoginInput, LoginView, ModuleKind,
+    NamedProfile, NamedRotationPlan, NamedSchedule, Pact, Profile, ProxyInput, QuestView, Recovery,
+    Reply, RotationPlan, RotationView, Schedule, Server, SessionView, ShipCommand, ShipKind,
+    StatsSummary, StatsView,
 };
 use crate::captcha::{self, Captcha, ManualSolver};
 use crate::clock::unix_ms;
@@ -169,9 +169,8 @@ struct State {
     gates: BTreeMap<String, GateAvailability>,
     /// Username Updater's state, by profile name. In memory only.
     usernames: HashMap<String, usernames::Updater>,
-    /// The group board: what each account running a group gate last said, when, and its game
-    /// server (see [`game::behaviours::group::Board`]). In memory only.
-    board: HashMap<String, Posted>,
+    /// What the running accounts share (see [`game::fleet`]). In memory only.
+    hub: game::fleet::Hub,
     /// When each group to be formed once was asked for, by its leader's account. In memory only.
     pact_since: HashMap<String, Instant>,
     /// NaNaClient open, by account.
@@ -183,13 +182,6 @@ struct State {
 struct SwitchFailed {
     until: Instant,
     count: u32,
-}
-
-/// An account's post on the group board: when, on which game server, what.
-struct Posted {
-    at: Instant,
-    server: Option<String>,
-    entry: BoardEntry,
 }
 
 /// Why an account is held offline, until when (`None`: until released), whether its bot runs
@@ -581,7 +573,7 @@ impl Fleet {
                 loadouts,
                 gates,
                 usernames: HashMap::new(),
-                board: HashMap::new(),
+                hub: Default::default(),
                 pact_since: HashMap::new(),
                 windows: HashMap::new(),
             }),
@@ -2006,32 +1998,21 @@ impl Fleet {
 }
 
 impl State {
-    /// Puts the account's word on the group board (none: off it) and drops the lapsed ones;
-    /// the board of its game server.
-    fn post(&mut self, id: &str, post: Option<BoardEntry>) -> game::behaviours::group::Board {
-        let now = Instant::now();
+    /// The account's report to the fleet in (see [`game::fleet::Hub::exchange`]), the fleet as
+    /// it sees it on its game server out. Not on a game server yet: nothing shared either way.
+    fn exchange(
+        &mut self,
+        id: &str,
+        report: game::fleet::Report,
+        wall: i64,
+    ) -> std::sync::Arc<game::fleet::View> {
         let server = (self.live.get(id))
             .and_then(|l| l.session.as_ref())
-            .map(|(s, _)| s.clone());
-        match post {
-            Some(entry) => {
-                let posted = Posted {
-                    at: now,
-                    server: server.clone(),
-                    entry,
-                };
-                self.board.insert(id.to_owned(), posted);
-            }
-            None => {
-                self.board.remove(id);
-            }
+            .map(|(server, _)| server.clone());
+        match server {
+            Some(server) => (self.hub).exchange(id, &server, report, wall),
+            None => Default::default(),
         }
-        let lapse = game::behaviours::group::BOARD_LAPSE;
-        self.board.retain(|_, p| now.duration_since(p.at) < lapse);
-        let here = (self.board.values())
-            .filter(|p| p.server == server)
-            .map(|p| p.entry.clone());
-        game::behaviours::group::Board::new(here.collect())
     }
 
     /// The profile `account` flies on now, and its name: Auto Rotation's, an event's, the
@@ -3088,9 +3069,13 @@ mod tests {
             let state = fleet.state.lock().unwrap();
             Arc::clone(&state.live[&id].connection.as_ref().unwrap().events)
         };
-        assert!(fleet.bot_game(&id, None).is_none());
+        assert!(fleet.bot_game(&id, Default::default()).is_none());
         events.world().by_hand = Some(game::manual::ByHand::Jump(1));
-        assert!(fleet.bot_game(&id, None).is_some_and(|g| !g.running));
+        assert!(
+            fleet
+                .bot_game(&id, Default::default())
+                .is_some_and(|g| !g.running)
+        );
         // Its tick drops a jump through a gate that isn't there.
         {
             let state = fleet.state.lock().unwrap();
@@ -3103,7 +3088,7 @@ mod tests {
         })
         .await;
         assert_eq!(events.world().by_hand, None);
-        assert!(fleet.bot_game(&id, None).is_none());
+        assert!(fleet.bot_game(&id, Default::default()).is_none());
         assert_eq!(view(&fleet, &id).status, AccountStatus::Online);
         // A click on the map drops a jump asked for and not yet made.
         events.world().by_hand = Some(game::manual::ByHand::Jump(1));
@@ -3118,13 +3103,17 @@ mod tests {
             Some(game::manual::ByHand::Move((100, 100)))
         );
         // The stopped bot ticks for the flight alone, and idles once the ship is there.
-        assert!(fleet.bot_game(&id, None).is_some_and(|g| !g.running));
+        assert!(
+            fleet
+                .bot_game(&id, Default::default())
+                .is_some_and(|g| !g.running)
+        );
         until("the flight by hand to end", || {
             events.world().by_hand.is_none()
         })
         .await;
         assert_eq!(events.world().by_hand, None);
-        assert!(fleet.bot_game(&id, None).is_none());
+        assert!(fleet.bot_game(&id, Default::default()).is_none());
         let at = full(&fleet, &id).game.map(|g| (g.x, g.y));
         assert_eq!(at, Some((100, 100)));
         drop(fleet);
@@ -3490,7 +3479,9 @@ mod tests {
         // (The status reads the real clock: only its start is certain here.)
         assert!(account.scheduler.unwrap().starts_with("Running NPC Killer"));
         assert_eq!(
-            fleet.bot_game(&id, None).map(|g| g.profile.module),
+            fleet
+                .bot_game(&id, Default::default())
+                .map(|g| g.profile.module),
             Some(ModuleKind::NpcKiller)
         );
         // A gap while in a galaxy gate: deferred until the gate is left.

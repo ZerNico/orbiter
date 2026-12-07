@@ -10,7 +10,7 @@ use tokio::sync::mpsc;
 
 use super::{Account, Connection, Fleet, HoldWhy, Live, State, Status, files, find_loadout};
 use crate::AbortOnDrop;
-use crate::api::{BoardEntry, GameDetails, GameView, LoadoutTemplate, Profile, RotationPlan};
+use crate::api::{GameDetails, GameView, LoadoutTemplate, Profile, RotationPlan};
 use crate::clock::unix_ms;
 use crate::game::{self, Credentials, Events};
 use crate::login::GameSession;
@@ -42,8 +42,8 @@ pub(super) struct BotGame {
     pub(super) running: bool,
     /// The connection's number, to tell it from a later one.
     pub(super) connection: u64,
-    /// The group board, as this account sees it.
-    pub(super) board: game::behaviours::group::Board,
+    /// The fleet, as this account sees it.
+    pub(super) fleet: Arc<game::fleet::View>,
     /// Its part in a fleet's group.
     pub(super) pact: Option<game::behaviours::group::PactRole>,
 }
@@ -507,16 +507,20 @@ impl Fleet {
                     let Some(fleet) = weak.upgrade() else {
                         return;
                     };
-                    let Some(mut play) = fleet.bot_game(&id, crew.board.take()) else {
+                    let report = std::mem::take(&mut crew.report);
+                    let Some(mut play) = fleet.bot_game(&id, report) else {
                         drop(fleet);
                         tokio::time::sleep(BOT_IDLE_TICK).await;
                         continue;
                     };
                     {
                         let mut world = play.events.world();
-                        if world.board != play.board {
-                            world.board = std::mem::take(&mut play.board);
-                            play.events.touch();
+                        if !Arc::ptr_eq(&world.fleet, &play.fleet) {
+                            // The board is in the UI's view.
+                            if world.fleet.board != play.fleet.board {
+                                play.events.touch();
+                            }
+                            world.fleet = Arc::clone(&play.fleet);
                         }
                         if world.pact != play.pact {
                             world.pact = play.pact.take();
@@ -677,12 +681,12 @@ impl Fleet {
 
     /// What a bot plays with: only while the account is in the game, and running or logging
     /// out, or stopped for a jump by hand, Keep firing while paused or the PvP Helper's Attack
-    /// with bot paused. `post`: what it says on the group board now.
-    pub(super) fn bot_game(&self, id: &str, post: Option<BoardEntry>) -> Option<BotGame> {
+    /// with bot paused. `report`: what it tells the fleet now.
+    pub(super) fn bot_game(&self, id: &str, report: game::fleet::Report) -> Option<BotGame> {
         let mut state = self.state.lock().unwrap();
         let wall = unix_ms();
         state.lapse_instead(id, wall);
-        let board = state.post(id, post);
+        let fleet = state.exchange(id, report, wall);
         self.settle_pact(&mut state, id);
         let pact = state.pact_role(id);
         let state = &*state;
@@ -764,7 +768,7 @@ impl Fleet {
                 .is_some_and(|h| matches!(h.why, HoldWhy::Hangar { here: true, .. })),
             running: live.running,
             connection: number,
-            board,
+            fleet,
             pact,
         })
     }

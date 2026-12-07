@@ -25,6 +25,7 @@ pub struct BehaviourSettings {
     pub anti_push: AntiPushSettings,
     pub pvp_defense: PvpDefenseSettings,
     pub pvp_helper: PvpHelperSettings,
+    pub shared_danger: SharedDangerSettings,
     pub pet_gears: PetGearSettings,
     pub ammo_rules: AmmoRulesSettings,
     pub bonus_calendar: BonusCalendarSettings,
@@ -1073,6 +1074,36 @@ impl Default for AntiPushSettings {
     }
 }
 
+/// Shared Danger: what one account meets, the others on its game server know of.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct SharedDangerSettings {
+    pub enabled: bool,
+    /// A player who fired at or killed one of ours is fled on sight for this many minutes.
+    pub remember_min: u32,
+    /// "Keep off deadly maps": a map where one player killed ours this many times…
+    pub keep_off: bool,
+    pub keep_off_kills: u32,
+    /// …within this many minutes isn't travelled to meanwhile.
+    pub keep_off_min: u32,
+    /// Anti Push counts the other accounts' deaths by a killer too.
+    pub anti_push: bool,
+}
+
+impl Default for SharedDangerSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            remember_min: 10,
+            keep_off: false,
+            keep_off_kills: 3,
+            keep_off_min: 30,
+            anti_push: true,
+        }
+    }
+}
+
 /// Anti Push's reactions.
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -1151,6 +1182,7 @@ impl Default for BehaviourSettings {
             anti_push: AntiPushSettings::default(),
             pvp_defense: PvpDefenseSettings::default(),
             pvp_helper: PvpHelperSettings::default(),
+            shared_danger: SharedDangerSettings::default(),
             pet_gears: PetGearSettings::default(),
             ammo_rules: AmmoRulesSettings::default(),
             bonus_calendar: BonusCalendarSettings::default(),

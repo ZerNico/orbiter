@@ -22,6 +22,7 @@ import type { PetGearSettings } from "../generated/PetGearSettings";
 import type { Profile } from "../generated/Profile";
 import type { Recovery } from "../generated/Recovery";
 import type { Response } from "../generated/Response";
+import type { SharedDangerSettings } from "../generated/SharedDangerSettings";
 import type { StuckSettings } from "../generated/StuckSettings";
 import type { UrgentQuestSettings } from "../generated/UrgentQuestSettings";
 import type { TrinitySettings } from "../generated/TrinitySettings";
@@ -79,6 +80,7 @@ type Edited =
   | "petGears"
   | "pvpDefense"
   | "pvpHelper"
+  | "sharedDanger"
   | "nova"
   | "stuck"
   | "trinity"
@@ -369,6 +371,15 @@ export function BehavioursPage({
       settings: <PvpHelper h={b.pvpHelper} set={edit("pvpHelper")} />,
     },
     {
+      name: "Shared Danger",
+      about:
+        "Tells the other accounts on the game server who attacked or killed this one, and flees them",
+      info: "behaviours.sharedDanger.enabled",
+      on: b.sharedDanger.enabled,
+      turn: (enabled) => edit("sharedDanger")({ enabled }),
+      settings: <SharedDanger value={b.sharedDanger} set={edit("sharedDanger")} />,
+    },
+    {
       name: "Stuck Detector",
       about: "Reconnects a frozen bot, and relogs when the server stops applying loadout changes",
       on: b.stuck.enabled,
@@ -567,6 +578,62 @@ function AntiPush({ value: a, set }: { value: AntiPushSettings; set: Setter<Anti
         step={5}
         onCommit={(fleeTimeoutS) => set({ fleeTimeoutS })}
       />
+    </>
+  );
+}
+
+function SharedDanger({
+  value: d,
+  set,
+}: {
+  value: SharedDangerSettings;
+  set: Setter<SharedDangerSettings>;
+}) {
+  return (
+    <>
+      <NumberField
+        label="Flee attackers for (minutes)"
+        info="behaviours.sharedDanger.rememberMin"
+        value={d.rememberMin}
+        min={1}
+        max={120}
+        onCommit={(rememberMin) => set({ rememberMin })}
+      />
+      <Checkbox
+        checked={d.keepOff}
+        onChange={(keepOff) => set({ keepOff })}
+        info="behaviours.sharedDanger.keepOff"
+      >
+        Keep off deadly maps
+      </Checkbox>
+      {d.keepOff && (
+        <>
+          <NumberField
+            label="Kills by one player"
+            info="behaviours.sharedDanger.keepOffKills"
+            value={d.keepOffKills}
+            min={1}
+            max={50}
+            onCommit={(keepOffKills) => set({ keepOffKills })}
+          />
+          <NumberField
+            label="Within (minutes)"
+            info="behaviours.sharedDanger.keepOffMin"
+            value={d.keepOffMin}
+            min={5}
+            max={360}
+            step={5}
+            onCommit={(keepOffMin) => set({ keepOffMin })}
+          />
+        </>
+      )}
+      <Checkbox
+        checked={d.antiPush}
+        onChange={(antiPush) => set({ antiPush })}
+        info="behaviours.sharedDanger.antiPush"
+      >
+        Count for Anti Push
+      </Checkbox>
     </>
   );
 }

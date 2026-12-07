@@ -1260,7 +1260,7 @@ impl GateKind for Hades {
             if world.group.is_some() && (majority <= 0 || majority == self.stage) {
                 tracing::info!("{}: Re-invited and stage aligned, resuming", Self::NAME);
                 self.reinvite = false;
-            } else if profile.group.invite_tag.is_none() && world.board.leader(me).is_none() {
+            } else if profile.group.invite_tag.is_none() && world.fleet.board.leader(me).is_none() {
                 return Outside::Wait("WARNING: No INVITE_TAG set - cannot be re-invited!".into());
             } else {
                 return Outside::Wait(format!(
@@ -1734,15 +1734,16 @@ mod tests {
             group_leader,
             leader: false,
         };
-        x1.board = crate::game::behaviours::group::Board::new(vec![
+        let board = crate::game::behaviours::group::Board::new(vec![
             on_board(ME, 1, ME),
             on_board(2, 1, ME),
             on_board(3, 5, 0),
         ]);
+        x1.fleet = std::sync::Arc::new(crate::game::fleet::View::with_board(board));
         let orders = tick(&mut h, &x1, &profile, 1500);
         assert!(!orders.jump);
         assert_eq!(status(&h), "Waiting for board (2/3 ready)");
-        x1.board = Default::default();
+        x1.fleet = Default::default();
         let orders = tick(&mut h, &x1, &profile, 2000);
         assert!(orders.jump);
         assert_eq!(status(&h), "Jumping into Hades");

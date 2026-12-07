@@ -31,6 +31,7 @@ pub mod repair;
 pub mod revive;
 pub mod rotation;
 pub mod safety;
+pub mod shared_danger;
 pub mod stuck;
 pub mod trinity;
 pub mod upgrade;

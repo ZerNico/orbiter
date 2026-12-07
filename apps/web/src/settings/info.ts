@@ -916,6 +916,20 @@ export const INFO = {
   "behaviours.antiPush.fleeTimeoutS":
     "Give up on reaching the safe point after this long and run the chosen action anyway, so a blocked path does not leave the bot flying forever.",
 
+  // Shared Danger
+  "behaviours.sharedDanger.enabled":
+    "Every account tells the fleet which players fired at it or killed it. With this on, the accounts on the same game server act on it. Other game servers are never affected.",
+  "behaviours.sharedDanger.rememberMin":
+    "A player who fired at or killed one of our accounts is fled on sight for this long, as if it had attacked this one. Needs Run from enemies in Safety.",
+  "behaviours.sharedDanger.keepOff":
+    "Don't travel to a map where one player keeps killing our accounts; work on the company's home map meanwhile.",
+  "behaviours.sharedDanger.keepOffKills":
+    "Kills of our accounts on that map by the same player that make it deadly.",
+  "behaviours.sharedDanger.keepOffMin":
+    "Only kills within this window count; the map opens again once they're older.",
+  "behaviours.sharedDanger.antiPush":
+    "Anti Push's death count by one player includes the other accounts' deaths by that player (the last 6 hours at most).",
+
   // Auto Lab Upgrade
   "behaviours.autoLab.enabled":
     "Feed prime ore from cargo into the ship's four upgrade slots. Off by default; the per-slot settings are kept when this is off.",

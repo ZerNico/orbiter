@@ -427,6 +427,13 @@ impl Safety {
         self.escape
     }
 
+    /// The enemy `id` is run from as one that fired at us, until `until` at least (told by the
+    /// fleet, see [`super::shared_danger`]).
+    pub fn remember(&mut self, id: i32, until: Ms) {
+        let at = self.remembered.entry(id).or_default();
+        *at = (*at).max(until);
+    }
+
     /// No repair escape now, fleeing enemies only (the Ore Seller holds
     /// it while selling); renewed every tick, it lapses after 2 s.
     pub fn skip_hp_repair(&mut self, now: Ms) {
@@ -1246,7 +1253,10 @@ fn route_margin(
     worst
 }
 
-fn enemies<'a>(world: &'a World, profile: &'a Profile) -> impl Iterator<Item = i32> + 'a {
+pub(crate) fn enemies<'a>(
+    world: &'a World,
+    profile: &'a Profile,
+) -> impl Iterator<Item = i32> + 'a {
     let faction = world.faction();
     let tagged = move |id: i32| {
         let tag = profile.running.enemy_tag.as_ref();

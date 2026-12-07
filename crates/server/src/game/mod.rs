@@ -14,6 +14,7 @@ pub mod death_log;
 pub mod event_log;
 pub mod events;
 pub mod expression;
+pub mod fleet;
 pub mod fmt;
 pub mod gate_rewards;
 pub mod gates;
