@@ -404,7 +404,11 @@ pub fn steer(world: &mut World, profile: &Profile, to: (i32, i32), now: Ms) -> O
         }
         _ => fresh(now),
     };
+    // The way kept still ends where it's going now, not up to 50 short of it.
     let mut route = route;
+    if let Some(end) = route.waypoints.last_mut() {
+        *end = round(vec![fix(&areas, as_f(to), size)])[0];
+    }
     while route.waypoints.len() > 1 && distance(here, route.waypoints[0]) <= WP_ARRIVAL_DISTANCE {
         route.waypoints.remove(0);
     }
@@ -612,9 +616,12 @@ mod tests {
         let first = steer(&mut world, &settings, (7000, 5000), 0).unwrap();
         assert_ne!(first, (7000, 5000), "around the hostile laser module");
         let planned = world.route.clone().unwrap();
-        // The same destination, give or take, keeps the way.
+        // The same destination, give or take, keeps the way, ending at the new one.
         steer(&mut world, &settings, (7010, 5000), 100);
-        assert_eq!(world.route.as_ref().unwrap().waypoints, planned.waypoints);
+        let kept = &world.route.as_ref().unwrap().waypoints;
+        let n = planned.waypoints.len();
+        assert_eq!(kept[..n - 1], planned.waypoints[..n - 1]);
+        assert_eq!(kept[n - 1], (7010, 5000));
         // At the waypoint, on to the next.
         world.apply(
             &Message::HeroMoveCommand(orbiter_protocol::HeroMoveCommand {

@@ -698,6 +698,39 @@ mod tests {
     }
 
     #[test]
+    fn a_box_just_beyond_the_last_one_is_flown_onto() {
+        let mut world = with_hero(ShipInitializationCommand {
+            x: 1000,
+            speed: 500,
+            ..Default::default()
+        });
+        add_box(&mut world, "first", "BONUS_BOX", 1500, 0);
+        let profile = Profile::default();
+        let mut collect = Collect::new(1);
+        let arrived = fly(&mut collect, &mut world, &profile, 0);
+        world.apply(
+            &Message::HeroMoveCommand(orbiter_protocol::HeroMoveCommand { x: 1500, y: 0 }),
+            arrived,
+        );
+        let sent = step(&mut collect, &mut world, &profile, arrived);
+        assert!(
+            matches!(sent.as_slice(), [Message::CollectBoxRequest(r)] if r.itemHash == "first"),
+            "{sent:?}"
+        );
+        world.apply(
+            &Message::RemoveCollectableCommand(RemoveCollectableCommand {
+                hash: "first".into(),
+                collected: true,
+            }),
+            arrived + 500,
+        );
+        // The next 40 on, within the way kept to the last: flown onto, not stopped 40 short.
+        add_box(&mut world, "next", "BONUS_BOX", 1540, arrived + 500);
+        step(&mut collect, &mut world, &profile, arrived + 1000);
+        assert_eq!(world.hero.as_ref().unwrap().motion.to, (1540, 0));
+    }
+
+    #[test]
     fn any_box_counts_beyond_the_box_table_when_asked() {
         let mut world = with_hero(ShipInitializationCommand {
             x: 1000,
