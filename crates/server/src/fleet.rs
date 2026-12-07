@@ -1611,10 +1611,16 @@ impl Fleet {
         }
         let held = state.holds.get(id).map(|h| h.why.say().to_owned());
         let live = state.live_mut(id);
+        // A paused bot idles until the game kicks it: the pause still says why.
+        let paused = (live.problem.as_deref())
+            .filter(|p| p.starts_with("Paused: ") && matches!(problem, Problem::Kicked))
+            .map(|p| format!("{p}, then kicked for doing nothing"));
         live.status = Status::Offline;
         live.close_connection();
         live.game = None;
-        live.problem = held.or_else(|| (!logged_out).then(|| problem.to_string()));
+        live.problem = held
+            .or(paused)
+            .or_else(|| (!logged_out).then(|| problem.to_string()));
         // Offline, the bot stops.
         live.stop_bot();
         self.relog_soon(&mut state, id);
@@ -3304,6 +3310,23 @@ mod tests {
         let account = view(&fleet, &id);
         assert_eq!(account.status, AccountStatus::Offline);
         assert!(account.problem.is_some());
+
+        // Paused, then kicked: offline, still saying why it paused.
+        fleet.call(Call::StartAccount { id: id.clone() }).unwrap();
+        assert_eq!(settled(&fleet, &id).await.status, AccountStatus::Running);
+        let connection = number(&fleet);
+        fleet.asked(
+            &id,
+            connection,
+            game::bot::FleetAsk::Pause("killed 5 times by Bob".into()),
+        );
+        fleet.game_ended(&id, connection, Problem::Kicked);
+        let account = view(&fleet, &id);
+        assert_eq!(account.status, AccountStatus::Offline);
+        assert_eq!(
+            account.problem.as_deref(),
+            Some("Paused: killed 5 times by Bob, then kicked for doing nothing")
+        );
 
         // Any other loss is joined again, running or not.
         fleet.call(Call::ConnectAccount { id: id.clone() }).unwrap();
