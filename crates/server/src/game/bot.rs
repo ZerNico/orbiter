@@ -678,17 +678,21 @@ impl Crew {
     }
 }
 
-/// The account's presence in the fleet: its hero, map and group, and its module's group gate and
-/// stage, if any.
-fn presence(module: &dyn Module, world: &World) -> Option<crate::game::fleet::Presence> {
-    let hero = world.hero.as_ref()?;
-    Some(crate::game::fleet::Presence {
-        name: hero.name.clone(),
-        user_id: hero.user_id,
-        map: world.map_id,
-        group_leader: world.group.as_ref().map_or(0, |g| g.leader),
-        gate: module.board(world),
-    })
+/// What the account tells the fleet this tick, on every path a bot ticks (running, paused,
+/// logging out): its presence (its hero, map and group, and its module's group gate and stage),
+/// and its news.
+pub fn report(crew: &mut Crew, module: &dyn Module, world: &mut World, profile: &Profile, now: Ms) {
+    crew.report.presence = world
+        .hero
+        .as_ref()
+        .map(|hero| crate::game::fleet::Presence {
+            name: hero.name.clone(),
+            user_id: hero.user_id,
+            map: world.map_id,
+            group_leader: world.group.as_ref().map(|g| g.leader),
+            gate: module.board(world),
+        });
+    (crew.shared_danger).tell(world, profile, now, &mut crew.report.news);
 }
 
 /// One bot tick: the safety first, which takes the ship when the hull is low or an enemy is after
@@ -707,8 +711,6 @@ pub fn tick(
     now: Ms,
 ) -> Vec<Message> {
     let mut orders = Orders::default();
-    crew.report.presence = presence(module, world);
-    (crew.shared_danger).tell(world, profile, now, &mut crew.report.news);
     if profile.module == ModuleKind::Hitac {
         world.dock_ring_scale = Some(f64::from(profile.hitac.dock_ring_scale_percent) / 100.0);
     }
@@ -780,6 +782,7 @@ pub fn tick(
         ModuleKind::Palladium => palladium::travel_target(world, profile, now),
         _ => module.travel(world, profile, atlas, now),
     };
+    crew.shared_danger.update(world);
     let target = if in_gate {
         target
     } else {
@@ -825,10 +828,14 @@ pub fn tick(
         });
         // Through a portal and back again.
         if let Some(map) = crew.safety.returning() {
-            world.detail = Some(format!("Returning to {}", super::world::map_name(map)));
-            (crew.travel).tick_to(Some(map), world, profile, atlas, now, &mut orders);
-            if crew.travel.out_of_reach() == Some(map) {
-                crew.safety.stay_here();
+            if crew.shared_danger.keeps_off(profile, rotation.wall, map) {
+                crew.safety.stay_here("Shared danger: keeping off");
+            } else {
+                world.detail = Some(format!("Returning to {}", super::world::map_name(map)));
+                (crew.travel).tick_to(Some(map), world, profile, atlas, now, &mut orders);
+                if crew.travel.out_of_reach() == Some(map) {
+                    crew.safety.stay_here("Could not route back to");
+                }
             }
         }
         crew.safety.mode(profile)
@@ -1106,7 +1113,7 @@ pub fn logout_tick(
     let mut orders = Orders::default();
     crew.repair.tick(world, now, &mut orders);
     // No travel here: through a portal, it logs out on that side.
-    crew.safety.stay_here();
+    crew.safety.stay_here("Logging out, not back to");
     let escaping = !crew.safety.tick(world, profile, now, &mut orders);
     if escaping && let Some(mode) = crew.safety.mode(profile) {
         crew.loadout.set(world, mode, now, &mut orders);
@@ -1204,7 +1211,7 @@ pub fn pvp_helper_paused_tick(
     crew.pet.out = crew.pvp_helper.take_engaged();
     crew.pet.tick(world, profile, now, &mut orders);
     // Zone-bound, no travel: through a portal, it stays on that side.
-    crew.safety.stay_here();
+    crew.safety.stay_here("Paused, not back to");
     let mode = if !crew.safety.tick(world, profile, now, &mut orders) {
         crew.safety.mode(profile)
     } else if matches!(world.by_hand, Some(super::manual::ByHand::Jump(_))) {
@@ -1872,6 +1879,47 @@ mod logout_tests {
     use orbiter_protocol::*;
 
     use super::*;
+
+    /// The report is made apart from the module's tick: a death while logging out is told, and
+    /// the presence goes out too.
+    #[test]
+    fn a_death_while_logging_out_is_reported() {
+        let mut world = with_hero(ShipInitializationCommand {
+            userId: 7,
+            userName: "hero".into(),
+            mapId: 15,
+            hitPoints: 1000,
+            hitMax: 1000,
+            ..Default::default()
+        });
+        world.apply(
+            &Message::KillScreenPostCommand(KillScreenPostCommand {
+                killerName: "Pusher".into(),
+                cause: Some(Box::new(DestructionTypeModule {
+                    cause: DestructionCause::PLAYER,
+                })),
+                options: vec![Some(Box::new(KillScreenOptionModule {
+                    repairType: Some(Box::new(KillScreenOptionTypeModule {
+                        repairTypeValue: OptionType::BASIC_REPAIR,
+                    })),
+                    ..Default::default()
+                }))],
+                ..Default::default()
+            }),
+            1000,
+        );
+        let profile = Profile::default();
+        let mut crew = Crew::new(1);
+        let module = module(ModuleKind::default(), 1);
+        report(&mut crew, module.as_ref(), &mut world, &profile, 1000);
+        let mut logout = crate::game::behaviours::logout::Logout::new(false);
+        logout_tick(&mut crew, &mut logout, &mut world, &profile, 1000);
+        let presence = crew.report.presence.as_ref().map(|p| (p.user_id, p.map));
+        assert_eq!(presence, Some((7, Some(15))));
+        assert!(
+            matches!(&crew.report.news[..], [crate::game::fleet::News::Killed(by)] if by.name == "Pusher")
+        );
+    }
 
     #[test]
     fn logging_out_on_the_kill_screen_flies_nowhere_and_ends_at_once() {

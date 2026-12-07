@@ -1,23 +1,24 @@
 //! What the fleet's running accounts share: each bot, once a tick, hands the [`Hub`] its
 //! [`Report`] (its [`Presence`], kept up to date, and its [`News`], told once) and gets back the
-//! [`View`] of its game server: the other accounts there, what happened to any of them, and the
-//! group board. Kept in memory, on the wall clock (unix ms), which the caller passes in.
+//! [`View`] of its game server: the accounts there and what happened to any of them. Kept in
+//! memory, on the wall clock (unix ms), which the caller passes in.
 //!
-//! Game servers are separate universes (the same map id, other players): a view only ever holds
-//! its own game server's, and a reader narrows it further by [`Scope`].
+//! Game servers are separate universes (the same map id, other players): the hub keeps each
+//! apart, a view only ever holds its own, and a reader narrows it further by [`Scope`].
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
-use crate::api::{BoardEntry, BoardGate};
-use crate::game::behaviours::group::Board;
+use crate::api::BoardGate;
 use crate::game::world::Unix;
 
 /// A presence not posted again for this long is gone (its bot stopped).
 pub const PRESENCE_LAPSE: Unix = 3000;
-/// News is kept this long…
-pub const NEWS_KEPT: Unix = 6 * 3_600_000;
-/// …and at most this many.
+/// An attack is kept this long after it was last told (the longest Shared Danger remembers)…
+pub const ATTACKED_KEPT: Unix = 2 * 3_600_000;
+/// …a kill this long (the longest Anti Push window)…
+pub const KILLED_KEPT: Unix = 24 * 3_600_000;
+/// …and a game server keeps at most this many.
 const NEWS_MAX: usize = 1000;
 
 /// How far a reader looks: the account's game server, or only its map there. There's no wider
@@ -28,15 +29,16 @@ pub enum Scope {
     Map,
 }
 
-/// An account's state, posted every tick.
+/// An account's state, posted every tick. Coarse state only: what changes every tick (where
+/// the ship is) would rebuild every view every tick.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Presence {
     /// The hero's name and user id.
     pub name: String,
     pub user_id: i32,
     pub map: Option<u32>,
-    /// The group it's in: its leader's user id (0: none).
-    pub group_leader: i32,
+    /// The group it's in, by its leader's user id.
+    pub group_leader: Option<i32>,
     /// The group gate its module goes for, and the stage it's on (0: not in yet).
     pub gate: Option<(BoardGate, i32)>,
 }
@@ -44,10 +46,21 @@ pub struct Presence {
 /// Something that happened to an account, told once.
 #[derive(Debug, Clone, PartialEq)]
 pub enum News {
-    /// An enemy player fired at it (told again every so often while it goes on).
+    /// An enemy player fires at it: told again while it goes on, which renews the one told
+    /// before.
     Attacked(Player),
     /// A player killed it.
     Killed(Player),
+}
+
+impl News {
+    /// How long the fleet keeps it.
+    fn kept(&self) -> Unix {
+        match self {
+            News::Attacked(_) => ATTACKED_KEPT,
+            News::Killed(_) => KILLED_KEPT,
+        }
+    }
 }
 
 /// Another player: the kill screen only names one, its id is known once its ship was in sight.
@@ -55,6 +68,27 @@ pub enum News {
 pub struct Player {
     pub id: Option<i32>,
     pub name: String,
+    key: String,
+}
+
+impl Player {
+    pub fn new(id: Option<i32>, name: &str) -> Self {
+        Self {
+            id,
+            name: name.trim().to_owned(),
+            key: name_key(name),
+        }
+    }
+
+    /// Its name as compared: trimmed, lower case.
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+}
+
+/// A player's name as compared: trimmed, lower case.
+pub fn name_key(name: &str) -> String {
+    name.trim().to_lowercase()
 }
 
 /// What a bot tells the fleet in a tick: its presence (none: it has no hero), and its news,
@@ -74,50 +108,53 @@ pub struct Told {
     pub news: News,
 }
 
-/// Another account on the same game server, by account id.
+/// An account on the game server, by account id.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Mate {
     pub account: String,
     pub presence: Presence,
 }
 
-/// The fleet as an account sees it: its game server's, read by [`Scope`].
+/// A game server's state at one moment, shared by its accounts' views.
+#[derive(Debug, Default, PartialEq)]
+struct Snapshot {
+    /// Its accounts, by account id.
+    mates: Vec<Mate>,
+    /// Its news, oldest first, none about our own heroes.
+    news: Vec<Told>,
+}
+
+/// The fleet as an account sees it: its game server's, read by [`Scope`]. [`Self::others`]
+/// leaves the account out; [`Self::news`] has its own news too, [`Self::others_news`] not.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct View {
+    server: String,
     /// The account it's for, and its map.
     me: String,
     map: Option<u32>,
-    /// The other accounts there, by account id.
-    mates: Vec<Mate>,
-    /// What happened there, oldest first, its own news too.
-    news: Vec<Told>,
-    /// The group board: the accounts there going for a group gate, itself too.
-    pub board: Board,
+    shared: Arc<Snapshot>,
 }
 
 impl View {
-    /// The other accounts within `scope`.
-    pub fn mates(&self, scope: Scope) -> impl Iterator<Item = &Mate> {
-        (self.mates.iter()).filter(move |m| self.within(scope, m.presence.map))
+    /// The account itself, with its presence; none without one.
+    pub fn me(&self) -> Option<&Mate> {
+        self.shared.mates.iter().find(|m| m.account == self.me)
     }
 
-    /// What happened within `scope`, oldest first: to the account itself too.
+    /// The other accounts within `scope`.
+    pub fn others(&self, scope: Scope) -> impl Iterator<Item = &Mate> {
+        (self.shared.mates.iter())
+            .filter(move |m| m.account != self.me && self.within(scope, m.presence.map))
+    }
+
+    /// What happened within `scope`, oldest first, to the account itself too.
     pub fn news(&self, scope: Scope) -> impl Iterator<Item = &Told> {
-        (self.news.iter()).filter(move |t| self.within(scope, t.map))
+        (self.shared.news.iter()).filter(move |t| self.within(scope, t.map))
     }
 
     /// What happened to the other accounts within `scope`.
-    pub fn theirs(&self, scope: Scope) -> impl Iterator<Item = &Told> {
+    pub fn others_news(&self, scope: Scope) -> impl Iterator<Item = &Told> {
         self.news(scope).filter(|t| t.account != self.me)
-    }
-
-    /// A view of nothing but this group board.
-    #[cfg(test)]
-    pub fn with_board(board: Board) -> Self {
-        Self {
-            board,
-            ..Self::default()
-        }
     }
 
     fn within(&self, scope: Scope, map: Option<u32>) -> bool {
@@ -130,26 +167,126 @@ impl View {
 
 struct Posted {
     at: Unix,
-    server: String,
     presence: Presence,
 }
 
-/// The fleet's shared state: the accounts' presence and news, by game server.
+/// A game server's presence and news.
+#[derive(Default)]
+struct Server {
+    presence: HashMap<String, Posted>,
+    news: VecDeque<Told>,
+    /// Our heroes here, by user id and name key: ours for good, so news about them is dropped.
+    ours: HashSet<i32>,
+    our_names: HashSet<String>,
+    /// When the next news ages out.
+    next_out: Option<Unix>,
+    /// Built on the first read after a change.
+    snapshot: Option<Arc<Snapshot>>,
+}
+
+impl Server {
+    fn changed(&mut self) {
+        self.snapshot = None;
+    }
+
+    fn ours(&self, player: &Player) -> bool {
+        player.id.is_some_and(|id| self.ours.contains(&id)) || self.our_names.contains(player.key())
+    }
+
+    fn lapse(&mut self, now: Unix) {
+        let before = (self.presence.len(), self.news.len());
+        self.presence.retain(|_, p| now - p.at < PRESENCE_LAPSE);
+        if self.next_out.is_some_and(|at| now >= at) {
+            self.news.retain(|t| now < out(t));
+            self.next_out = self.news.iter().map(out).min();
+        }
+        if (self.presence.len(), self.news.len()) != before {
+            self.changed();
+        }
+    }
+
+    fn post(&mut self, account: &str, presence: Option<Presence>, now: Unix) {
+        let Some(presence) = presence else {
+            if self.presence.remove(account).is_some() {
+                self.changed();
+            }
+            return;
+        };
+        self.ours.insert(presence.user_id);
+        self.our_names.insert(name_key(&presence.name));
+        if let Some(posted) = self.presence.get_mut(account)
+            && posted.presence == presence
+        {
+            posted.at = now;
+            return;
+        }
+        let posted = Posted { at: now, presence };
+        self.presence.insert(account.to_owned(), posted);
+        self.changed();
+    }
+
+    fn tell(&mut self, told: Told) {
+        let (News::Attacked(by) | News::Killed(by)) = &told.news;
+        if self.ours(by) {
+            return;
+        }
+        // An attack told again renews the one before.
+        if matches!(told.news, News::Attacked(_)) {
+            (self.news).retain(|t| !(t.account == told.account && t.news == told.news));
+        }
+        self.next_out = Some(self.next_out.map_or(out(&told), |at| at.min(out(&told))));
+        self.news.push_back(told);
+        if self.news.len() > NEWS_MAX {
+            self.news.pop_front();
+        }
+        self.changed();
+    }
+
+    fn snapshot(&mut self) -> Arc<Snapshot> {
+        if let Some(snapshot) = &self.snapshot {
+            return Arc::clone(snapshot);
+        }
+        let mut mates: Vec<Mate> = (self.presence.iter())
+            .map(|(account, p)| Mate {
+                account: account.clone(),
+                presence: p.presence.clone(),
+            })
+            .collect();
+        mates.sort_by(|a, b| a.account.cmp(&b.account));
+        // News told before its hero was known as ours.
+        let news = (self.news.iter())
+            .filter(|t| {
+                let (News::Attacked(by) | News::Killed(by)) = &t.news;
+                !self.ours(by)
+            })
+            .cloned()
+            .collect();
+        let snapshot = Arc::new(Snapshot { mates, news });
+        self.snapshot = Some(Arc::clone(&snapshot));
+        snapshot
+    }
+}
+
+/// When news ages out.
+fn out(told: &Told) -> Unix {
+    told.at + told.news.kept()
+}
+
+/// The fleet's shared state, by game server.
 #[derive(Default)]
 pub struct Hub {
-    presence: HashMap<String, Posted>,
-    /// The news, and the game server it happened on.
-    news: VecDeque<(String, Told)>,
-    /// Bumped by every change a view shows.
-    version: u64,
-    /// Each account's last view, and the version it was built at.
-    views: HashMap<String, (u64, Arc<View>)>,
+    servers: HashMap<String, Server>,
+    /// The game server each account last reported on.
+    on: HashMap<String, String>,
+    /// Each account's last view.
+    views: HashMap<String, Arc<View>>,
+    /// The view of an account on no game server.
+    nowhere: Arc<View>,
 }
 
 impl Hub {
-    /// One bot, once a tick: its report in (on game server `server`, at `now`), the lapsed
-    /// presence and news out, and its game server's view back: the same `Arc` while nothing in
-    /// it changed.
+    /// One bot, once a tick: its report in, on game server `server` at `now`, and its game
+    /// server's view back: the same `Arc` while nothing there changed.
     pub fn exchange(
         &mut self,
         account: &str,
@@ -157,102 +294,50 @@ impl Hub {
         report: Report,
         now: Unix,
     ) -> Arc<View> {
-        self.lapse(now);
+        if self.on.get(account).is_some_and(|s| s != server) {
+            self.leave(account);
+        }
+        self.on.insert(account.to_owned(), server.to_owned());
+        let here = self.servers.entry(server.to_owned()).or_default();
+        here.lapse(now);
         let map = report.presence.as_ref().and_then(|p| p.map);
-        self.post(account, server, report.presence, now);
+        here.post(account, report.presence, now);
         for news in report.news {
-            let told = Told {
+            let account = account.to_owned();
+            here.tell(Told {
                 at: now,
-                account: account.to_owned(),
+                account,
                 map,
                 news,
-            };
-            self.news.push_back((server.to_owned(), told));
-            self.version += 1;
+            });
         }
-        if self.news.len() > NEWS_MAX {
-            self.news.drain(..self.news.len() - NEWS_MAX);
-        }
-        let version = self.version;
-        if let Some((built, view)) = self.views.get(account)
-            && *built == version
+        let shared = here.snapshot();
+        if let Some(view) = self.views.get(account)
+            && view.server == server
+            && Arc::ptr_eq(&view.shared, &shared)
         {
             return Arc::clone(view);
         }
-        let view = Arc::new(self.view(account, server));
-        (self.views).insert(account.to_owned(), (version, Arc::clone(&view)));
+        let view = Arc::new(View {
+            server: server.to_owned(),
+            me: account.to_owned(),
+            map,
+            shared,
+        });
+        self.views.insert(account.to_owned(), Arc::clone(&view));
         view
     }
 
-    fn post(&mut self, account: &str, server: &str, presence: Option<Presence>, now: Unix) {
-        let Some(presence) = presence else {
-            if self.presence.remove(account).is_some() {
-                self.version += 1;
-            }
-            return;
-        };
-        if let Some(posted) = self.presence.get_mut(account)
-            && posted.server == server
-            && posted.presence == presence
+    /// The account is on no game server now (no session): off the one it was on, and it sees
+    /// nothing.
+    pub fn leave(&mut self, account: &str) -> Arc<View> {
+        self.views.remove(account);
+        if let Some(server) = self.on.remove(account)
+            && let Some(server) = self.servers.get_mut(&server)
         {
-            posted.at = now;
-            return;
+            server.post(account, None, 0);
         }
-        let posted = Posted {
-            at: now,
-            server: server.to_owned(),
-            presence,
-        };
-        self.presence.insert(account.to_owned(), posted);
-        self.version += 1;
-    }
-
-    fn lapse(&mut self, now: Unix) {
-        let before = (self.presence.len(), self.news.len());
-        self.presence.retain(|_, p| now - p.at < PRESENCE_LAPSE);
-        while (self.news.front()).is_some_and(|(_, t)| now - t.at >= NEWS_KEPT) {
-            self.news.pop_front();
-        }
-        if (self.presence.len(), self.news.len()) != before {
-            self.version += 1;
-        }
-    }
-
-    fn view(&self, me: &str, server: &str) -> View {
-        let here = || (self.presence.iter()).filter(|(_, p)| p.server == server);
-        let mut mates: Vec<Mate> = here()
-            .filter(|(account, _)| *account != me)
-            .map(|(account, p)| Mate {
-                account: account.clone(),
-                presence: p.presence.clone(),
-            })
-            .collect();
-        mates.sort_by(|a, b| a.account.cmp(&b.account));
-        let board = here()
-            .filter_map(|(_, p)| {
-                let (gate, stage) = p.presence.gate?;
-                Some(BoardEntry {
-                    account: p.presence.name.clone(),
-                    user_id: p.presence.user_id,
-                    gate,
-                    stage,
-                    map: p.presence.map.unwrap_or(0),
-                    group_leader: p.presence.group_leader,
-                    leader: false,
-                })
-            })
-            .collect();
-        let news = (self.news.iter())
-            .filter(|(s, _)| s == server)
-            .map(|(_, t)| t.clone())
-            .collect();
-        View {
-            me: me.to_owned(),
-            map: self.presence.get(me).and_then(|p| p.presence.map),
-            mates,
-            news,
-            board: Board::new(board),
-        }
+        Arc::clone(&self.nowhere)
     }
 }
 
@@ -266,7 +351,7 @@ mod tests {
                 name: format!("hero{user_id}"),
                 user_id,
                 map: Some(map),
-                group_leader: 0,
+                group_leader: None,
                 gate: None,
             }),
             news,
@@ -274,10 +359,11 @@ mod tests {
     }
 
     fn killed(by: &str) -> News {
-        News::Killed(Player {
-            id: None,
-            name: by.into(),
-        })
+        News::Killed(Player::new(None, by))
+    }
+
+    fn attacked(id: i32) -> News {
+        News::Attacked(Player::new(Some(id), "Pusher"))
     }
 
     fn accounts<'a>(mates: impl Iterator<Item = &'a Mate>) -> Vec<&'a str> {
@@ -291,12 +377,32 @@ mod tests {
         hub.exchange("a", "de2", report(1, 15, vec![killed("Pusher")]), 0);
         hub.exchange("b", "int1", report(2, 15, vec![killed("Other")]), 0);
         let view = hub.exchange("c", "de2", report(3, 15, vec![]), 10);
-        assert_eq!(accounts(view.mates(Scope::Server)), ["a"]);
+        assert_eq!(accounts(view.others(Scope::Server)), ["a"]);
         let told: Vec<_> = view.news(Scope::Server).map(|t| &t.account).collect();
         assert_eq!(told, ["a"]);
         let view = hub.exchange("d", "int1", report(4, 15, vec![]), 10);
-        assert_eq!(accounts(view.mates(Scope::Map)), ["b"]);
-        assert_eq!(view.theirs(Scope::Map).count(), 1);
+        assert_eq!(accounts(view.others(Scope::Map)), ["b"]);
+        assert_eq!(view.others_news(Scope::Map).count(), 1);
+    }
+
+    /// An account whose session moved to another game server sees that one's only, though its
+    /// old view was cached and nothing else changed.
+    #[test]
+    fn a_session_moved_to_another_server_sees_only_that_one() {
+        let mut hub = Hub::default();
+        hub.exchange("a", "de1", report(1, 15, vec![killed("Pusher")]), 0);
+        let before = hub.exchange("b", "de1", report(2, 15, vec![]), 0);
+        assert_eq!(before.others(Scope::Server).count(), 1);
+        let after = hub.exchange("b", "de2", Report::default(), 0);
+        assert_eq!(after.others(Scope::Server).count(), 0);
+        assert_eq!(after.news(Scope::Server).count(), 0);
+        assert!(after.me().is_none());
+        // And it's gone from the old one.
+        let view = hub.exchange("a", "de1", report(1, 15, vec![]), 0);
+        assert_eq!(view.others(Scope::Server).count(), 0);
+        // No session: nothing.
+        let gone = hub.leave("a");
+        assert_eq!(gone.news(Scope::Server).count(), 0);
     }
 
     /// The map scope: the others on its map, the news told there.
@@ -306,13 +412,14 @@ mod tests {
         hub.exchange("a", "de2", report(1, 15, vec![killed("Pusher")]), 0);
         hub.exchange("b", "de2", report(2, 16, vec![killed("Other")]), 0);
         let view = hub.exchange("c", "de2", report(3, 16, vec![]), 10);
-        assert_eq!(accounts(view.mates(Scope::Server)), ["a", "b"]);
-        assert_eq!(accounts(view.mates(Scope::Map)), ["b"]);
+        assert_eq!(accounts(view.others(Scope::Server)), ["a", "b"]);
+        assert_eq!(accounts(view.others(Scope::Map)), ["b"]);
         let told: Vec<_> = view.news(Scope::Map).map(|t| &t.news).collect();
         assert_eq!(told, [&killed("Other")]);
+        assert_eq!(view.me().map(|m| m.presence.user_id), Some(3));
         // Without a map of its own, nothing is on its map.
         let none = hub.exchange("d", "de2", Report::default(), 10);
-        assert_eq!(none.mates(Scope::Map).count(), 0);
+        assert_eq!(none.others(Scope::Map).count(), 0);
         assert_eq!(none.news(Scope::Map).count(), 0);
     }
 
@@ -321,74 +428,92 @@ mod tests {
         let mut hub = Hub::default();
         let view = hub.exchange("a", "de2", report(1, 15, vec![killed("Pusher")]), 0);
         assert_eq!(view.news(Scope::Server).count(), 1);
-        assert_eq!(view.theirs(Scope::Server).count(), 0);
+        assert_eq!(view.others_news(Scope::Server).count(), 0);
         let view = hub.exchange("b", "de2", report(2, 15, vec![]), 0);
-        assert_eq!(view.theirs(Scope::Server).count(), 1);
+        assert_eq!(view.others_news(Scope::Server).count(), 1);
     }
 
+    /// News about one of our own heroes (by id or name) isn't kept, even told before that hero
+    /// was known.
     #[test]
-    fn presence_lapses_and_news_ages_out() {
+    fn news_about_our_own_heroes_is_dropped() {
+        let mut hub = Hub::default();
+        let early = vec![News::Attacked(Player::new(Some(2), "x")), killed("HERO2")];
+        hub.exchange("a", "de2", report(1, 15, early), 0);
+        let view = hub.exchange("b", "de2", report(2, 15, vec![]), 0);
+        assert_eq!(view.news(Scope::Server).count(), 0);
+        hub.exchange("a", "de2", report(1, 15, vec![killed("hero2")]), 1);
+        let view = hub.exchange("b", "de2", report(2, 15, vec![]), 1);
+        assert_eq!(view.news(Scope::Server).count(), 0);
+    }
+
+    /// An attack told again renews the one before: attacks never crowd out kills.
+    #[test]
+    fn an_attack_told_again_renews_the_one_before() {
         let mut hub = Hub::default();
         hub.exchange("a", "de2", report(1, 15, vec![killed("Pusher")]), 0);
-        let view = hub.exchange("b", "de2", report(2, 15, vec![]), PRESENCE_LAPSE - 1);
-        assert_eq!(view.mates(Scope::Server).count(), 1);
-        let view = hub.exchange("b", "de2", report(2, 15, vec![]), PRESENCE_LAPSE);
-        assert_eq!(view.mates(Scope::Server).count(), 0);
-        assert_eq!(view.news(Scope::Server).count(), 1);
-        let view = hub.exchange("b", "de2", report(2, 15, vec![]), NEWS_KEPT);
-        assert_eq!(view.news(Scope::Server).count(), 0);
-        // No presence: off at once.
-        hub.exchange("a", "de2", report(1, 15, vec![]), NEWS_KEPT);
-        hub.exchange("a", "de2", Report::default(), NEWS_KEPT + 1);
-        let view = hub.exchange("b", "de2", report(2, 15, vec![]), NEWS_KEPT + 2);
-        assert_eq!(view.mates(Scope::Server).count(), 0);
+        for at in 1..=NEWS_MAX as Unix {
+            hub.exchange("a", "de2", report(1, 15, vec![attacked(9)]), at);
+        }
+        let view = hub.exchange("b", "de2", report(2, 15, vec![attacked(9)]), 2000);
+        let news: Vec<_> = (view.news(Scope::Server))
+            .map(|t| (t.at, t.account.as_str()))
+            .collect();
+        assert_eq!(news, [(0, "a"), (NEWS_MAX as Unix, "a"), (2000, "b")]);
     }
 
     #[test]
-    fn the_view_is_rebuilt_only_when_something_in_it_changed() {
+    fn presence_lapses_and_news_ages_by_kind() {
+        let mut hub = Hub::default();
+        hub.exchange(
+            "a",
+            "de2",
+            report(1, 15, vec![killed("Pusher"), attacked(9)]),
+            0,
+        );
+        let view = hub.exchange("b", "de2", report(2, 15, vec![]), PRESENCE_LAPSE - 1);
+        assert_eq!(view.others(Scope::Server).count(), 1);
+        let view = hub.exchange("b", "de2", report(2, 15, vec![]), PRESENCE_LAPSE);
+        assert_eq!(view.others(Scope::Server).count(), 0);
+        assert_eq!(view.news(Scope::Server).count(), 2);
+        let view = hub.exchange("b", "de2", report(2, 15, vec![]), ATTACKED_KEPT);
+        assert_eq!(view.news(Scope::Server).count(), 1);
+        let view = hub.exchange("b", "de2", report(2, 15, vec![]), KILLED_KEPT);
+        assert_eq!(view.news(Scope::Server).count(), 0);
+        // No presence: off at once.
+        hub.exchange("a", "de2", report(1, 15, vec![]), KILLED_KEPT);
+        hub.exchange("a", "de2", Report::default(), KILLED_KEPT + 1);
+        let view = hub.exchange("b", "de2", report(2, 15, vec![]), KILLED_KEPT + 2);
+        assert_eq!(view.others(Scope::Server).count(), 0);
+    }
+
+    /// Nothing changed: the same view. A change on another game server doesn't rebuild it.
+    #[test]
+    fn the_view_is_rebuilt_only_when_its_server_changed() {
         let mut hub = Hub::default();
         hub.exchange("a", "de2", report(1, 15, vec![]), 0);
         let first = hub.exchange("b", "de2", report(2, 15, vec![]), 0);
-        // The same reports again: the same view.
         hub.exchange("a", "de2", report(1, 15, vec![]), 100);
+        hub.exchange("c", "int1", report(3, 15, vec![killed("Other")]), 100);
         let same = hub.exchange("b", "de2", report(2, 15, vec![]), 100);
         assert!(Arc::ptr_eq(&first, &same));
-        // A mate moved on: a new one.
-        hub.exchange("a", "de2", report(1, 16, vec![]), 200);
+        // A mate moved on: a new one, shared with that mate.
+        let a = hub.exchange("a", "de2", report(1, 16, vec![]), 200);
         let moved = hub.exchange("b", "de2", report(2, 15, vec![]), 200);
         assert!(!Arc::ptr_eq(&first, &moved));
-        assert_eq!(moved.mates(Scope::Map).count(), 0);
+        assert!(Arc::ptr_eq(&a.shared, &moved.shared));
+        assert_eq!(moved.others(Scope::Map).count(), 0);
     }
 
     #[test]
-    fn the_board_is_the_presence_going_for_a_group_gate() {
+    fn news_past_the_cap_drops_the_oldest_of_that_server() {
         let mut hub = Hub::default();
-        let gate = || {
-            let mut gate = report(9, 200, vec![]);
-            gate.presence.as_mut().unwrap().gate = Some((BoardGate::Hades, 2));
-            gate
-        };
-        hub.exchange("a", "de2", gate(), 0);
-        hub.exchange("b", "de2", report(5, 15, vec![]), 0);
-        hub.exchange("c", "int1", report(6, 200, vec![]), 0);
-        let view = hub.exchange("a", "de2", report(9, 200, vec![]), 0);
-        assert!(view.board.0.is_empty());
-        let view = hub.exchange("a", "de2", gate(), 1);
-        assert_eq!(view.board.0.len(), 1);
-        let entry = view.board.mine(9).unwrap();
-        assert_eq!(
-            (entry.account.as_str(), entry.stage, entry.map),
-            ("hero9", 2, 200)
-        );
-        assert!(entry.leader);
-    }
-
-    #[test]
-    fn news_past_the_cap_drops_the_oldest() {
-        let mut hub = Hub::default();
+        hub.exchange("x", "int1", report(9, 15, vec![killed("Kept")]), 0);
         let news = (0..NEWS_MAX + 5).map(|i| killed(&i.to_string())).collect();
         let view = hub.exchange("a", "de2", report(1, 15, news), 0);
         assert_eq!(view.news(Scope::Server).count(), NEWS_MAX);
         assert_eq!(view.news(Scope::Server).next().unwrap().news, killed("5"));
+        let view = hub.exchange("x", "int1", report(9, 15, vec![]), 0);
+        assert_eq!(view.news(Scope::Server).count(), 1);
     }
 }

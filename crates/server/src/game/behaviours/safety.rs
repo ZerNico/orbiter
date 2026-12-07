@@ -745,13 +745,11 @@ impl Safety {
         self.far_side.filter(|f| f.back).map(|f| f.from)
     }
 
-    /// No way back known: it stays where it is, the safety starting over.
-    pub fn stay_here(&mut self) {
+    /// Not back after all (no way back known, `why`): it stays where it is, the safety starting
+    /// over.
+    pub fn stay_here(&mut self, why: &str) {
         if let Some(far) = self.far_side.take_if(|f| f.back) {
-            tracing::warn!(
-                "safety: Could not route back to map {} - staying here",
-                map_name(far.from)
-            );
+            tracing::warn!("safety: {why} {} - staying here", map_name(far.from));
             self.reset();
         }
     }
@@ -1074,8 +1072,8 @@ impl Safety {
     fn attacking(&mut self, world: &World, profile: &Profile, id: i32, now: Ms) -> bool {
         let hero = world.hero_id();
         if (world.ships.get(&id)).is_some_and(|s| hero.is_some_and(|h| s.fires_at(h))) {
-            let remember = secs(profile.running.remember_enemies_s);
-            self.remembered.insert(id, now + remember);
+            // Not shorter than the fleet has it remembered.
+            self.remember(id, now + secs(profile.running.remember_enemies_s));
         }
         self.remembered.get(&id).is_some_and(|&until| now < until)
             || world.blacklisted.contains_key(&id)
@@ -1903,7 +1901,7 @@ mod tests {
         assert!(!safety.tick(&world, &profile, forgotten, &mut Orders::default()));
         assert_eq!(safety.returning(), Some(900));
         // No way back known: it stays there.
-        safety.stay_here();
+        safety.stay_here("Could not route back to");
         assert_eq!(safety.returning(), None);
         assert!(safety.tick(&world, &profile, forgotten + 100, &mut Orders::default()));
 

@@ -928,7 +928,7 @@ export const INFO = {
   "behaviours.sharedDanger.keepOffMin":
     "Only kills within this window count; the map opens again once they're older.",
   "behaviours.sharedDanger.antiPush":
-    "Anti Push's death count by one player includes the other accounts' deaths by that player (the last 6 hours at most).",
+    "Anti Push's death count by one player includes the other accounts' deaths by that player on this game server.",
 
   // Auto Lab Upgrade
   "behaviours.autoLab.enabled":

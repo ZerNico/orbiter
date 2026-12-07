@@ -123,6 +123,8 @@ impl World {
                     killer: kill.killerName.clone(),
                     cause: cause_name(kill),
                     options: revive_options(&kill.options, now),
+                    // A kill screen sent again is the same death.
+                    told: self.death.as_ref().is_some_and(|d| d.told),
                 });
                 if let Some(hero) = &mut self.hero {
                     hero.hitpoints = 0;
@@ -332,6 +334,9 @@ pub struct Death {
     /// What killed it: `PLAYER`, `NPC`, `RADIATION`, `MINE`, `BATTLESTATION` or `MISC`.
     pub cause: String,
     pub options: Vec<ReviveOption>,
+    /// Told to the fleet (see [`crate::game::behaviours::shared_danger`]): once, whatever bot
+    /// runs meanwhile.
+    pub told: bool,
 }
 
 /// A way back from the kill screen.

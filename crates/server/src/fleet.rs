@@ -1999,7 +1999,8 @@ impl Fleet {
 
 impl State {
     /// The account's report to the fleet in (see [`game::fleet::Hub::exchange`]), the fleet as
-    /// it sees it on its game server out. Not on a game server yet: nothing shared either way.
+    /// it sees it on its game server out. On no game server (no session): off the fleet, seeing
+    /// nothing.
     fn exchange(
         &mut self,
         id: &str,
@@ -2011,7 +2012,7 @@ impl State {
             .map(|(server, _)| server.clone());
         match server {
             Some(server) => (self.hub).exchange(id, &server, report, wall),
-            None => Default::default(),
+            None => self.hub.leave(id),
         }
     }
 

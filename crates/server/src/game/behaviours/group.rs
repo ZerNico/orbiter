@@ -3,7 +3,7 @@
 //! player, invite a tagged player, or leave once no member has the accept tag.
 //!
 //! The fleet's group board: every account running a group gate (Hades, Quarantine Zone, LoW) says
-//! which and its stage; the board's leader for a gate invites the others by id, no tag needed, they
+//! which and its stage in its presence ([`crate::game::fleet`]); the board's leader for a gate invites the others by id, no tag needed, they
 //! take its invite, and the gate's run waits for them on its stage ([`BoardHold`]). One Orbiter's
 //! accounts on one game server, so no relay.
 //!
@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::api::{BoardEntry, BoardGate, Profile, Recovery};
 use crate::game::bot::Orders;
 use crate::game::company::HOME_MAPS;
+use crate::game::fleet::{Scope, View};
 use crate::game::world::{Group, Ms, World, due, secs};
 
 /// An invite waits this long…
@@ -67,6 +68,25 @@ impl Board {
             e.leader = leaders.contains(&e.user_id);
         }
         Self(entries)
+    }
+
+    /// The board of the account's game server: it and the others there going for a group gate.
+    pub fn of(view: &View) -> Self {
+        let entries = (view.me().into_iter())
+            .chain(view.others(Scope::Server))
+            .filter_map(|m| {
+                let (gate, stage) = m.presence.gate?;
+                Some(BoardEntry {
+                    account: m.presence.name.clone(),
+                    user_id: m.presence.user_id,
+                    gate,
+                    stage,
+                    map: m.presence.map.unwrap_or(0),
+                    group_leader: m.presence.group_leader.unwrap_or(0),
+                    leader: false,
+                })
+            });
+        Self::new(entries.collect())
     }
 
     pub fn mine(&self, me: i32) -> Option<&BoardEntry> {
@@ -123,7 +143,7 @@ impl BoardHold {
     /// What it waits for, or nothing: the run goes on.
     pub fn wait(&mut self, world: &World, now: Ms) -> Option<String> {
         let me = world.hero_id()?;
-        let held = (world.fleet.board.on_stage(me)).filter(|(ready, coming)| ready < coming);
+        let held = (world.board.on_stage(me)).filter(|(ready, coming)| ready < coming);
         let Some((ready, coming)) = held else {
             self.since = None;
             return None;
@@ -271,9 +291,7 @@ impl GroupKeeper {
             && let Some(tag) = &profile.group.invite_tag
         {
             for (&id, member) in members() {
-                if !has_tag(profile, id, tag)
-                    && !world.fleet.board.mates(me).any(|e| e.user_id == id)
-                {
+                if !has_tag(profile, id, tag) && !world.board.mates(me).any(|e| e.user_id == id) {
                     tracing::info!(
                         "group manager: kicking {}: not on the invite list",
                         member.name
@@ -362,7 +380,7 @@ impl GroupKeeper {
         now: Ms,
         orders: &mut Orders,
     ) -> bool {
-        let Some(leader) = world.fleet.board.leader(me) else {
+        let Some(leader) = world.board.leader(me) else {
             return false;
         };
         if leader.user_id != me {
@@ -387,7 +405,7 @@ impl GroupKeeper {
         if (members + pending.len()) as i32 >= size {
             return false;
         }
-        let candidate = world.fleet.board.mates(me).find(|e| {
+        let candidate = world.board.mates(me).find(|e| {
             e.group_leader == 0
                 && !pending.contains(&e.user_id)
                 && self.invitable(world, e.user_id, now)
@@ -492,7 +510,7 @@ impl GroupKeeper {
         }
         // The board's members and the fleet's group's count as tagged.
         let tagged = |id: i32, tag: &str| {
-            world.fleet.board.mates(me).any(|e| e.user_id == id)
+            world.board.mates(me).any(|e| e.user_id == id)
                 || world.pact.as_ref().is_some_and(|p| p.has(id))
                 || has_tag(profile, id, tag)
         };
@@ -845,13 +863,10 @@ mod tests {
         assert_eq!(manage(&world, &profile, 34_000), vec![GroupOrder::Lead(20)]);
         // A board mate without the leader tag isn't made the leader.
         profile.players.get_mut(&20).unwrap().tags.clear();
-        on_board(
-            &mut world,
-            vec![
-                entry(7, BoardGate::Hades, 7),
-                entry(20, BoardGate::Hades, 7),
-            ],
-        );
+        world.board = Board::new(vec![
+            entry(7, BoardGate::Hades, 7),
+            entry(20, BoardGate::Hades, 7),
+        ]);
         assert!(manage(&world, &profile, 37_000).is_empty());
     }
 
@@ -918,12 +933,6 @@ mod tests {
         assert_eq!(manage(&world, 62_000), [GroupOrder::Kick(30)]);
     }
 
-    /// The fleet's view with this group board.
-    fn on_board(world: &mut World, entries: Vec<BoardEntry>) {
-        world.fleet =
-            std::sync::Arc::new(crate::game::fleet::View::with_board(Board::new(entries)));
-    }
-
     fn entry(user_id: i32, gate: BoardGate, group_leader: i32) -> BoardEntry {
         BoardEntry {
             account: format!("a{user_id}"),
@@ -934,6 +943,36 @@ mod tests {
             group_leader,
             leader: false,
         }
+    }
+
+    /// The board is the account's game server's presence going for a group gate, itself too.
+    #[test]
+    fn the_board_is_built_from_the_fleets_view() {
+        use crate::game::fleet::{Hub, Presence, Report};
+        let report = |user_id, gate| Report {
+            presence: Some(Presence {
+                name: format!("hero{user_id}"),
+                user_id,
+                map: Some(200),
+                group_leader: Some(9),
+                gate,
+            }),
+            news: Vec::new(),
+        };
+        let mut hub = Hub::default();
+        hub.exchange("a", "de2", report(9, Some((BoardGate::Hades, 2))), 0);
+        hub.exchange("b", "de2", report(5, None), 0);
+        hub.exchange("c", "int1", report(6, Some((BoardGate::Hades, 2))), 0);
+        let view = hub.exchange("d", "de2", report(7, Some((BoardGate::Hades, 2))), 0);
+        let board = Board::of(&view);
+        let ids: Vec<_> = board.0.iter().map(|e| (e.user_id, e.leader)).collect();
+        assert_eq!(ids, [(7, false), (9, true)]);
+        let mine = board.mine(9).unwrap();
+        assert_eq!(
+            (mine.account.as_str(), mine.stage, mine.map),
+            ("hero9", 2, 200)
+        );
+        assert_eq!(mine.group_leader, 9);
     }
 
     #[test]
@@ -972,14 +1011,11 @@ mod tests {
         assert_eq!(hold.wait(&world, 0), None);
         let mut other_stage = entry(30, BoardGate::Hades, 0);
         other_stage.stage = 2;
-        on_board(
-            &mut world,
-            vec![
-                entry(7, BoardGate::Hades, 7),
-                entry(20, BoardGate::Hades, 0),
-                other_stage,
-            ],
-        );
+        world.board = Board::new(vec![
+            entry(7, BoardGate::Hades, 7),
+            entry(20, BoardGate::Hades, 0),
+            other_stage,
+        ]);
         assert_eq!(
             hold.wait(&world, 1000).as_deref(),
             Some("Waiting for board (1/2 ready)")
@@ -988,13 +1024,10 @@ mod tests {
         assert!(hold.wait(&world, 60_000).is_some());
         assert_eq!(hold.wait(&world, 61_000), None);
         // In the group on the map: ready.
-        on_board(
-            &mut world,
-            vec![
-                entry(7, BoardGate::Hades, 7),
-                entry(20, BoardGate::Hades, 7),
-            ],
-        );
+        world.board = Board::new(vec![
+            entry(7, BoardGate::Hades, 7),
+            entry(20, BoardGate::Hades, 7),
+        ]);
         assert_eq!(hold.wait(&world, 62_000), None);
     }
 
@@ -1009,13 +1042,10 @@ mod tests {
                 .into_iter()
                 .collect(),
         });
-        on_board(
-            &mut world,
-            vec![
-                entry(7, BoardGate::Hades, 0),
-                entry(40, BoardGate::Hades, 0),
-            ],
-        );
+        world.board = Board::new(vec![
+            entry(7, BoardGate::Hades, 0),
+            entry(40, BoardGate::Hades, 0),
+        ]);
         let mut keeper = GroupKeeper::default();
         assert_eq!(
             tick(&mut keeper, &world, &Profile::default(), 0),
@@ -1124,13 +1154,10 @@ mod tests {
         let mut world = world();
         let profile = Profile::default();
         let mut keeper = GroupKeeper::default();
-        on_board(
-            &mut world,
-            vec![
-                entry(7, BoardGate::Hades, 0),
-                entry(40, BoardGate::Hades, 0),
-            ],
-        );
+        world.board = Board::new(vec![
+            entry(7, BoardGate::Hades, 0),
+            entry(40, BoardGate::Hades, 0),
+        ]);
         // No tag needed: the mate is invited by id, once.
         assert_eq!(
             tick(&mut keeper, &world, &profile, 0),
@@ -1138,10 +1165,10 @@ mod tests {
         );
         assert!(tick(&mut keeper, &world, &profile, 2000).is_empty());
         // As the mate: the leader's invite is taken, without Accept invites on.
-        on_board(
-            &mut world,
-            vec![entry(7, BoardGate::Hades, 0), entry(5, BoardGate::Hades, 0)],
-        );
+        world.board = Board::new(vec![
+            entry(7, BoardGate::Hades, 0),
+            entry(5, BoardGate::Hades, 0),
+        ]);
         world.apply(
             &Message::InvitationInitializationCommand(InvitationInitializationCommand {
                 inviterId: 5,

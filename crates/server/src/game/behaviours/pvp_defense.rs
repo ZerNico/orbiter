@@ -866,6 +866,7 @@ mod tests {
             killer: "p2".into(),
             cause: "PLAYER".into(),
             options: Vec::new(),
+            told: false,
         });
         d.note_death(&world, &profile, 10);
         world.death = None;

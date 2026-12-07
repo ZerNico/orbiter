@@ -46,8 +46,9 @@ pub struct AntiPush {
     /// The pause or logout a flee owed when it was cut short (the hero died mid-flee): the
     /// flight is best-effort, what comes after it isn't.
     owed: Option<Trigger>,
-    /// The other accounts' deaths count once told after this (unix ms): the last trigger.
-    fleet_from: Unix,
+    /// The other accounts' deaths by a killer (by name key) count once told after this (unix
+    /// ms): its last trigger.
+    fleet_from: BTreeMap<String, Unix>,
 }
 
 impl AntiPush {
@@ -179,7 +180,8 @@ impl AntiPush {
         }
         let shared = &profile.behaviours.shared_danger;
         let theirs = if shared.enabled && shared.anti_push {
-            let since = (wall - window as Unix).max(self.fleet_from);
+            let from = self.fleet_from.get(&name).copied().unwrap_or(Unix::MIN);
+            let since = (wall - window as Unix).max(from);
             shared_danger::their_deaths(&world.fleet, &name, since)
         } else {
             0
@@ -195,7 +197,7 @@ impl AntiPush {
             return;
         }
         times.clear();
-        self.fleet_from = wall;
+        self.fleet_from.insert(name.clone(), wall);
         let offender = (world.ships.values())
             .find(|s| !s.npc && s.name.trim().to_lowercase() == name)
             .map(|s| s.user_id);
@@ -362,13 +364,10 @@ mod tests {
         profile.behaviours.anti_push.enabled = true;
         profile.behaviours.anti_push.death_action = Response::Pause;
         let mut hub = Hub::default();
-        let killed = || {
-            News::Killed(Player {
-                id: None,
-                name: "Pusher".into(),
-            })
-        };
-        let news = (0..4).map(|_| killed()).collect();
+        let killed = |by: &str| News::Killed(Player::new(None, by));
+        let news = (0..4)
+            .flat_map(|_| [killed("Pusher"), killed("Other")])
+            .collect();
         hub.exchange(
             "other",
             "de2",
@@ -406,6 +405,14 @@ mod tests {
         tick(&world, 120_000, 120_000);
         revive(&mut world, 121_000);
         assert!(tick(&world, 121_000, 121_000).is_none());
+        // Another killer's four still count: the trigger was Pusher's.
+        die(&mut world, "Other", 150_000);
+        tick(&world, 150_000, 150_000);
+        revive(&mut world, 151_000);
+        assert!(matches!(
+            tick(&world, 151_000, 151_000),
+            Some(FleetAsk::Pause(_))
+        ));
         // Shared Danger's count turned off: theirs don't count.
         profile.behaviours.shared_danger.anti_push = false;
         let mut push = AntiPush::default();

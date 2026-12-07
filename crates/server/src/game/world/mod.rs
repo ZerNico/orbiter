@@ -375,6 +375,8 @@ pub struct World {
     pub group_kept: bool,
     /// The fleet as this account last saw it (see [`crate::game::fleet`]).
     pub fleet: std::sync::Arc<crate::game::fleet::View>,
+    /// The fleet's group board, from that (see [`crate::game::behaviours::group::Board`]).
+    pub board: crate::game::behaviours::group::Board,
     /// The fleet's group the hero is in, as the fleet last gave it.
     pub pact: Option<crate::game::behaviours::group::PactRole>,
     /// The group invites to and from the hero.
@@ -1838,7 +1840,7 @@ impl World {
                 .filter(|(_, item)| item.available)
                 .map(|(id, _)| id.clone())
                 .collect(),
-            board: self.fleet.board.0.clone(),
+            board: self.board.0.clone(),
             invites: (self.invites.received.iter())
                 .map(|(from, name, _)| InviteView {
                     from: *from,

@@ -278,6 +278,7 @@ pub(super) fn tick_once(
     now: game::world::Ms,
 ) -> (Vec<orbiter_protocol::Message>, bool) {
     let world = &mut play.events.world();
+    game::bot::report(crew, module.as_ref(), world, &play.profile, now);
     // A captcha has the ship before a logout or with the bot stopped too; running, the bot's
     // tick has it first.
     if (play.logging_out || !play.running)
@@ -516,11 +517,13 @@ impl Fleet {
                     {
                         let mut world = play.events.world();
                         if !Arc::ptr_eq(&world.fleet, &play.fleet) {
+                            world.fleet = Arc::clone(&play.fleet);
+                            let board = game::behaviours::group::Board::of(&world.fleet);
                             // The board is in the UI's view.
-                            if world.fleet.board != play.fleet.board {
+                            if world.board != board {
+                                world.board = board;
                                 play.events.touch();
                             }
-                            world.fleet = Arc::clone(&play.fleet);
                         }
                         if world.pact != play.pact {
                             world.pact = play.pact.take();
