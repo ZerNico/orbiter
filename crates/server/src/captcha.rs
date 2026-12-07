@@ -266,20 +266,30 @@ impl Captcha {
     }
 }
 
-/// The front page's hCaptcha wall, if it has one: `Ok(None)` without
-/// a wall, `Err(())` for a wall whose sitekey can't be read.
-pub(crate) fn detect(html: &str, page_url: &str, account: &str) -> Result<Option<Challenge>, ()> {
-    let wall = html.contains("js.hcaptcha.com/")
-        || html.contains("api.hcaptcha.com/")
-        || has_class(html, "h-captcha")
-        || has_class(html, "bgcdw_captcha");
-    if !wall {
+/// The front page's hCaptcha wall, if it has one: `Ok(None)` without a wall, `Err(excerpt)` for
+/// a widget whose sitekey can't be read, with its markup to log.
+///
+/// The front page loads hCaptcha's `api.js` and styles `.bgcdw_captcha` on every visit; only a
+/// widget (an element of either class, an hCaptcha frame, a `hcaptcha.render` call) or a sitekey
+/// makes it a wall.
+pub(crate) fn detect(
+    html: &str,
+    page_url: &str,
+    account: &str,
+) -> Result<Option<Challenge>, String> {
+    let widget = widget_at(html);
+    if widget.is_none() && !html.contains("hcaptcha") {
         return Ok(None);
     }
     let site_key = (attribute(html, "data-sitekey"))
         .or_else(|| attribute(html, "data-hcaptcha-sitekey"))
         .or_else(|| keyed(html, &["sitekey", "site_key"]))
-        .ok_or(())?;
+        .or_else(|| url_param(html, "sitekey"));
+    let site_key = match (site_key, widget) {
+        (Some(key), _) => key,
+        (None, None) => return Ok(None),
+        (None, Some(at)) => return Err(excerpt(html, at)),
+    };
     let rq_data = attribute(html, "data-rqdata").or_else(|| keyed(html, &["rqdata"]));
     let invisible = attribute(html, "data-size").as_deref() == Some("invisible");
     Ok(Some(Challenge {
@@ -307,19 +317,81 @@ pub(crate) fn form_fields<'a>(
     fields
 }
 
-/// A tag's `class` naming `class` (`class\s*=\s*["'][^"']*\b<cls>\b`).
-fn has_class(html: &str, class: &str) -> bool {
-    let mut rest = html;
-    while let Some(at) = rest.find("class") {
-        rest = &rest[at + "class".len()..];
-        let Some(value) = quoted_after_equals(rest) else {
+/// Where the first hCaptcha widget is: an element of class `h-captcha` or `bgcdw_captcha`, an
+/// hCaptcha frame, or a `hcaptcha.render` call.
+fn widget_at(html: &str) -> Option<usize> {
+    [
+        class_at(html, "h-captcha"),
+        class_at(html, "bgcdw_captcha"),
+        html.find("hcaptcha.com/captcha"),
+        html.find("hcaptcha.render"),
+    ]
+    .into_iter()
+    .flatten()
+    .min()
+}
+
+/// Where a tag's `class` names `class` (`class\s*=\s*["'][^"']*\b<cls>\b`).
+fn class_at(html: &str, class: &str) -> Option<usize> {
+    let mut from = 0;
+    while let Some(at) = html[from..].find("class") {
+        let start = from + at;
+        from = start + "class".len();
+        let Some(value) = quoted_after_equals(&html[from..]) else {
             continue;
         };
         if value.split_whitespace().any(|c| c == class) {
-            return true;
+            return Some(start);
         }
     }
-    false
+    None
+}
+
+/// The tag around `at` (or the script from there), on one line, at most 300 characters, with
+/// `value`, `action` and `href` emptied: the widget's markup, to log without the page's tokens.
+fn excerpt(html: &str, at: usize) -> String {
+    let start = html[..at].rfind('<').unwrap_or(at);
+    let end = html[at..].find('>').map_or(html.len(), |e| at + e + 1);
+    let mut tag = html[start..end]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    for name in ["value", "action", "href"] {
+        let mut from = 0;
+        while let Some(found) = tag[from..].find(name) {
+            let after = from + found + name.len();
+            from = after;
+            let Some(value) = quoted_after_equals(&tag[after..]) else {
+                continue;
+            };
+            let begin = tag[after..].find(value).map_or(after, |v| after + v);
+            tag.replace_range(begin..begin + value.len(), "…");
+        }
+    }
+    tag.chars().take(300).collect()
+}
+
+/// A URL parameter's value: `?sitekey=...` or `&sitekey=...` (or after `#`), up to `&`, `#`, a
+/// quote or whitespace.
+fn url_param(html: &str, name: &str) -> Option<String> {
+    let mut rest = html;
+    while let Some(at) = rest.find(name) {
+        let before = rest[..at].chars().next_back();
+        rest = &rest[at + name.len()..];
+        if !matches!(before, Some('?' | '&' | '#' | ';')) {
+            continue;
+        }
+        let Some(value) = rest.strip_prefix('=') else {
+            continue;
+        };
+        let end = value
+            .find(|c: char| matches!(c, '&' | '#' | '"' | '\'' | '<' | '>') || c.is_whitespace())
+            .unwrap_or(value.len());
+        if end > 0 {
+            return Some(value[..end].to_owned());
+        }
+    }
+    None
 }
 
 /// The value of the first `name="..."` (or `'...'`) attribute.
@@ -622,10 +694,43 @@ mod tests {
     }
 
     #[test]
+    fn the_script_alone_is_no_wall() {
+        // The front page as it is without a captcha: hCaptcha's script, a style for the widget.
+        let html = r#"<script type="text/javascript" src="https://js.hcaptcha.com/1/api.js" charset="UTF-8"></script>
+            <style>.bgcdw_login_form > .bgcdw_captcha { margin-top: 65px; }</style>
+            <form name="bgcdw_login_form" method="post" class="bgcdw_login_form" action="https://sas.bpsecure.com/x?token=t">
+            <div data-error-key="bgc.error.captcha.notsolved">Bitte l&ouml;se das Captcha.</div>
+            <input id="bgcdw_login_form_username" name="username" type="text"></form>"#;
+        assert_eq!(detect(html, HOME, "a"), Ok(None));
+    }
+
+    #[test]
+    fn reads_the_sitekey_from_a_frame_or_a_render_call() {
+        let frame = r#"<iframe src="https://newassets.hcaptcha.com/captcha/v1/abc/static/hcaptcha.html#frame=checkbox&amp;id=0&amp;sitekey=k3&amp;theme=light"></iframe>"#;
+        assert_eq!(detect(frame, HOME, "a").unwrap().unwrap().site_key, "k3");
+        let render =
+            r#"<div id="w"></div><script>hcaptcha.render("w", { sitekey: "k4" })</script>"#;
+        assert_eq!(detect(render, HOME, "a").unwrap().unwrap().site_key, "k4");
+        let elsewhere =
+            r#"<div class="bgcdw_captcha"></div><input type="hidden" data-sitekey="k5">"#;
+        assert_eq!(
+            detect(elsewhere, HOME, "a").unwrap().unwrap().site_key,
+            "k5"
+        );
+    }
+
+    #[test]
     fn a_wall_without_a_sitekey() {
         assert_eq!(
             detect(r#"<div class="bgcdw_captcha"></div>"#, HOME, "a"),
-            Err(())
+            Err(r#"<div class="bgcdw_captcha">"#.into())
+        );
+        // The excerpt is the widget's tag, without values that could carry a token.
+        let html = "<input name=\"reloadToken\" value=\"secret1\">\n<div\n  class=\"h-captcha\" \
+                    data-theme=\"dark\" value=\"secret2\" href='secret3'><a href=\"x\">";
+        assert_eq!(
+            detect(html, HOME, "a"),
+            Err(r#"<div class="h-captcha" data-theme="dark" value="…" href='…'>"#.into())
         );
     }
 

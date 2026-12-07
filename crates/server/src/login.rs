@@ -275,8 +275,9 @@ pub async fn log_in(
             *last = Some(tokio::time::Instant::now());
             Some(token)
         }
-        Err(()) => {
+        Err(widget) => {
             tracing::warn!(
+                widget,
                 "hCaptcha widget present but no sitekey could be parsed: logging in without \
                  solving (the markup may have changed)"
             );
