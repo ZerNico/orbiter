@@ -4,7 +4,7 @@ use orbiter_protocol::CollectBoxRequest;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::api::{BoxSettings, Profile, ShipKind};
+use crate::api::{BoxOrder, BoxSettings, Profile, ShipKind};
 use crate::game::behaviours::avoid_npcs;
 use crate::game::bot::{Module, Orders};
 use crate::game::geometry::{Nearest, distance};
@@ -72,10 +72,10 @@ pub(crate) fn collect_request(world: &World, hash: &str, now: Ms) -> Option<Coll
     })
 }
 
-/// Collects the boxes the profile's box table wants: the lowest priority, then the one most worth
-/// it (near, fresh, not about to be taken, among others), staying with the box it's after unless
-/// another is clearly worth more; flies onto it and asks once on it, then waits the box's wait;
-/// with none, it patrols.
+/// Collects the boxes the profile's box table wants: the lowest priority, then by the box order
+/// (the nearest, the one most worth it, or along a route), staying with the box it's after unless
+/// another is much nearer or clearly worth more; flies onto it and asks once on it, then waits the
+/// box's wait; with none, it patrols.
 pub struct Collect {
     patrol: Patrol,
     /// The box it's after.
@@ -193,10 +193,11 @@ impl Collect {
     }
 
     /// The box to go for: of those it can collect, the ones within `radius` first, then the lowest
-    /// priority, then the most worth it ([`value`]; the radius orders, it doesn't filter); staying
-    /// with the current one unless it's no longer worth it or another is clearly worth more, and
-    /// while it waits for the server's answer about it. `areas`: the obstacles now
-    /// ([`pathfinder::obstacles`]), as for every fn here taking them.
+    /// priority, then the nearest, or with the Smart box order the most worth it ([`value`]; the
+    /// radius orders, it doesn't filter); staying with the current one unless it's no longer worth
+    /// it or another is much nearer (clearly worth more), and while it waits for the server's
+    /// answer about it. `areas`: the obstacles now ([`pathfinder::obstacles`]), as for every fn
+    /// here taking them.
     pub fn best<'w>(
         &self,
         world: &'w World,
@@ -231,6 +232,15 @@ impl Collect {
         .into_iter()
         .filter(|e| !self.skip.contains(&e.hash) && !self.abandoned(e))
         .collect();
+        if profile.collect.order != BoxOrder::Smart {
+            let near = |e: &Entity| distance(here, (e.x, e.y));
+            let best = (boxes.into_iter())
+                .min_by(|a, b| rank(a).cmp(&rank(b)).then(near(a).total_cmp(&near(b))));
+            return match (current, best) {
+                (Some(c), Some(b)) if now >= c.collected_until && !better(here, c, b) => Some(c),
+                (_, best) => best,
+            };
+        }
         let speed = f64::from(hero.speed);
         let worth = |e: &Entity| value(world, here, speed, e, &boxes, now);
         let best = (boxes.iter().map(|&e| (e, rank(e), worth(e))))
@@ -327,7 +337,7 @@ impl Collect {
             .retain(|hash| world.entities.contains_key(hash));
         self.last_attempt
             .retain(|hash, _| world.entities.contains_key(hash));
-        let target = if may_route && profile.collect.plan_route {
+        let target = if may_route && profile.collect.order == BoxOrder::Route {
             self.on_route(world, profile, areas, now)
         } else {
             self.route.clear();
@@ -628,6 +638,12 @@ impl Module for Collect {
         let areas = pathfinder::obstacles(world, profile);
         self.step(world, profile, &areas, true, now, orders);
     }
+}
+
+/// Another box is better: the current box is over 100 away and the other over 150 nearer.
+fn better(here: (i32, i32), current: &Entity, other: &Entity) -> bool {
+    let current = distance(here, (current.x, current.y));
+    current > 100.0 && current - 150.0 > distance(here, (other.x, other.y))
 }
 
 /// A box out of sight this long is worth 1/e of one in sight: in a contested field it's soon taken.
@@ -999,7 +1015,7 @@ mod tests {
             add_box(&mut world, hash, "BONUS_BOX", x, 0);
         }
         let mut profile = Profile::default();
-        profile.collect.plan_route = true;
+        profile.collect.order = BoxOrder::Route;
         let mut collect = Collect::new(1);
         fly(&mut collect, &mut world, &profile, 0);
         assert_eq!(world.hero.as_ref().unwrap().motion.to, (850, 0));
@@ -1502,6 +1518,13 @@ mod tests {
         assert!(found(&collect, &world, &profile, 0).is_some());
     }
 
+    /// A profile with the Smart box order.
+    fn smart() -> Profile {
+        let mut profile = Profile::default();
+        profile.collect.order = BoxOrder::Smart;
+        profile
+    }
+
     fn add_at(world: &mut World, hash: &str, x: i32, y: i32) {
         world.apply(
             &Message::AddBoxCommand(AddBoxCommand {
@@ -1526,7 +1549,7 @@ mod tests {
             }),
             0,
         );
-        let profile = Profile::default();
+        let profile = smart();
         let collect = Collect::new(1);
         // Just out of sight, it's still the one.
         assert_eq!(
@@ -1553,7 +1576,7 @@ mod tests {
         for (hash, x, y) in [("a", 0, 450), ("b", 0, 480), ("c", 30, 470)] {
             add_at(&mut world, hash, x, y);
         }
-        let found = found(&Collect::new(1), &world, &Profile::default(), 0);
+        let found = found(&Collect::new(1), &world, &smart(), 0);
         assert_eq!(found.as_deref(), Some("a"));
     }
 
@@ -1562,7 +1585,7 @@ mod tests {
         let mut world = hero_at_origin();
         add_at(&mut world, "theirs", 500, 0);
         add_at(&mut world, "ours", 0, 600);
-        let mut profile = Profile::default();
+        let mut profile = smart();
         // A player standing by it, not flying to it: not contested, but there long before us.
         spawn(
             &mut world,
@@ -1585,7 +1608,7 @@ mod tests {
         let mut world = hero_at_origin();
         add_at(&mut world, "current", 600, 0);
         add_at(&mut world, "slightly", 0, 500);
-        let profile = Profile::default();
+        let profile = smart();
         let mut collect = Collect::new(1);
         collect.current = Some("current".into());
         assert_eq!(

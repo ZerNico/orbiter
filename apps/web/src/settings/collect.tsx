@@ -5,7 +5,7 @@ import type { BoxSettings } from "../generated/BoxSettings";
 import type { CollectSettings } from "../generated/CollectSettings";
 import type { Profile } from "../generated/Profile";
 import { Checkbox as Tick } from "../ui/checkbox";
-import { Cell, Checkbox, NumberField, type Save, Section, section, Table } from "./fields";
+import { Cell, Checkbox, Choice, NumberField, type Save, Section, section, Table } from "./fields";
 import { SearchField } from "../ui/search-field";
 import { sentence } from "../ui/names";
 
@@ -71,13 +71,13 @@ export function CollectPage({ profile, save }: { profile: Profile; save: Save })
         >
           Remember boxes out of view
         </Checkbox>
-        <Checkbox
-          checked={c.planRoute}
-          onChange={(planRoute) => set({ planRoute })}
-          info="collect.planRoute"
-        >
-          Plan a route through the boxes
-        </Checkbox>
+        <Choice
+          label="Box order"
+          info="collect.order"
+          value={c.order}
+          names={{ nearest: "Nearest first", smart: "Smart", route: "Planned route" }}
+          onChange={(order) => order && set({ order })}
+        />
       </Section>
       <Section title="Box table">
         <BoxTable boxes={c.boxes} onEdit={editBox} />

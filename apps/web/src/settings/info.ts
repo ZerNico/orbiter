@@ -862,8 +862,8 @@ export const INFO = {
     "Kill & Collect: after a kill, collect every box within the box search radius before engaging the next NPC (an NPC already shooting you is still fought)",
   "collect.rememberOutOfView":
     "Keep the position of a box ticked for collection after it leaves view, so the bot can come back for it. Forgotten once collected, taken by someone else, or on map change",
-  "collect.planRoute":
-    "When boxes are spread over the map and nobody else collects them, collect them along one planned route instead of picking the one most worth it each time. Box priorities still come first. Not used with Prioritize boxes (Kill & Collect). In a field other players collect from too (palladium on 5-3), leave it off: boxes on the route are taken before the ship gets there",
+  "collect.order":
+    "Which box of the first priority to fly to next. Nearest first: the nearest, staying with the one it is after unless another is much nearer. Smart: the one most worth it, counting a box out of view for less the longer it has been, one a player gets to first for little, and boxes close together for more; best where players compete for boxes (Palladium). Planned route: along one route through them all (not with Prioritize boxes over NPCs), for boxes nobody else takes",
 
   // NPC Killer
   "npcKiller.rsb.minCount":

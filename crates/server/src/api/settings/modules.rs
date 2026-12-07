@@ -689,6 +689,20 @@ impl SellOre {
     }
 }
 
+/// How the collector picks the next box among those of the first priority.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum BoxOrder {
+    /// The nearest, staying with the one it's after unless another is much nearer.
+    #[default]
+    Nearest,
+    /// The one most worth it: near, fresh, not about to be taken by a player, among others.
+    Smart,
+    /// Along one planned route through them all.
+    Route,
+}
+
 /// The Collect module's settings.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -708,8 +722,8 @@ pub struct CollectSettings {
     pub max_retries: u32,
     /// Fly back to boxes seen before that are out of sight now.
     pub remember_out_of_view: bool,
-    /// Collect the boxes along one planned route rather than nearest first; priorities first.
-    pub plan_route: bool,
+    /// How the next box is picked among those of the first priority.
+    pub order: BoxOrder,
     /// Per box type, as the game names them (`BONUS_BOX`, …): every type met so far.
     pub boxes: BTreeMap<String, BoxSettings>,
 }
@@ -723,7 +737,7 @@ impl Default for CollectSettings {
             prioritize_boxes: false,
             ignore_contested: true,
             max_retries: 3,
-            plan_route: false,
+            order: BoxOrder::Nearest,
             remember_out_of_view: true,
             boxes: BTreeMap::from([(
                 "BONUS_BOX".to_owned(),
