@@ -111,8 +111,8 @@ impl Fleet {
 
     pub(super) fn reset_stats(&self, state: &mut State, id: String) -> Result<Reply, ApiError> {
         state.find(&id)?;
-        if let Some(live) = state.live.get(&id) {
-            live.stats.lock().unwrap().reset();
+        if let Some(stats) = state.stats.get(&id) {
+            stats.lock().unwrap().reset();
         }
         self.upserted(state, &id);
         Ok(Reply::ResetStats {})
@@ -120,8 +120,8 @@ impl Fleet {
 
     pub(super) fn reset_deaths(&self, state: &mut State, id: String) -> Result<Reply, ApiError> {
         state.find(&id)?;
-        if let Some(live) = state.live.get(&id) {
-            live.stats.lock().unwrap().reset_deaths();
+        if let Some(stats) = state.stats.get(&id) {
+            stats.lock().unwrap().reset_deaths();
         }
         self.upserted(state, &id);
         Ok(Reply::ResetDeaths {})

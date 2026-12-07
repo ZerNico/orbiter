@@ -196,11 +196,12 @@ impl Fleet {
         };
         // Whatever ran for the account before stops: a fresh start.
         state.live.remove(id);
+        let fresh = state.fresh_live(id);
         *state.live_mut(id) = Live {
             status: Status::Connecting,
             task: Some(task),
             running: start,
-            ..Live::default()
+            ..fresh
         };
         self.upserted(state, id);
     }

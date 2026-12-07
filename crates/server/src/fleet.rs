@@ -148,6 +148,9 @@ struct State {
     quests: BTreeMap<i32, QuestView>,
     quest_text: QuestText,
     live: HashMap<String, Live>,
+    /// Each account's session stats (and runtime), shared with its live state: kept over
+    /// logouts, hangar switches and reconnects, until reset or the account is removed.
+    stats: HashMap<String, Arc<Mutex<game::stats::Stats>>>,
     /// Accounts held offline: no connecting until released. Only the timed ones that let the
     /// account back on their own are saved (see [`HoldsFile`]).
     holds: HashMap<String, Hold>,
@@ -317,7 +320,7 @@ struct Live {
     /// The account's clock, from its first connection: a later one after a jump to another
     /// server goes on with it, so the bot's times stay in order.
     clock: Option<Instant>,
-    /// The session's stats: from the connect, through reconnects, until the next connect.
+    /// The account's session stats, from [`State::stats`].
     stats: Arc<Mutex<game::stats::Stats>>,
     /// The profile the Event Config Changer switched to, over the account's own (not saved),
     /// until the schedule moves on.
@@ -564,6 +567,7 @@ impl Fleet {
                 quests,
                 quest_text,
                 live: HashMap::new(),
+                stats: HashMap::new(),
                 holds,
                 switch_failed: HashMap::new(),
                 commands: HashMap::new(),
@@ -1979,6 +1983,7 @@ impl Fleet {
     /// Account `id`, no longer saved, forgotten at runtime too.
     fn removed(&self, state: &mut State, id: String) {
         state.live.remove(&id);
+        state.stats.remove(&id);
         state.hub.leave(&id);
         state.windows.remove(&id);
         self.viewers.lock().unwrap().remove(&id);
@@ -2213,7 +2218,20 @@ impl State {
     }
 
     fn live_mut(&mut self, id: &str) -> &mut Live {
-        self.live.entry(id.to_owned()).or_default()
+        if !self.live.contains_key(id) {
+            let fresh = self.fresh_live(id);
+            self.live.insert(id.to_owned(), fresh);
+        }
+        self.live.get_mut(id).expect("inserted above")
+    }
+
+    /// A new live state for `id`, going on with its session stats.
+    fn fresh_live(&mut self, id: &str) -> Live {
+        let stats = self.stats.entry(id.to_owned()).or_default();
+        Live {
+            stats: Arc::clone(stats),
+            ..Live::default()
+        }
     }
 
     /// The NPCs the other accounts online on `id`'s server and map see, and those accounts, for
@@ -2241,7 +2259,7 @@ impl State {
             game
         });
         let details = (live.filter(|l| l.game.is_some())).and_then(|l| l.details.clone());
-        let stats = live.map(|l| l.stats.lock().unwrap().view());
+        let stats = (self.stats.get(&account.id)).map(|s| s.lock().unwrap().view());
         let view = AccountView {
             id: account.id.clone(),
             name: account.name.clone(),
@@ -3236,16 +3254,20 @@ mod tests {
             (account.status, account.problem),
             (AccountStatus::Offline, None)
         );
-        // The session's stats stay after the logout, until reset or the next connect.
-        let ran = (fleet.state.lock().unwrap().live[&id].stats.lock().unwrap()).runtime;
+        // The session's stats stay after the logout and over the next connect (a hangar switch
+        // logs out and in again), until reset.
+        let runtime =
+            |fleet: &Fleet| (fleet.state.lock().unwrap().stats[&id].lock().unwrap()).runtime;
+        let ran = runtime(&fleet);
         assert!(ran > 0, "no runtime from the bot's ticks");
+        call(Call::ConnectAccount { id: id.clone() });
+        assert_eq!(settled(&fleet, &id).await.status, AccountStatus::Online);
+        assert!(runtime(&fleet) >= ran, "the stats went with the logout");
         call(Call::ResetStats { id: id.clone() });
         let reset = game::stats::Stats::default().view();
         assert_eq!(full(&fleet, &id).stats, Some(reset));
 
         // Asked again while logging out, it closes at once.
-        call(Call::ConnectAccount { id: id.clone() });
-        assert_eq!(settled(&fleet, &id).await.status, AccountStatus::Online);
         call(Call::DisconnectAccount { id: id.clone() });
         call(Call::DisconnectAccount { id: id.clone() });
         assert_eq!(view(&fleet, &id).status, AccountStatus::Offline);
