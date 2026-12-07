@@ -76,6 +76,8 @@ const CAPTCHA_FILE: &str = "captcha.json";
 const NANA_FILE: &str = "nana.json";
 /// The account groups, in their order.
 const GROUPS_FILE: &str = "account_groups.json";
+/// The holds that end on their own at a time (Anti Push, honor lost), so a restart keeps them.
+const HOLDS_FILE: &str = "holds.json";
 /// The files the game client downloads at runtime are fetched at start and again this often
 /// (a conditional GET, so mostly a 304); a failed fetch keeps the cached copy and is tried
 /// again after [`REFETCH_RETRY`], doubling up to this.
@@ -146,7 +148,8 @@ struct State {
     quests: BTreeMap<i32, QuestView>,
     quest_text: QuestText,
     live: HashMap<String, Live>,
-    /// Accounts held offline: no connecting until released. In memory only.
+    /// Accounts held offline: no connecting until released. Only the timed ones that let the
+    /// account back on their own are saved (see [`HoldsFile`]).
     holds: HashMap<String, Hold>,
     /// A hangar switch that failed, by account.
     switch_failed: HashMap<String, SwitchFailed>,
@@ -251,6 +254,26 @@ struct SchedulesFile {
 #[derive(Serialize, Deserialize)]
 struct RotationPlansFile {
     plans: BTreeMap<String, RotationPlan>,
+}
+
+/// The saved holds, by account: why, the wall clock time they end, whether the bot runs again.
+#[derive(Serialize, Deserialize, Default)]
+struct HoldsFile {
+    accounts: BTreeMap<String, SavedHold>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SavedHold {
+    why: SavedWhy,
+    until_ms: i64,
+    resume: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+enum SavedWhy {
+    AntiPush,
+    Honor,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -517,6 +540,28 @@ impl Fleet {
         // Not fatal: the defaults until saved again.
         let captcha_settings = data.read_or_default(CAPTCHA_FILE);
         let nana_settings = data.read_or_default(NANA_FILE);
+        // Ended while the app was off: let go at launch.
+        let now = Instant::now();
+        let holds = (data
+            .read_or_default::<HoldsFile>(HOLDS_FILE)
+            .accounts
+            .into_iter())
+        .filter(|(id, _)| file.accounts.iter().any(|a| &a.id == id))
+        .map(|(id, saved)| {
+            let left = u64::try_from(saved.until_ms - wall).unwrap_or(0);
+            let why = match saved.why {
+                SavedWhy::AntiPush => HoldWhy::AntiPush,
+                SavedWhy::Honor => HoldWhy::Honor,
+            };
+            let hold = Hold {
+                why,
+                until: Some(now + Duration::from_millis(left)),
+                resume: saved.resume,
+                back: false,
+            };
+            (id, hold)
+        })
+        .collect();
         Ok(Self {
             data,
             state: Mutex::new(State {
@@ -527,7 +572,7 @@ impl Fleet {
                 quests,
                 quest_text,
                 live: HashMap::new(),
-                holds: HashMap::new(),
+                holds,
                 switch_failed: HashMap::new(),
                 commands: HashMap::new(),
                 schedules,
@@ -550,13 +595,20 @@ impl Fleet {
         })
     }
 
-    /// Connects the accounts set to connect on launch. Needs the async runtime.
+    /// Connects the accounts set to connect on launch, and those whose saved hold ends (now, if
+    /// it ended meanwhile). Needs the async runtime.
     pub fn launch(self: &Arc<Self>) {
         let mut state = self.state.lock().unwrap();
+        let held: Vec<(String, Instant)> = (state.holds.iter())
+            .filter_map(|(id, h)| Some((id.clone(), h.until?)))
+            .collect();
+        for (id, until) in held {
+            self.release_at(&id, until);
+        }
         let ids: Vec<String> = state
             .accounts
             .iter()
-            .filter(|a| a.options.connect_on_launch)
+            .filter(|a| a.options.connect_on_launch && !state.holds.contains_key(&a.id))
             .map(|a| a.id.clone())
             .collect();
         for id in ids {
@@ -1063,6 +1115,32 @@ impl Fleet {
         if let Some(until) = until {
             self.release_at(id, until);
         }
+        self.save_holds(state);
+    }
+
+    /// Writes the timed holds that let the account back on their own; a failure is logged.
+    fn save_holds(&self, state: &State) {
+        let (now, wall) = (Instant::now(), unix_ms());
+        let accounts = (state.holds.iter())
+            .filter_map(|(id, hold)| {
+                let why = match hold.why {
+                    HoldWhy::AntiPush => SavedWhy::AntiPush,
+                    HoldWhy::Honor => SavedWhy::Honor,
+                    _ => return None,
+                };
+                let left = hold
+                    .until
+                    .filter(|_| !hold.back)?
+                    .saturating_duration_since(now);
+                let saved = SavedHold {
+                    why,
+                    until_ms: wall + i64::try_from(left.as_millis()).unwrap_or(i64::MAX / 2),
+                    resume: hold.resume,
+                };
+                Some((id.clone(), saved))
+            })
+            .collect();
+        self.data.write_or_warn(HOLDS_FILE, &HoldsFile { accounts });
     }
 
     /// Logged out to log back in (the stuck detector's relog, or released meanwhile), however
@@ -1298,11 +1376,13 @@ impl Fleet {
             && let Some(hold) = state.holds.get_mut(id)
         {
             (hold.back, hold.until) = (true, None);
+            self.save_holds(state);
             return;
         }
         let Some(hold) = state.holds.remove(id) else {
             return;
         };
+        self.save_holds(state);
         tracing::info!(account = %id, "no longer held offline");
         if state.status_of(id) == Status::Offline {
             self.connect(state, id, hold.resume);
@@ -4207,6 +4287,65 @@ mod tests {
         fleet.launch();
         assert_eq!(settled(&fleet, &auto).await.status, AccountStatus::Running);
         assert_eq!(view(&fleet, &manual).status, AccountStatus::Offline);
+    }
+
+    #[tokio::test]
+    async fn a_timed_logout_outlasts_a_restart() {
+        let dir = TestDir::new();
+        let fleet = fleet_at(&dir).await;
+        let options = AccountOptions {
+            connect_on_launch: true,
+            ..Default::default()
+        };
+        let id = create(&fleet, password(Some("pw"), options));
+        fleet.call(Call::StartAccount { id: id.clone() }).unwrap();
+        assert_eq!(settled(&fleet, &id).await.status, AccountStatus::Running);
+        let connection = (fleet.state.lock().unwrap().live[&id].connection.as_ref())
+            .map(|c| c.number)
+            .unwrap();
+        let log_out = game::bot::FleetAsk::LogOut {
+            why: "pushed".into(),
+            minutes: 30,
+        };
+        fleet.asked(&id, connection, log_out);
+        assert_eq!(settled(&fleet, &id).await.status, AccountStatus::Offline);
+        drop(fleet);
+
+        // Restarted: still out, connect on launch or not, until the 30 minutes are up.
+        let fleet = fleet_at(&dir).await;
+        fleet.launch();
+        {
+            let state = fleet.state.lock().unwrap();
+            let hold = &state.holds[&id];
+            assert!(matches!(hold.why, HoldWhy::AntiPush) && hold.resume);
+            let left = hold.until.unwrap() - Instant::now();
+            assert!(left > Duration::from_secs(29 * 60) && left <= Duration::from_secs(30 * 60));
+        }
+        assert_eq!(view(&fleet, &id).status, AccountStatus::Offline);
+        drop(fleet);
+
+        // Over while the app was off: back at launch, the bot running again.
+        let data = DataDir::open(&dir).unwrap();
+        let mut file: HoldsFile = data.read_json(HOLDS_FILE).unwrap().unwrap();
+        file.accounts.get_mut(&id).unwrap().until_ms = unix_ms() - 1000;
+        data.write_json(HOLDS_FILE, &file).unwrap();
+        drop(data);
+        let fleet = fleet_at(&dir).await;
+        fleet.launch();
+        until("the account back", || {
+            view(&fleet, &id).status == AccountStatus::Running
+        })
+        .await;
+        assert!(fleet.state.lock().unwrap().holds.is_empty());
+        let data = &fleet.data;
+        assert!(
+            data.read_json::<HoldsFile>(HOLDS_FILE)
+                .unwrap()
+                .unwrap()
+                .accounts
+                .is_empty()
+        );
+        fleet.call(Call::DisconnectAccount { id }).unwrap();
     }
 
     fn bulk(fleet: &Arc<Fleet>, ids: &[&String], action: BulkAction) -> String {
