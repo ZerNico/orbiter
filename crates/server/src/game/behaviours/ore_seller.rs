@@ -209,8 +209,10 @@ impl OreSeller {
                     )
                     .collect(),
             };
+            // What the Skylab sends up is for the lab, not for sale.
+            let kept = crate::game::tasks::skylab::transported(profile);
             trip.plan
-                .retain(|id| world.ores.get(id).is_some_and(|&n| n > 0));
+                .retain(|id| !kept.contains(id) && world.ores.get(id).is_some_and(|&n| n > 0));
             trip.last_sale = now;
             trip.done = trip.plan.is_empty();
             tracing::info!("ore seller: docked, selling {:?}", trip.plan);
@@ -276,6 +278,10 @@ impl OreSeller {
         if !settings.enabled || now < self.grace_until || hero.cargo_max <= 0 || !world.ores_known {
             return;
         }
+        // Auto Lab first takes the lab ore aboard, which may free the room.
+        if world.lab_busy {
+            return;
+        }
         let level = if palladium {
             profile.palladium.sell_at_cargo_percent
         } else {
@@ -298,7 +304,12 @@ impl OreSeller {
             return;
         }
         let lots = if palladium { aboard } else { 0 };
-        let sellable: i64 = (settings.ores.iter()).map(amount).sum::<i64>() + lots;
+        let kept = crate::game::tasks::skylab::transported(profile);
+        let sellable: i64 = (settings.ores.iter())
+            .filter(|o| !kept.contains(&o.id()))
+            .map(amount)
+            .sum::<i64>()
+            + lots;
         if used - sellable as f64 >= at * max && !sell_ship {
             if !self.said_short {
                 self.said_short = true;
@@ -362,6 +373,23 @@ fn signature(world: &World) -> i64 {
         + (world.ores.iter())
             .map(|(&id, &n)| 31 * n * i64::from(id + 1))
             .sum::<i64>()
+}
+
+/// The cargo share selling starts at: the Palladium module's (the collect ship's switch, else
+/// its trip with the Ore Seller on), else the Ore Seller's when on; none on the sell ship, while
+/// the hangar isn't known, or with nothing set to sell.
+pub fn sell_level(world: &World, profile: &Profile, now: Ms) -> Option<f64> {
+    use crate::game::modules::palladium::{Role, role};
+    let on = profile.ore_seller.enabled;
+    if profile.module != crate::api::ModuleKind::Palladium {
+        return on.then(|| threshold(profile.ore_seller.sell_at_cargo_percent));
+    }
+    let level = threshold(profile.palladium.sell_at_cargo_percent);
+    match role(world, profile, now) {
+        Role::Collect => Some(level),
+        Role::Single | Role::Other => on.then_some(level),
+        Role::Sell | Role::Unknown => None,
+    }
 }
 
 /// A sell level in percent as a share of the cargo (out of 1 to 100: full).
@@ -463,6 +491,33 @@ mod tests {
         // wait after it.
         assert!(!tick(&world, 2500).0);
         assert!(tick(&world, 2600).0);
+    }
+
+    #[test]
+    fn waits_for_auto_lab_and_never_sells_what_the_skylab_sends_up() {
+        let mut world = on_5_2(&[(OreType::PROMETIUM, 60), (OreType::PROMERIUM, 40)]);
+        at(&mut world, 5000);
+        let mut profile = Profile::default();
+        profile.ore_seller.enabled = true;
+        let s = &mut profile.tasks.skylab;
+        (s.enabled, s.transport_promerium) = (true, true);
+        let (mut seller, mut travel, atlas) =
+            (OreSeller::default(), Travel::new(1), Atlas::known());
+        let mut tick = |world: &World, now: Ms| {
+            let mut orders = Orders::default();
+            let free = seller.tick(&mut travel, world, &profile, &atlas, now, &mut orders);
+            (free, orders)
+        };
+        // Auto Lab busy with the cargo: no trip yet.
+        world.lab_busy = true;
+        assert!(tick(&world, 0).0);
+        // Done: off to sell, the Prometium only.
+        world.lab_busy = false;
+        let (free, orders) = tick(&world, 100);
+        assert!(!free);
+        assert_eq!(orders.trade, Some(4));
+        assert_eq!(tick(&world, 900).1.sell_ore, Some((0, 60)));
+        assert_eq!(tick(&world, 1700).1.sell_ore, None);
     }
 
     /// A hero on 5-2 at 1000/3000, a refinery at 5100/3000, the cargo full of `list`.

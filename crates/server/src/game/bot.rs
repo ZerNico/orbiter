@@ -757,6 +757,7 @@ pub fn tick(
     crew.group.manage(world, profile, now, &mut orders);
     crew.calendar.tick(world, profile, now, &mut orders);
     crew.lab.tick(world, profile, now, &mut orders);
+    world.lab_busy = crew.lab.busy(profile, now);
     crew.trinity.tick(world, profile, now, &mut orders);
     crew.nova.tick(world, profile, now, &mut orders);
     crew.dispatch.tick(world, profile, now, &mut orders);

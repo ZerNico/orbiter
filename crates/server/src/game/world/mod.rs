@@ -195,6 +195,9 @@ pub struct World {
     /// Why the module may not be switched away from now, at the bot's last tick (a gate run
     /// mid-way, Palladium's sell ship): the scheduler waits for it.
     pub holds_switch: Option<String>,
+    /// Auto Lab applying the lab ore in a cargo at the sell level, at the bot's tick: selling
+    /// (Palladium's switch, the Ore Seller) waits for it.
+    pub lab_busy: bool,
     /// Space stations (`SpaceStationCommand`) by their id: where each is, the middle of a peace
     /// area that counts as a base.
     pub space_stations: BTreeMap<i32, (i32, i32)>,

@@ -235,8 +235,9 @@ impl Module for Palladium {
             Role::Unknown => {}
             Role::Collect => {
                 // Full of palladium: the sell ship's turn; full of other things: one ship's
-                // way (the Ore Seller), until there's palladium to switch for.
-                if full(world, profile) && lots(world) > 0 {
+                // way (the Ore Seller), until there's palladium to switch for. Auto Lab first
+                // takes the lab ore aboard (a while at most): collecting goes on meanwhile.
+                if full(world, profile) && lots(world) > 0 && !world.lab_busy {
                     // Not in the open: first rid of an attacker, then to the logout spot (the
                     // preferred zone on 5-3, else its nearest portal).
                     if world.map_id != Some(COLLECT_MAP) {
@@ -343,6 +344,7 @@ impl Module for Palladium {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game::bot::LabOrder;
     use crate::game::testing::{orders_of, spawn, with_hero};
     use orbiter_protocol::{
         AttackLaserRunCommand, AttributeOreCountUpdateCommand, Message, OreCountModule, OreType,
@@ -622,5 +624,70 @@ mod tests {
             orders_of(&mut module, &w, &profile, 6000).hangar,
             Some((1, false))
         );
+    }
+
+    #[test]
+    fn the_full_collect_ship_lets_auto_lab_take_its_lab_ore_before_switching() {
+        use crate::game::behaviours::auto_lab::AutoLab;
+        let mut profile = profile();
+        let lab = &mut profile.behaviours.auto_lab;
+        (lab.enabled, lab.speed) = (true, crate::api::LabOre::Promerium);
+        // Full: 60 palladium and 40 Promerium, at a portal.
+        let mut w = world(93, 60, 1);
+        w.ores.insert(6, 40);
+        w.lab = [None, None, Some((6, 0)), None];
+        w.lab_reports = 1;
+        w.portals.insert(
+            1,
+            crate::game::world::Portal {
+                x: 100,
+                y: 0,
+                design: 1,
+            },
+        );
+        let mut lab = AutoLab::default();
+        let mut module = Palladium::new(1);
+        let mut tick = |w: &mut World, profile: &Profile, now| {
+            let mut orders = Orders::default();
+            lab.tick(w, profile, now, &mut orders);
+            w.lab_busy = lab.busy(profile, now);
+            module.tick(w, profile, now, &mut orders);
+            (orders.lab, orders.hangar.map(|(h, _)| h))
+        };
+        // The Promerium goes into the speed slot; no switch, collecting goes on.
+        let applied = Some(LabOrder::TopUp {
+            slot: 2,
+            ore: 6,
+            units: 40,
+        });
+        assert_eq!(tick(&mut w, &profile, 1000), (applied, None));
+        assert_eq!(tick(&mut w, &profile, 2000), (None, None));
+        // Taken: room again, still collecting.
+        w.ores.insert(6, 0);
+        w.hero.as_mut().unwrap().cargo = 60;
+        assert_eq!(tick(&mut w, &profile, 3000), (None, None));
+        // Full of palladium: nothing for the lab, the switch.
+        w.ores.insert(8, 100);
+        w.hero.as_mut().unwrap().cargo = 100;
+        assert_eq!(tick(&mut w, &profile, 4000).1, Some(2));
+        // Auto Lab off: the Promerium aboard changes nothing, the switch.
+        profile.behaviours.auto_lab.enabled = false;
+        let mut w = world(93, 60, 1);
+        w.ores.insert(6, 40);
+        w.portals.insert(
+            1,
+            crate::game::world::Portal {
+                x: 100,
+                y: 0,
+                design: 1,
+            },
+        );
+        let mut module = Palladium::new(1);
+        let mut lab = AutoLab::default();
+        let mut orders = Orders::default();
+        lab.tick(&w, &profile, 1000, &mut orders);
+        w.lab_busy = lab.busy(&profile, 1000);
+        module.tick(&w, &profile, 1000, &mut orders);
+        assert_eq!((orders.lab, orders.hangar.map(|(h, _)| h)), (None, Some(2)));
     }
 }

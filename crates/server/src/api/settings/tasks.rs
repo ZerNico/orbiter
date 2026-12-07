@@ -6,7 +6,10 @@ use ts_rs::TS;
 
 /// Skylab Builder: every so often the Skylab is looked at; the modules ticked are
 /// upgraded, the Base module first and the others up to its level, and with Buy collector
-/// robots the collectors are given robots up to their most, never at a uridium price.
+/// robots the collectors are given robots up to their most, never at a uridium price. With
+/// Promerium or Seprom ticked, each is sent to the ship (one transport at a time) while the
+/// cargo holds less than Keep in cargo: Per send at most, never more than the Skylab has, the
+/// cargo has room for or the cargo needs to get there, and nothing under Min send.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
@@ -16,6 +19,12 @@ pub struct SkylabSettings {
     pub buy_collector_robots: bool,
     /// The modules to upgrade.
     pub upgrade: Vec<SkylabModule>,
+    pub transport_promerium: bool,
+    pub transport_seprom: bool,
+    /// Send while the cargo holds less than this of an ore.
+    pub keep_in_cargo: u32,
+    pub per_send: u32,
+    pub min_send: u32,
 }
 
 impl Default for SkylabSettings {
@@ -25,6 +34,11 @@ impl Default for SkylabSettings {
             check_interval_min: 30,
             buy_collector_robots: false,
             upgrade: Vec::new(),
+            transport_promerium: false,
+            transport_seprom: false,
+            keep_in_cargo: 1000,
+            per_send: 1000,
+            min_send: 50,
         }
     }
 }

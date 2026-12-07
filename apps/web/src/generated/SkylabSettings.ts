@@ -4,10 +4,17 @@ import type { SkylabModule } from "./SkylabModule";
 /**
  * Skylab Builder: every so often the Skylab is looked at; the modules ticked are
  * upgraded, the Base module first and the others up to its level, and with Buy collector
- * robots the collectors are given robots up to their most, never at a uridium price.
+ * robots the collectors are given robots up to their most, never at a uridium price. With
+ * Promerium or Seprom ticked, each is sent to the ship (one transport at a time) while the
+ * cargo holds less than Keep in cargo: Per send at most, never more than the Skylab has, the
+ * cargo has room for or the cargo needs to get there, and nothing under Min send.
  */
 export type SkylabSettings = { enabled: boolean, checkIntervalMin: number, buyCollectorRobots: boolean, 
 /**
  * The modules to upgrade.
  */
-upgrade: Array<SkylabModule>, };
+upgrade: Array<SkylabModule>, transportPromerium: boolean, transportSeprom: boolean, 
+/**
+ * Send while the cargo holds less than this of an ore.
+ */
+keepInCargo: number, perSend: number, minSend: number, };

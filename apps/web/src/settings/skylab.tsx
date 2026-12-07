@@ -1,5 +1,6 @@
-// Skylab Builder: the check interval, collector robots, and the modules to upgrade as a table with
-// each module's level, status, robots and time left as last seen.
+// Skylab Builder: the check interval, collector robots, Promerium and Seprom sent to the ship,
+// and the modules to upgrade as a table with each module's level, status, robots and time left
+// as last seen.
 
 import type { SkylabModule } from "../generated/SkylabModule";
 import type { SkylabModuleView } from "../generated/SkylabModuleView";
@@ -52,6 +53,39 @@ export function Skylab({
       >
         Buy collector robots
       </Checkbox>
+      <Checkbox
+        checked={s.transportPromerium}
+        onChange={(transportPromerium) => set({ transportPromerium })}
+      >
+        Send Promerium
+      </Checkbox>
+      <Checkbox
+        checked={s.transportSeprom}
+        onChange={(transportSeprom) => set({ transportSeprom })}
+      >
+        Send Seprom
+      </Checkbox>
+      <NumberField
+        label="Keep in cargo"
+        value={s.keepInCargo}
+        min={0}
+        max={1000000}
+        onCommit={(keepInCargo) => set({ keepInCargo })}
+      />
+      <NumberField
+        label="Per send"
+        value={s.perSend}
+        min={1}
+        max={1000000}
+        onCommit={(perSend) => set({ perSend })}
+      />
+      <NumberField
+        label="Min send"
+        value={s.minSend}
+        min={1}
+        max={1000000}
+        onCommit={(minSend) => set({ minSend })}
+      />
       <Table>
         <TableHead columns={["Module", "Upgrade", "Level", "Status", "Robots", "Time left"]} />
         <tbody>

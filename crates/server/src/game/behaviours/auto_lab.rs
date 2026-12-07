@@ -2,8 +2,16 @@
 //! its slots, then tops up each slot below its level with ore from the cargo, one slot every 5 s,
 //! always aiming at the full 1,000,000 (1000 ores at a time, or all it takes). A slot whose
 //! top-ups change nothing three times running is left alone until the next connection.
+//!
+//! A cargo at the sell level (Palladium's switch, the Ore Seller's trip; full with neither)
+//! holding ore a slot would take: it's busy, and tops up at once, slot after slot, each as soon
+//! as the cargo shows the last taken (3 s at most), for 30 s at most. Selling waits while it's
+//! busy.
+
+use std::collections::BTreeMap;
 
 use crate::api::Profile;
+use crate::game::behaviours::ore_seller::sell_level;
 use crate::game::bot::{LabOrder, Orders};
 use crate::game::said::Said;
 use crate::game::world::{Ms, ORE_NAMES, World, due, mins};
@@ -18,6 +26,10 @@ const MAX_INEFFECTIVE: u8 = 3;
 /// Ores a top-up adds at most, without "Apply max".
 const TOP_UP: i64 = 1000;
 const SLOTS: [&str; 4] = ["laser", "rockets", "speed", "shield"];
+/// Busy with a cargo at the sell level this long at most.
+const BUSY_CAP: Ms = 30_000;
+/// Then, a top-up's answer (the cargo taken) waited for this long at most.
+const ANSWER_WAIT: Ms = 3000;
 
 /// A top-up sent: the cargo and the slot's value before, in that ore.
 #[derive(Clone, Copy)]
@@ -37,6 +49,12 @@ pub struct AutoLab {
     asked: bool,
     last_sent: Option<Ms>,
     slots: [Slot; 4],
+    /// Since when the cargo at the sell level holds ore to take.
+    busy_since: Option<Ms>,
+    /// The last top-up then: its ore, the cargo's before, when.
+    awaiting: Option<(i32, i64, Ms)>,
+    /// "Selling goes ahead" said for this cargo.
+    said_cap: bool,
 }
 
 /// A lab slot's top-ups.
@@ -55,6 +73,7 @@ impl AutoLab {
     pub fn tick(&mut self, world: &World, profile: &Profile, now: Ms, orders: &mut Orders) {
         let settings = &profile.behaviours.auto_lab;
         if !settings.enabled {
+            self.busy_since = None;
             return;
         }
         if world.lab_reports != self.seen_reports {
@@ -62,6 +81,10 @@ impl AutoLab {
             self.report_seen_at = now;
         }
         if !world.ores_known {
+            self.busy_since = None;
+            return;
+        }
+        if self.apply_before_selling(world, profile, now, orders) {
             return;
         }
         let interval = mins(settings.interval_min.max(1));
@@ -95,6 +118,94 @@ impl AutoLab {
             }
         }
         self.checking = false;
+    }
+
+    /// Busy: the lab ore in a cargo at the sell level going in, before anything is sold.
+    pub fn busy(&self, profile: &Profile, now: Ms) -> bool {
+        profile.behaviours.auto_lab.enabled
+            && self.busy_since.is_some_and(|since| now < since + BUSY_CAP)
+    }
+
+    /// The cargo at the sell level with ore a slot takes: topped up at once, back to back;
+    /// `true` while busy so.
+    fn apply_before_selling(
+        &mut self,
+        world: &World,
+        profile: &Profile,
+        now: Ms,
+        orders: &mut Orders,
+    ) -> bool {
+        let spare = self.spare(world, profile);
+        let level = sell_level(world, profile, now).unwrap_or(1.0);
+        let at_level = (world.hero.as_ref()).is_some_and(|h| {
+            h.cargo_max > 0 && f64::from(h.cargo) >= level * f64::from(h.cargo_max)
+        });
+        if spare <= 0 || !at_level {
+            (self.busy_since, self.awaiting, self.said_cap) = (None, None, false);
+            return false;
+        }
+        let since = *self.busy_since.get_or_insert_with(|| {
+            tracing::info!("auto lab: cargo at the sell level: applying {spare} lab ore first");
+            now
+        });
+        if now >= since + BUSY_CAP {
+            if !self.said_cap {
+                self.said_cap = true;
+                tracing::warn!(
+                    "auto lab: {spare} lab ore still aboard after {}s: selling goes ahead",
+                    BUSY_CAP / 1000
+                );
+            }
+            return false;
+        }
+        if let Some((ore, before, at)) = self.awaiting {
+            let taken = world.ores.get(&ore).copied().unwrap_or(0) != before;
+            if !taken && now < at + ANSWER_WAIT {
+                return true;
+            }
+            self.awaiting = None;
+        }
+        for slot in 0..SLOTS.len() {
+            if let Some(order) = self.top_up(world, profile, slot) {
+                if let LabOrder::TopUp { ore, .. } = order {
+                    let have = world.ores.get(&ore).copied().unwrap_or(0);
+                    self.awaiting = Some((ore, have, now));
+                }
+                orders.lab = Some(order);
+                self.last_sent = Some(now);
+                return true;
+            }
+        }
+        true
+    }
+
+    /// The ore aboard the slots would take now, over Keep in cargo.
+    fn spare(&self, world: &World, profile: &Profile) -> i64 {
+        let settings = &profile.behaviours.auto_lab;
+        let mut wanted = BTreeMap::<i32, i64>::new();
+        for slot in 0..SLOTS.len() {
+            let (ore, target) = settings.slot(slot);
+            let Some(ore) = ore.ore_type() else {
+                continue;
+            };
+            let s = &self.slots[slot];
+            let waiting = world.lab[slot].is_none() && s.omitted_fed_at.is_some();
+            if s.retired || s.unconfirmed || waiting {
+                continue;
+            }
+            let value = value(world, slot, ore);
+            if value >= i64::from(target).min(MAX_VALUE) {
+                continue;
+            }
+            *wanted.entry(ore).or_default() += (MAX_VALUE - value) / VALUE_PER_ORE;
+        }
+        let keep = i64::from(settings.keep_in_cargo);
+        (wanted.into_iter())
+            .map(|(ore, n)| {
+                n.min(world.ores.get(&ore).copied().unwrap_or(0) - keep)
+                    .max(0)
+            })
+            .sum()
     }
 
     /// The top-up `slot` takes, if any.
@@ -261,5 +372,76 @@ mod tests {
             assert_eq!(tick(&world, at + 5000), next);
         }
         assert!(auto.slots[0].retired && !auto.slots[3].retired);
+    }
+
+    /// The hero's cargo of 4,000 holding `used`, `promerium` of it Promerium; the lab's speed
+    /// slot at 500,000 of Promerium.
+    fn full_world(used: i32, promerium: i64) -> World {
+        let mut world =
+            crate::game::testing::with_hero(orbiter_protocol::ShipInitializationCommand {
+                cargoSpace: 4000 - used,
+                cargoSpaceMax: 4000,
+                ..Default::default()
+            });
+        world.ores_known = true;
+        world.ores.insert(6, promerium);
+        world.lab = [None, None, Some((6, 500_000)), None];
+        world.lab_reports = 1;
+        world
+    }
+
+    fn speed_on_promerium() -> Profile {
+        let mut profile = Profile::default();
+        let lab = &mut profile.behaviours.auto_lab;
+        (lab.enabled, lab.speed, lab.interval_min) = (true, LabOre::Promerium, 60);
+        profile
+    }
+
+    #[test]
+    fn a_full_cargo_with_lab_ore_is_applied_at_once_back_to_back_and_busy_for_30_s_at_most() {
+        let profile = speed_on_promerium();
+        let mut world = full_world(4000, 2500);
+        let mut auto = AutoLab::default();
+        let tick = |auto: &mut AutoLab, world: &World, now| {
+            let mut orders = Orders::default();
+            auto.tick(world, &profile, now, &mut orders);
+            (orders.lab, auto.busy(&profile, now))
+        };
+        let speed = LabOrder::TopUp {
+            slot: 2,
+            ore: 6,
+            units: 1000,
+        };
+        assert_eq!(tick(&mut auto, &world, 0), (Some(speed), true));
+        // Waiting for the cargo to show it taken.
+        assert_eq!(tick(&mut auto, &world, 1000), (None, true));
+        // Taken (palladium filled the room meanwhile): the next at once, not 5 s on.
+        world.ores.insert(6, 1500);
+        assert_eq!(tick(&mut auto, &world, 1100), (Some(speed), true));
+        assert_eq!(tick(&mut auto, &world, 1200), (None, true));
+        // No answer in 3 s: again.
+        assert_eq!(tick(&mut auto, &world, 4100), (Some(speed), true));
+        // The lab never takes it: after 30 s selling goes ahead.
+        assert!(!tick(&mut auto, &world, 30_000).1);
+        assert!(!auto.busy(&profile, 40_000));
+        // Taken, the room free: no longer busy.
+        let mut auto = AutoLab::default();
+        tick(&mut auto, &world, 0);
+        world.ores.insert(6, 0);
+        world.hero.as_mut().unwrap().cargo = 2500;
+        assert!(!tick(&mut auto, &world, 500).1);
+        // Not at the sell level, only Keep in cargo aboard, or Auto Lab off: never busy.
+        let mut auto = AutoLab::default();
+        assert!(!tick(&mut auto, &full_world(3000, 2500), 0).1);
+        let mut keep = speed_on_promerium();
+        keep.behaviours.auto_lab.keep_in_cargo = 2500;
+        let mut auto = AutoLab::default();
+        let mut orders = Orders::default();
+        auto.tick(&full_world(4000, 2500), &keep, 0, &mut orders);
+        assert!(!auto.busy(&keep, 0));
+        let off = Profile::default();
+        let mut auto = AutoLab::default();
+        auto.tick(&full_world(4000, 2500), &off, 0, &mut orders);
+        assert!(!auto.busy(&off, 0));
     }
 }

@@ -6,7 +6,7 @@ use crate::api::{Look, PageState};
 use crate::game::bot::Orders;
 use crate::game::fmt::{ago, capital, left, thousands};
 use crate::game::requests;
-use crate::game::tasks::skylab::SkylabOrder;
+use crate::game::tasks::skylab::{SkylabOrder, stored};
 use crate::game::world::{Ms, SkylabModuleState, World, secs_left};
 
 /// How long the Skylab window waits on an answer before saying none came.
@@ -336,13 +336,6 @@ fn skylab_details(sky: &crate::game::world::Skylab, wire: &str, now: Ms) -> Vec<
         }
     }
     rows
-}
-
-/// What the Skylab stores of an ore, by its name in any case (`stored`).
-fn stored(world: &World, ore: &str) -> i32 {
-    (world.skylab.ores.iter())
-        .find(|o| o.name.eq_ignore_ascii_case(ore))
-        .map_or(0, |o| o.stored)
 }
 
 /// [`super::act_at`] for these actions.

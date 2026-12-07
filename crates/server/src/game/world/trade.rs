@@ -207,6 +207,9 @@ impl World {
                     subaction: r.subaction.clone(),
                     construction: r.construction.clone(),
                     ok: r.resultId == 1,
+                    error: (r.errorId.iter().flatten())
+                        .next()
+                        .map(|e| format!("{:?}", e.enumBaseKey)),
                     at: now,
                 });
             }
@@ -523,11 +526,13 @@ impl SkylabDetails {
     }
 }
 
-/// The answer to a Skylab action: its `subaction` and `construction`, done (`resultId` 1), when.
+/// The answer to a Skylab action: its `subaction` and `construction`, done (`resultId` 1), its
+/// first error's key (`skylab_message_transport_alreadyActive`…), when.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SkylabReceipt {
     pub subaction: String,
     pub construction: String,
     pub ok: bool,
+    pub error: Option<String>,
     pub at: Ms,
 }
