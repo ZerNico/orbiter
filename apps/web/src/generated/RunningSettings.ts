@@ -18,6 +18,11 @@ runByLineOfSight: boolean, stopRunningOutOfSight: boolean, maxSightDistance: num
  */
 runToFurthestPortal: number, 
 /**
+ * Fleeing, a safe place whose way there runs into an enemy's range is passed over, and the
+ * way is checked again while fleeing.
+ */
+smartFleeing: boolean, 
+/**
  * Fleeing an enemy that fires, use the ship's ability (the jump CPU) when the safe place is
  * at least this far.
  */

@@ -201,6 +201,12 @@ export function GeneralPage({ profile, save }: { profile: Profile; save: Save })
           step={100}
           onCommit={(runToFurthestPortal) => setRunning({ runToFurthestPortal })}
         />
+        <Checkbox
+          checked={running.smartFleeing}
+          onChange={(smartFleeing) => setRunning({ smartFleeing })}
+        >
+          Smart fleeing
+        </Checkbox>
         <NumberField
           label="Ship ability min distance"
           value={running.shipAbilityMinDistance}

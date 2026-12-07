@@ -311,6 +311,9 @@ pub struct RunningSettings {
     /// A safe place nearer than this is fled to; past it, the first one nearer to us than to
     /// any enemy.
     pub run_to_furthest_portal: u32,
+    /// Fleeing, a safe place whose way there runs into an enemy's range is passed over, and the
+    /// way is checked again while fleeing.
+    pub smart_fleeing: bool,
     /// Fleeing an enemy that fires, use the ship's ability (the jump CPU) when the safe place is
     /// at least this far.
     pub ship_ability_min_distance: u32,
@@ -327,6 +330,7 @@ impl Default for RunningSettings {
             stop_running_out_of_sight: true,
             max_sight_distance: 4000,
             run_to_furthest_portal: 1500,
+            smart_fleeing: true,
             ship_ability_min_distance: 2000,
             enemy_tag: None,
         }

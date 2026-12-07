@@ -57,6 +57,16 @@ const SIEGE_OVER: Ms = 10_000;
 const HP_REPAIR_SKIP_LEASE: Ms = 2000;
 /// Fleeing on sight goes on this much past the sight distance.
 const SIGHT_EXIT_MARGIN: f64 = 1000.0;
+/// Smart fleeing: how near an enemy counts as in its range…
+const ENEMY_RANGE: f64 = 700.0;
+/// …checked this often along the way to a safe place…
+const ROUTE_STEP: f64 = 200.0;
+/// …and again this often while fleeing; another place is taken once its way keeps this many
+/// seconds more ahead of the enemies.
+const REROUTE_EVERY: Ms = 1000;
+const REROUTE_GAIN: f64 = 2.0;
+/// Our speed when the server hasn't said.
+const FALLBACK_SPEED: f64 = 300.0;
 /// Repaired, it holds the ship this much longer ("Safety cleared - resume in 3s").
 const SETTLE: Ms = 3000;
 /// The jump CPU's items, used as the ship's ability fleeing.
@@ -401,6 +411,8 @@ pub struct Safety {
     stall: Stall,
     /// No repair for the hull until then (a 2000 ms lease).
     hp_repair_skipped: Option<Ms>,
+    /// Smart fleeing: when the way to the place was last checked.
+    rerouted_at: Option<Ms>,
 }
 
 impl Safety {
@@ -861,6 +873,15 @@ impl Safety {
         }
         if self.escape != old || self.place.is_none() {
             self.place = self.best_place(world, profile, now);
+            self.rerouted_at = Some(now);
+        } else if profile.running.smart_fleeing
+            && matches!(self.escape, Escaping::Enemy | Escaping::Sight)
+            && self.parked.is_none()
+            && self.jump_try.is_none()
+            && due(self.rerouted_at, REROUTE_EVERY, now)
+        {
+            self.rerouted_at = Some(now);
+            self.reroute(world, profile, now);
         }
         if self.place.is_none() {
             self.escape = Escaping::None;
@@ -1083,6 +1104,17 @@ impl Safety {
             })
             .collect();
         places.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // Smart fleeing: the nearest place whose way there stays out of every enemy's range,
+        // else the one whose way keeps furthest ahead of them.
+        let threats = threats(world, profile, now);
+        let fleeing = matches!(self.escape, Escaping::Enemy | Escaping::Sight);
+        if profile.running.smart_fleeing && fleeing && !threats.is_empty() {
+            let speed = our_speed(world);
+            let margin = |p: &Place| route_margin(here, p.at(), speed, &threats);
+            return (places.iter().find(|(_, p)| margin(p) >= 0.0))
+                .or_else(|| (places.iter()).max_by(|a, b| margin(&a.1).total_cmp(&margin(&b.1))))
+                .map(|(_, p)| p.clone());
+        }
         let (best_distance, best) = places.first()?.clone();
         let furthest = f64::from(profile.running.run_to_furthest_portal);
         if self.escape == Escaping::Repair || furthest == 0.0 || best_distance < furthest {
@@ -1101,6 +1133,36 @@ impl Safety {
                 .find(|(d, p)| *d < from_enemies(p))
                 .map_or(best, |(_, p)| p.clone()),
         )
+    }
+
+    /// Smart fleeing, on the way: an enemy cutting off the way to the place sends us to one
+    /// whose way keeps [`REROUTE_GAIN`] seconds more ahead of them.
+    fn reroute(&mut self, world: &World, profile: &Profile, now: Ms) {
+        let (Some(place), Some(hero)) = (self.place.clone(), &world.hero) else {
+            return;
+        };
+        let here = hero.motion.at(now);
+        let threats = threats(world, profile, now);
+        if place.inside(here) || threats.is_empty() {
+            return;
+        }
+        let speed = our_speed(world);
+        let now_margin = route_margin(here, place.at(), speed, &threats);
+        if now_margin >= 0.0 {
+            return;
+        }
+        let Some(other) = self.best_place(world, profile, now) else {
+            return;
+        };
+        let margin = route_margin(here, other.at(), speed, &threats);
+        if other.at() != place.at() && margin >= now_margin + REROUTE_GAIN {
+            tracing::info!(
+                "safety: The way to {} runs into an enemy - fleeing to {} instead",
+                place.name,
+                other.name
+            );
+            self.place = Some(other);
+        }
     }
 
     /// In the run mode, ceasing fire (unless fleeing on sight with "stop
@@ -1139,6 +1201,51 @@ impl Safety {
 }
 
 /// The enemy players around, by id: of another side, or carrying the profile's Enemy tag.
+/// Enemy players around: where they are and how fast they're taken to fly (at least as fast
+/// as us: one standing still may well be quicker).
+fn threats(world: &World, profile: &Profile, now: Ms) -> Vec<((i32, i32), f64)> {
+    let ours = our_speed(world);
+    (enemies(world, profile).filter_map(|id| world.ships.get(&id)))
+        .map(|s| (s.motion.at(now), s.motion.speed().max(ours)))
+        .collect()
+}
+
+fn our_speed(world: &World) -> f64 {
+    (world.hero.as_ref())
+        .map(|h| f64::from(h.speed))
+        .filter(|&v| v > 0.0)
+        .unwrap_or(FALLBACK_SPEED)
+}
+
+/// How many seconds the straight way from `here` to `to` keeps ahead of the enemies: at each
+/// point along it, how much longer the nearest enemy needs to get that point in its range than
+/// we need to get there (the worst point). Below 0 the enemy gets there first; with an enemy
+/// already in range every way is, and the one away from it is still the least bad.
+fn route_margin(
+    here: (i32, i32),
+    to: (i32, i32),
+    speed: f64,
+    threats: &[((i32, i32), f64)],
+) -> f64 {
+    let length = distance(here, to);
+    let steps = (length / ROUTE_STEP).ceil().max(1.0) as usize;
+    let mut worst = f64::INFINITY;
+    for step in 1..=steps {
+        let done = (step as f64 * ROUTE_STEP).min(length);
+        let t = if length > 0.0 { done / length } else { 1.0 };
+        let point = (
+            here.0 + (f64::from(to.0 - here.0) * t).round() as i32,
+            here.1 + (f64::from(to.1 - here.1) * t).round() as i32,
+        );
+        let ours = done / speed;
+        for &(enemy, their_speed) in threats {
+            let theirs = (distance(enemy, point) - ENEMY_RANGE).max(0.0) / their_speed;
+            worst = worst.min(theirs - ours);
+        }
+    }
+    worst
+}
+
 fn enemies<'a>(world: &'a World, profile: &'a Profile) -> impl Iterator<Item = i32> + 'a {
     let faction = world.faction();
     let tagged = move |id: i32| {
@@ -1570,6 +1677,63 @@ mod tests {
         );
         let mut safety = Safety::new(1);
         let to = tick(&mut safety, &world, &profile, 0).1.expect("flies");
+        assert!(distance(to, (9000, 1000)) < RADIUS, "{to:?}");
+    }
+
+    #[test]
+    fn smart_fleeing_passes_over_a_portal_behind_the_enemy() {
+        let mut profile = Profile::default();
+        // The near portal (2000) is 1200 away, the enemy right on the way there.
+        let mut world = world(1000);
+        world.hero.as_mut().unwrap().motion = Motion::still(3200, 1000);
+        enemy(&mut world, 9, 2600);
+        world.apply(
+            &Message::AttackLaserRunCommand(AttackLaserRunCommand {
+                attackerId: 9,
+                targetId: 7,
+                ..Default::default()
+            }),
+            0,
+        );
+        let mut safety = Safety::new(1);
+        let to = tick(&mut safety, &world, &profile, 0).1.expect("flies");
+        assert!(distance(to, (9000, 1000)) < RADIUS, "{to:?}");
+
+        // Turned off, the nearest one, through the enemy.
+        profile.running.smart_fleeing = false;
+        let mut safety = Safety::new(1);
+        let to = tick(&mut safety, &world, &profile, 0).1.expect("flies");
+        assert!(distance(to, (2000, 1000)) < RADIUS, "{to:?}");
+    }
+
+    #[test]
+    fn smart_fleeing_turns_away_once_the_enemy_cuts_the_way_off() {
+        let mut profile = Profile::default();
+        profile.running.run_by_line_of_sight = true;
+        let mut world = world(1000);
+        world.hero.as_mut().unwrap().motion = Motion::still(5000, 1000);
+        // In sight, well off the way to the near portal: that one it is.
+        spawn(
+            &mut world,
+            ShipCreateCommand {
+                userId: 9,
+                factionId: 2,
+                x: 5000,
+                y: 4000,
+                ..Default::default()
+            },
+        );
+        let mut safety = Safety::new(1);
+        let to = tick(&mut safety, &world, &profile, 0).1.expect("flies");
+        assert!(distance(to, (2000, 1000)) < RADIUS, "{to:?}");
+        // Now it sits on the way there: off to the other portal, once a second has passed.
+        enemy(&mut world, 9, 3000);
+        let to = tick(&mut safety, &world, &profile, 500).1;
+        assert!(
+            to.is_none_or(|to| distance(to, (2000, 1000)) < RADIUS),
+            "{to:?}"
+        );
+        let to = tick(&mut safety, &world, &profile, 1100).1.expect("flies");
         assert!(distance(to, (9000, 1000)) < RADIUS, "{to:?}");
     }
 
