@@ -863,7 +863,7 @@ export const INFO = {
   "collect.rememberOutOfView":
     "Keep the position of a box ticked for collection after it leaves view, so the bot can come back for it. Forgotten once collected, taken by someone else, or on map change",
   "collect.planRoute":
-    "When boxes are spread over the map, collect them along one planned route instead of always flying to the nearest one, which goes back and forth. Box priorities still come first",
+    "When boxes are spread over the map and nobody else collects them, collect them along one planned route instead of picking the one most worth it each time. Box priorities still come first. Not used with Prioritize boxes (Kill & Collect). In a field other players collect from too (palladium on 5-3), leave it off: boxes on the route are taken before the ship gets there",
 
   // NPC Killer
   "npcKiller.rsb.minCount":
