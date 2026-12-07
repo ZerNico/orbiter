@@ -761,6 +761,8 @@ pub struct Entity {
     /// The server shows it now. It stops showing a box the hero has flown away from
     /// (`collected: false`), and the box is remembered until seen gone (see [`World::forget`]).
     pub in_sight: bool,
+    /// Since when it's been out of sight (none: in sight).
+    pub unseen_since: Option<Ms>,
     /// Since when the hero has been near it while it's out of sight.
     pub near_since: Option<Ms>,
     /// Collect requests sent for it.
@@ -1527,6 +1529,7 @@ impl World {
             known.x = x;
             known.y = y;
             known.in_sight = true;
+            known.unseen_since = None;
             known.near_since = None;
             return;
         }
@@ -1539,6 +1542,7 @@ impl World {
                 x,
                 y,
                 in_sight: true,
+                unseen_since: None,
                 near_since: None,
                 retries: 0,
                 collected_until: 0,

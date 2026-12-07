@@ -523,6 +523,7 @@ mod tests {
                     x,
                     y: 1000,
                     in_sight: true,
+                    unseen_since: None,
                     near_since: None,
                     retries: 0,
                     collected_until: 0,

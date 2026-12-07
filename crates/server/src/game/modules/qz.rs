@@ -1219,6 +1219,7 @@ mod tests {
             x: 1010,
             y: 1000,
             in_sight: true,
+            unseen_since: None,
             near_since: None,
             retries: 0,
             collected_until: 0,

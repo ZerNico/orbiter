@@ -72,9 +72,10 @@ pub(crate) fn collect_request(world: &World, hash: &str, now: Ms) -> Option<Coll
     })
 }
 
-/// Collects the boxes the profile's box table wants: the lowest priority, then the nearest, staying
-/// with the box it's after unless another is much nearer; flies onto it and asks once on it, then
-/// waits the box's wait; with none, it patrols.
+/// Collects the boxes the profile's box table wants: the lowest priority, then the one most worth
+/// it (near, fresh, not about to be taken, among others), staying with the box it's after unless
+/// another is clearly worth more; flies onto it and asks once on it, then waits the box's wait;
+/// with none, it patrols.
 pub struct Collect {
     patrol: Patrol,
     /// The box it's after.
@@ -192,10 +193,10 @@ impl Collect {
     }
 
     /// The box to go for: of those it can collect, the ones within `radius` first, then the lowest
-    /// priority, then the nearest (the radius orders, it doesn't filter); staying with the current
-    /// one unless it's no longer worth it or another is much nearer, and while it waits for the
-    /// server's answer about it. `areas`: the obstacles now ([`pathfinder::obstacles`]), as for
-    /// every fn here taking them.
+    /// priority, then the most worth it ([`value`]; the radius orders, it doesn't filter); staying
+    /// with the current one unless it's no longer worth it or another is clearly worth more, and
+    /// while it waits for the server's answer about it. `areas`: the obstacles now
+    /// ([`pathfinder::obstacles`]), as for every fn here taking them.
     pub fn best<'w>(
         &self,
         world: &'w World,
@@ -215,11 +216,10 @@ impl Collect {
             !given_up(world, profile, c) && !self.skip.contains(&c.hash) && !self.abandoned(c)
         });
         let rank = |e: &Entity| {
-            let ours = distance(here, (e.x, e.y));
             let priority = self.box_row(profile, &e.detail).map_or(0, |b| b.priority);
-            (ours > radius, priority, ours)
+            (distance(here, (e.x, e.y)) > radius, priority)
         };
-        let best = (collectable(
+        let boxes: Vec<&Entity> = collectable(
             world,
             profile,
             areas,
@@ -228,15 +228,22 @@ impl Collect {
             self.any_box,
             &self.dangerous(world, profile, now),
         )
-        .into_iter())
+        .into_iter()
         .filter(|e| !self.skip.contains(&e.hash) && !self.abandoned(e))
-        .min_by(|a, b| {
-            let (a, b) = (rank(a), rank(b));
-            (a.0, a.1).cmp(&(b.0, b.1)).then(a.2.total_cmp(&b.2))
-        });
+        .collect();
+        let speed = f64::from(hero.speed);
+        let worth = |e: &Entity| value(world, here, speed, e, &boxes, now);
+        let best = (boxes.iter().map(|&e| (e, rank(e), worth(e))))
+            .min_by(|a, b| a.1.cmp(&b.1).then(b.2.total_cmp(&a.2)));
         match (current, best) {
-            (Some(c), Some(b)) if now >= c.collected_until && !better(here, c, b) => Some(c),
-            (_, best) => best,
+            (Some(c), Some((_, rank_b, worth_b)))
+                if now >= c.collected_until
+                    && rank(c) <= rank_b
+                    && worth(c) >= KEEP_SHARE * worth_b =>
+            {
+                Some(c)
+            }
+            (_, best) => best.map(|b| b.0),
         }
     }
 
@@ -623,10 +630,51 @@ impl Module for Collect {
     }
 }
 
-/// Another box is better: the current box is over 100 away and the other over 150 nearer.
-fn better(here: (i32, i32), current: &Entity, other: &Entity) -> bool {
-    let current = distance(here, (current.x, current.y));
-    current > 100.0 && current - 150.0 > distance(here, (other.x, other.y))
+/// A box out of sight this long is worth 1/e of one in sight: in a contested field it's soon taken.
+const STALE: f64 = 10_000.0;
+/// Players are taken to fly this fast.
+const RIVAL_SPEED: f64 = 500.0;
+/// Another wanted box this near adds to a box's worth, less the farther.
+const CLUSTER: f64 = 600.0;
+/// The current box is kept while worth this much of the best.
+const KEEP_SHARE: f64 = 0.8;
+
+/// How much a box is worth going for now: the chance it's still there and ours, with a bonus for
+/// wanted ones near it, over the seconds to get onto it (a quarter of a second on it). A box out of
+/// sight fades with how long it's been ([`STALE`]); one a player flies to and gets to first is
+/// worth a tenth, and one a player gets to in well under our time 0.6.
+fn value(
+    world: &World,
+    here: (i32, i32),
+    speed: f64,
+    e: &Entity,
+    boxes: &[&Entity],
+    now: Ms,
+) -> f64 {
+    let at = (e.x, e.y);
+    let fresh = |e: &Entity| {
+        e.unseen_since
+            .map_or(1.0, |t| (-(now.saturating_sub(t) as f64) / STALE).exp())
+    };
+    let ours = distance(here, at) / speed.max(1.0) + 0.25;
+    let hero = world.hero_id();
+    let mut chance = fresh(e);
+    for ship in (world.ships.values()).filter(|s| !s.npc && Some(s.user_id) != hero) {
+        let theirs = distance(ship.motion.at(now), at) / RIVAL_SPEED;
+        let heading = ship.motion.moving(now) && distance(ship.motion.to, at) < 150.0;
+        if heading && theirs < ours {
+            chance *= 0.1;
+        } else if theirs < 0.6 * ours {
+            chance *= 0.6;
+        }
+    }
+    let cluster: f64 = (boxes.iter())
+        .filter(|o| o.hash != e.hash)
+        .map(|o| (distance((o.x, o.y), at), o))
+        .filter(|(d, _)| *d < CLUSTER)
+        .map(|(d, o)| fresh(o) * (-d / 300.0).exp())
+        .sum();
+    chance * (1.0 + 0.5 * cluster) / ours
 }
 
 /// Another player gets there first: one (not an NPC) flying to within 100 of the box, who at 400 a
@@ -1452,6 +1500,103 @@ mod tests {
         // To 120 off it: not.
         fly_to(&mut world, 1120);
         assert!(found(&collect, &world, &profile, 0).is_some());
+    }
+
+    fn add_at(world: &mut World, hash: &str, x: i32, y: i32) {
+        world.apply(
+            &Message::AddBoxCommand(AddBoxCommand {
+                hash: hash.into(),
+                boxType: "BONUS_BOX".into(),
+                x,
+                y,
+            }),
+            0,
+        );
+    }
+
+    #[test]
+    fn a_box_long_out_of_sight_loses_to_a_farther_one_in_sight() {
+        let mut world = hero_at_origin();
+        add_at(&mut world, "remembered", 300, 0);
+        add_at(&mut world, "seen", 0, 700);
+        world.apply(
+            &Message::RemoveCollectableCommand(RemoveCollectableCommand {
+                hash: "remembered".into(),
+                collected: false,
+            }),
+            0,
+        );
+        let profile = Profile::default();
+        let collect = Collect::new(1);
+        // Just out of sight, it's still the one.
+        assert_eq!(
+            found(&collect, &world, &profile, 0).as_deref(),
+            Some("remembered")
+        );
+        // 20 s on, it's most likely taken.
+        assert_eq!(
+            found(&collect, &world, &profile, 20_000).as_deref(),
+            Some("seen")
+        );
+        // Back in sight: fresh again.
+        add_at(&mut world, "remembered", 300, 0);
+        assert_eq!(
+            found(&collect, &world, &profile, 20_000).as_deref(),
+            Some("remembered")
+        );
+    }
+
+    #[test]
+    fn a_box_among_others_beats_a_lone_one_a_little_nearer() {
+        let mut world = hero_at_origin();
+        add_at(&mut world, "lone", 400, 0);
+        for (hash, x, y) in [("a", 0, 450), ("b", 0, 480), ("c", 30, 470)] {
+            add_at(&mut world, hash, x, y);
+        }
+        let found = found(&Collect::new(1), &world, &Profile::default(), 0);
+        assert_eq!(found.as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn a_box_a_player_gets_to_well_before_us_is_worth_less() {
+        let mut world = hero_at_origin();
+        add_at(&mut world, "theirs", 500, 0);
+        add_at(&mut world, "ours", 0, 600);
+        let mut profile = Profile::default();
+        // A player standing by it, not flying to it: not contested, but there long before us.
+        spawn(
+            &mut world,
+            orbiter_protocol::ShipCreateCommand {
+                userId: 9,
+                x: 520,
+                y: 0,
+                ..Default::default()
+            },
+        );
+        profile.collect.ignore_contested = false;
+        assert_eq!(
+            found(&Collect::new(1), &world, &profile, 0).as_deref(),
+            Some("ours")
+        );
+    }
+
+    #[test]
+    fn the_box_it_is_after_is_kept_unless_another_is_clearly_worth_more() {
+        let mut world = hero_at_origin();
+        add_at(&mut world, "current", 600, 0);
+        add_at(&mut world, "slightly", 0, 500);
+        let profile = Profile::default();
+        let mut collect = Collect::new(1);
+        collect.current = Some("current".into());
+        assert_eq!(
+            found(&collect, &world, &profile, 0).as_deref(),
+            Some("current")
+        );
+        add_at(&mut world, "much", 0, 200);
+        assert_eq!(
+            found(&collect, &world, &profile, 0).as_deref(),
+            Some("much")
+        );
     }
 
     #[test]

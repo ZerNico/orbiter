@@ -347,6 +347,7 @@ impl World {
                     self.entities.remove(&remove.hash);
                 } else if let Some(entity) = self.entities.get_mut(&remove.hash) {
                     entity.in_sight = false;
+                    entity.unseen_since.get_or_insert(now);
                 }
             }
             Message::RemoveMineCommand(remove) => {
