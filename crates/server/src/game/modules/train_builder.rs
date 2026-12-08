@@ -1456,10 +1456,11 @@ impl TrainBuilder {
     }
 }
 
-/// Rows killing anything in sight (levelling without the NPC table).
+/// Rows killing every regular NPC in sight (levelling without the NPC table): an event's, as the
+/// Icys, is left to the table's row.
 fn kill_any(_: &Profile, ship: &Ship, table: Option<&NpcRow>) -> NpcRow {
     let mut row = table.cloned().unwrap_or_default();
-    row.kill |= table.is_some() || ship.npc;
+    row.kill |= ship.npc && quest::regular(&ship.name);
     row
 }
 
@@ -2266,6 +2267,43 @@ mod tests {
         };
         train.tick(&w, &p, 0, &mut Orders::default());
         assert!(!streuner(&train));
+    }
+
+    #[test]
+    fn grinding_without_the_table_leaves_event_npcs_unless_their_row_kills() {
+        let mut w = World::default();
+        let npcs = [
+            (1, "-=[ Saimon ]=-"),
+            (2, "..::{ Boss Mordon }::.."),
+            (3, "<=< Icy >=>"),
+            (4, "<=< Ice Meteoroid >=>"),
+            (5, "<=< Skoll's Icy >=>"),
+        ];
+        for (id, name) in npcs {
+            crate::game::testing::npc(&mut w, id, name, (100, 100));
+        }
+        let mut p = Profile::default();
+        let mut train = TrainBuilder::new(1);
+        train.plan = Plan::Grind {
+            map: 11,
+            table: false,
+        };
+        let kills = |train: &TrainBuilder, p: &Profile| {
+            (1..=5)
+                .filter(|id| train.grind.row(p, &w.ships[id]).kill)
+                .collect::<Vec<_>>()
+        };
+        train.tick(&w, &p, 0, &mut Orders::default());
+        assert_eq!(kills(&train, &p), [1, 2]);
+        // A row the user ticked is fought.
+        p.npc_killer.npcs.insert(
+            "<=< Icy >=>".into(),
+            NpcRow {
+                kill: true,
+                ..NpcRow::default()
+            },
+        );
+        assert_eq!(kills(&train, &p), [1, 2, 3]);
     }
 
     fn slim(min_level: i32, status: i16) -> crate::game::world::QuestSlim {

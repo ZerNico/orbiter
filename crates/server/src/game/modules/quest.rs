@@ -264,6 +264,22 @@ const MAP_SPAWNS: [(&[u32], &[&str]); 3] = [
     ),
 ];
 
+/// Whether an NPC (its name as seen) spawns on some map by the client's lists or the hand tables:
+/// not an event's, as `<=< Icy >=>`, summoned by the Ice Meteoroid.
+pub fn regular(name: &str) -> bool {
+    static REGULAR: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
+        let listed = (NPC_SPAWNS.values().flatten())
+            .filter_map(|id| NPC_NAMES.get(&id.to_string()))
+            .map(|n| bare(n));
+        let company = COMPANY_SPAWNS.iter().flat_map(|(_, names)| names.iter());
+        let maps = MAP_SPAWNS.iter().flat_map(|(_, names)| names.iter());
+        listed
+            .chain(company.chain(maps).map(|n| n.to_lowercase()))
+            .collect()
+    });
+    REGULAR.contains(&bare(name))
+}
+
 /// The maps an NPC (bare name) spawns on: the client's lists, and the hand tables.
 pub fn spawns(name: &str) -> BTreeSet<u32> {
     let named = |id: &u32| (NPC_NAMES.get(&id.to_string())).is_some_and(|n| bare(n) == name);
