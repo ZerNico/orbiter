@@ -4088,10 +4088,8 @@ mod tests {
 
     #[tokio::test]
     async fn sign_in_lines_are_kept_under_the_account_id() {
-        use tracing_subscriber::layer::SubscriberExt;
+        crate::replay::keep_lines_in_tests();
         let since = Instant::now();
-        let subscriber = tracing_subscriber::registry().with(crate::replay::AccountLog);
-        let _log = tracing::subscriber::set_default(subscriber);
         let dir = TestDir::new();
         let fleet = fleet_at(&dir).await;
         let id = create(&fleet, password(Some("pw"), AccountOptions::default()));

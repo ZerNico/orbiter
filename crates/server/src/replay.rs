@@ -236,6 +236,20 @@ fn keep_line(account: &str, line: String) {
 /// [`crate::init_logging`]).
 pub(crate) struct AccountLog;
 
+/// Tests that read accounts' lines ([`log_since`]) keep them through one subscriber for the whole
+/// test binary. A thread-local one (`set_default`) misses lines now and then: tracing caches per
+/// log statement, for the process, whether anyone listens, and another test's thread can settle
+/// that as "no one" first.
+#[cfg(test)]
+pub(crate) fn keep_lines_in_tests() {
+    use tracing_subscriber::layer::SubscriberExt;
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let subscriber = tracing_subscriber::registry().with(AccountLog);
+        tracing::subscriber::set_global_default(subscriber).expect("no other global subscriber");
+    });
+}
+
 /// An event's or a span's `account`, its message and its other fields.
 #[derive(Default)]
 struct Fields {
@@ -303,8 +317,6 @@ where
 
 #[cfg(test)]
 mod tests {
-    use tracing_subscriber::layer::SubscriberExt;
-
     use super::*;
 
     #[test]
@@ -371,14 +383,12 @@ mod tests {
 
     #[test]
     fn lines_are_kept_by_their_account_or_their_span() {
+        keep_lines_in_tests();
         let since = Instant::now();
-        let subscriber = tracing_subscriber::registry().with(AccountLog);
-        tracing::subscriber::with_default(subscriber, || {
-            tracing::info!(account = "log-test", "said");
-            let span = tracing::info_span!("bot", account = %"log-test-span");
-            span.in_scope(|| tracing::warn!(n = 3, "in the span"));
-            tracing::info!("no one's");
-        });
+        tracing::info!(account = "log-test", "said");
+        let span = tracing::info_span!("bot", account = %"log-test-span");
+        span.in_scope(|| tracing::warn!(n = 3, "in the span"));
+        tracing::info!("no one's");
         let lines = log_since("log-test", since);
         assert_eq!(lines.len(), 1);
         assert!(lines[0].ends_with(" INFO said"), "{}", lines[0]);
