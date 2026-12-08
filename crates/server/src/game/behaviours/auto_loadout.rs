@@ -809,6 +809,10 @@ fn place_name(place: LoadoutPlace) -> &'static str {
     }
 }
 
+/// A plan and fit read judged by [`AutoLoadout::worn`]: the plan's key, the fit's and the roster's
+/// read times.
+type Read = (u64, Ms, Option<Ms>);
+
 /// A drone's slots in a row: its type's, else what it holds now; one design each.
 fn drone_slots(world: &World, fit: &Fit, drone: i32, row: &str) -> usize {
     if row == "design" {
@@ -1817,6 +1821,10 @@ pub struct AutoLoadout {
     keep: Option<i64>,
     /// How often the roster and fit were asked again on this connection, as they didn't come.
     relooks: u32,
+    /// The last verdict of [`Self::worn`]: for which plan and fit read (its key, the fit's and
+    /// the roster's read times), and whether worn. The same read isn't judged (and logged) again
+    /// every tick, as on the way to the dock.
+    verdict: Option<(Read, bool)>,
 }
 
 impl AutoLoadout {
@@ -1874,8 +1882,15 @@ impl AutoLoadout {
         if plan.template.hull.as_ref().is_some_and(|h| *h != eq.loot) {
             return Some(false);
         }
+        let read = (plan.key(), eq.at, world.hangar_ships_at);
+        if let Some((judged, worn)) = self.verdict
+            && judged == read
+        {
+            return Some(worn);
+        }
         let (want, _) = plan.resolve(world, eq);
         let open = steps(&want, world, eq, false);
+        self.verdict = Some((read, open.is_empty()));
         if let Some(first) = open.first() {
             tracing::info!(
                 "auto loadout: ship {} doesn't wear '{}': {} move(s), first {} {:?} on config {} ({})",
@@ -4899,6 +4914,42 @@ mod tests {
         world.inventory = items;
         assert!(tick_alone(&mut al, &world, &t, 15_000));
         assert!(al.applied.is_some());
+    }
+
+    #[test]
+    fn a_fit_read_is_judged_once_not_every_tick_on_the_way_to_the_dock() {
+        let (mut world, mut eq, t) = two_lasers();
+        let plan = || Plan {
+            template: &t,
+            swap: false,
+            ctx: PVP,
+            others: false,
+        };
+        (world.hangar_ships, world.hangar_ships_at) =
+            (vec![(100, "ship_leonov".into(), true)], Some(1100));
+        eq.at = 1200;
+        let worn_fit = eq.clone();
+        // Nothing fitted: not worn, judged once.
+        for config in &mut eq.configs {
+            config.ship.clear();
+        }
+        world.equipment = Some(eq);
+        let mut al = AutoLoadout {
+            looked_at: Some(1000),
+            ..AutoLoadout::default()
+        };
+        assert_eq!(al.worn(plan(), &world, 1300), Some(false));
+        let judged = al.verdict;
+        assert!(judged.is_some());
+        // The same read on later ticks: the verdict kept, not judged again.
+        al.verdict = Some((judged.unwrap().0, true));
+        assert_eq!(al.worn(plan(), &world, 1400), Some(true));
+        // A fresh read is judged afresh.
+        let mut fresh = worn_fit;
+        fresh.at = 2000;
+        world.equipment = Some(fresh);
+        assert_eq!(al.worn(plan(), &world, 2100), Some(true));
+        assert_ne!(al.verdict.unwrap().0, judged.unwrap().0);
     }
 
     #[test]
