@@ -215,9 +215,10 @@ impl Events for GameEvents {
         if let orbiter_protocol::Message::ShipInitializationCommand(_) = message {
             self.ring.lock().unwrap().ship();
         }
-        let (learned, events) = {
+        let (learned, events, clan) = {
             let mut world = self.world();
             let now = self.now();
+            let clan_read = world.clan.read_stamp();
             // Read against the world before the message: the box taken is still in it.
             let unix = unix_ms();
             let mut stats = self.stats.lock().unwrap();
@@ -229,8 +230,16 @@ impl Events for GameEvents {
             for line in &events {
                 world.note_log(line.clone(), now);
             }
-            (std::mem::take(&mut world.learned), events)
+            // Read anew or out of the clan: saved, so a restart shows it at once.
+            let clan = (world.clan.read_stamp() != clan_read)
+                .then(|| world.clan.saved(world.chat.wall_zero));
+            (std::mem::take(&mut world.learned), events, clan)
         };
+        if let Some(clan) = clan
+            && let Some(fleet) = self.fleet.upgrade()
+        {
+            fleet.save_clan(&self.id, clan.as_ref());
+        }
         self.game_log(events);
         if !learned.is_empty()
             && let Some(fleet) = self.fleet.upgrade()
@@ -442,8 +451,13 @@ impl Fleet {
                     }),
             ),
         });
-        // What was asked for by hand goes on, on the new map's server.
-        (events.world()).carry_on(std::mem::take(&mut live.carried));
+        // What was asked for by hand goes on, on the new map's server; the first connection (or
+        // one after being offline) starts with the clan as last read, read again from there.
+        let mut carried = std::mem::take(&mut live.carried);
+        if carried.clan == game::clan::Clan::default() {
+            carried.clan = self.saved_clan(&account.id, wall_zero);
+        }
+        (events.world()).carry_on(carried);
         let task_events = Arc::clone(&events);
         let task = tokio::spawn(tracing::Instrument::instrument(
             async move {

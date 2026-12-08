@@ -4567,6 +4567,91 @@ mod tests {
         assert_eq!(stats(&fleet, "gone"), None);
     }
 
+    #[tokio::test]
+    async fn the_clan_read_outlasts_a_restart_but_not_leaving_or_removal() {
+        use game::connection::Events as _;
+        let dir = TestDir::new();
+        let fleet = fleet_at(&dir).await;
+        let id = create(&fleet, password(Some("pw"), AccountOptions::default()));
+        let removed = create(&fleet, password(Some("pw"), AccountOptions::default()));
+        let events = |fleet: &Fleet, id: &str| {
+            let state = fleet.state.lock().unwrap();
+            Arc::clone(&state.live[id].connection.as_ref().unwrap().events)
+        };
+        let online = async |fleet: &Arc<Fleet>, id: &String| {
+            fleet.call(Call::ConnectAccount { id: id.clone() }).unwrap();
+            assert_eq!(settled(fleet, id).await.status, AccountStatus::Online);
+        };
+        let file = |id: &str| format!("clan/{id}.json");
+        let record = Message::LoginInitClanCommand(orbiter_protocol::LoginInitClanCommand {
+            clanAllInfoCommand: Some(Box::new(orbiter_protocol::ClanAllInfoCommand {
+                clanInfoCommand: Some(Box::new(orbiter_protocol::ClanInfoCommand {
+                    clanId: 77,
+                    clanTag: "ORB".into(),
+                    ..Default::default()
+                })),
+                ..Default::default()
+            })),
+        });
+        // A record read is saved at once, read at a unix time.
+        for id in [&id, &removed] {
+            online(&fleet, id).await;
+            events(&fleet, id).message(&record);
+            let saved: game::clan::Saved = fleet.data.read_json(&file(id)).unwrap().unwrap();
+            let at = saved.record.unwrap().at;
+            assert!((unix_ms() - 1_000..=unix_ms()).contains(&at));
+        }
+        (fleet.call(Call::DisconnectAccount {
+            id: removed.clone(),
+        }))
+        .unwrap();
+        settled(&fleet, &removed).await;
+        fleet
+            .call(Call::DeleteAccount {
+                id: removed.clone(),
+            })
+            .unwrap();
+        assert!(
+            fleet
+                .data
+                .read_json::<game::clan::Saved>(&file(&removed))
+                .unwrap()
+                .is_none()
+        );
+        // As if read an hour ago.
+        let mut saved: game::clan::Saved = fleet.data.read_json(&file(&id)).unwrap().unwrap();
+        saved.record.as_mut().unwrap().at = unix_ms() - 3_600_000;
+        fleet.data.write_json(&file(&id), &saved).unwrap();
+        drop(fleet);
+
+        // Restarted: the first connection has it, an hour old.
+        let fleet = fleet_at(&dir).await;
+        online(&fleet, &id).await;
+        let events = events(&fleet, &id);
+        let (tag, age) = {
+            let world = events.world();
+            let r = world.clan.record.as_ref().unwrap();
+            (r.tag.clone(), (events.now() as i64 - r.at) / 1000)
+        };
+        assert_eq!(tag, "ORB");
+        assert!((3_599..=3_601).contains(&age), "{age}");
+        // Leaving the clan: the file goes.
+        events.message(&Message::LeaveClanCommand(
+            orbiter_protocol::LeaveClanCommand {
+                success: true,
+                ..Default::default()
+            },
+        ));
+        assert!(
+            fleet
+                .data
+                .read_json::<game::clan::Saved>(&file(&id))
+                .unwrap()
+                .is_none()
+        );
+        fleet.call(Call::DisconnectAccount { id }).unwrap();
+    }
+
     fn bulk(fleet: &Arc<Fleet>, ids: &[&String], action: BulkAction) -> String {
         let ids = ids.iter().map(|id| (*id).clone()).collect();
         match fleet.call(Call::Bulk { ids, action }).unwrap() {

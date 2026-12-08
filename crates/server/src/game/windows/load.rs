@@ -34,11 +34,12 @@ const CLAN_NO_ANSWER: Ms = 120_000;
 /// Data with no time counts as being read this long after asking.
 const HELD_ASKING: Ms = 3_000;
 
-/// What a page has of its data: none, as of a time, or some with no time.
+/// What a page has of its data: none, as of a time (below zero: read before the clock started,
+/// restored after a restart), or some with no time.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Data {
     Missing,
-    At(Ms),
+    At(i64),
     Held,
 }
 
@@ -75,7 +76,7 @@ impl Load {
         };
         let after = match self.data {
             Data::Missing => true,
-            Data::At(at) => asked > at,
+            Data::At(at) => asked as i64 > at,
             Data::Held => now < asked + HELD_ASKING,
         };
         if !after {
@@ -132,7 +133,7 @@ pub fn load(window: GameWindow, world: &mut World, now: Ms) -> Option<Orders> {
     let want = match data {
         // The DarkShop reads its tabs one after another while it shows.
         Data::Missing => (opened || window == GameWindow::DarkShop) && free(REOPEN),
-        Data::At(at) => now >= at + old && free(old),
+        Data::At(at) => now as i64 >= at + old as i64 && free(old),
         Data::Held => free(old),
     };
     if !want {
@@ -150,7 +151,8 @@ pub fn load(window: GameWindow, world: &mut World, now: Ms) -> Option<Orders> {
 /// How `window` reads its data, if it reads any itself.
 pub fn source(window: GameWindow, world: &World, now: Ms) -> Option<Load> {
     use GameWindow as W;
-    let at = |t: Option<Ms>| t.map_or(Data::Missing, Data::At);
+    let at = |t: Option<Ms>| t.map_or(Data::Missing, |t| Data::At(t as i64));
+    let read = |t: Option<crate::game::clan::Read>| t.map_or(Data::Missing, Data::At);
     let act = |key: &str, action: WindowAction, data| {
         Some(Load {
             key: key.into(),
@@ -219,7 +221,7 @@ pub fn source(window: GameWindow, world: &World, now: Ms) -> Option<Load> {
             let asked = |tab: &str| world.seen.loads.get(&format!("shop:{tab}")).copied();
             let (tab, data) = if tabs.iter().all(|t| shop.tabs.contains_key(*t)) {
                 let (tab, t) = (shop.tabs.iter()).min_by_key(|(_, t)| t.at)?;
-                (tab.as_str(), Data::At(t.at))
+                (tab.as_str(), Data::At(t.at as i64))
             } else {
                 let tab = (tabs.iter())
                     .find(|t| !shop.tabs.contains_key(**t) && due(asked(t), TAB_RETRY, now))?;
@@ -246,17 +248,17 @@ pub fn source(window: GameWindow, world: &World, now: Ms) -> Option<Load> {
         W::Clan | W::ClanMembers | W::ClanApplications | W::ClanDiplomacy if in_clan => act(
             "clan",
             ClanAction::Refresh.into(),
-            at(clan.record.as_ref().map(|c| c.at)),
+            read(clan.record.as_ref().map(|c| c.at)),
         ),
         W::ClanBases if in_clan => act(
             "clanStations",
             ClanAction::Stations.into(),
-            at(clan.bases.as_ref().map(|b| b.at)),
+            read(clan.bases.as_ref().map(|b| b.at)),
         ),
         W::ClanBasesLogs if in_clan => act(
             "clanLog",
             ClanAction::Log { more: false }.into(),
-            at(clan.log.as_ref().map(|l| l.at)),
+            read(clan.log.as_ref().map(|l| l.at)),
         ),
         W::Starmap => act(
             "clanStations",

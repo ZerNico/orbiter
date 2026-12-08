@@ -298,7 +298,9 @@ pub(super) fn read(world: &World) -> Option<super::load::Load> {
     Some(super::load::Load {
         key: "fit".into(),
         action: EquipmentAction::EquipmentRefresh.into(),
-        data: shown(world).map_or(super::load::Data::Missing, |e| super::load::Data::At(e.at)),
+        data: shown(world).map_or(super::load::Data::Missing, |e| {
+            super::load::Data::At(e.at as i64)
+        }),
     })
 }
 

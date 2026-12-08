@@ -749,6 +749,19 @@ mod tests {
         );
         let v = view(GameWindow::Clan, &world, None, &context(), 171_000);
         assert_eq!(v.page.update, Update::NoAnswer);
+        // Restored after a restart, read an hour before the clock started: shown at once with
+        // its age, and read again on opening.
+        let mut restored = in_clan(&[]);
+        restored.clan.record.as_mut().unwrap().at = -3_600_000;
+        let v = view(GameWindow::Clan, &restored, None, &context(), 2_000);
+        assert_eq!(v.page.state, PageState::Ready);
+        assert_eq!(v.page.age.as_ref().map(|a| a.secs), Some(3_602));
+        assert!(load(GameWindow::Clan, &mut restored, 2_000).is_some());
+        let v = view(GameWindow::Clan, &restored, None, &context(), 3_000);
+        assert_eq!(
+            (v.page.state.clone(), v.page.update),
+            (PageState::Ready, Update::Asking)
+        );
         // Out of a clan: nothing to read.
         world.clan.clanless = true;
         let v = view(GameWindow::ClanMembers, &world, None, &context(), 172_000);

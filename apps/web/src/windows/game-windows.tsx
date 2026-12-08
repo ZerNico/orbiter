@@ -617,9 +617,8 @@ function Page({
             title={page.update === "noAnswer" ? "The last Refresh got no answer" : undefined}
           >
             {page.update === "noAnswer" && "No answer · "}
-            {page.update === "asking"
-              ? "Updating…"
-              : page.age && `${page.age.what} ${since(page.age.secs)} ago`}
+            {page.age && `${page.age.what} ${since(page.age.secs)} ago`}
+            {page.update === "asking" && (page.age ? " · updating…" : "Updating…")}
           </span>
         )}
         {page?.refresh && (

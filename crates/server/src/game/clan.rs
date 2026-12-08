@@ -6,11 +6,14 @@
 //! info tab shows, and nothing else for it: the server answers with the whole record
 //! (`LoginInitClanCommand`), or, out of a clan, with the applications sent
 //! (`LoginInitMyApplyCommand`). Each map is a new connection, so the record, the bases and
-//! their log are carried to the next one ([`Clan::carried`]) and read again from there.
+//! their log are carried to the next one ([`Clan::carried`]) and read again from there. They're
+//! saved too ([`Saved`]), so after a restart the pages show them at once, as the game client shows
+//! its cached record, while the server takes its minute or two to answer.
 
 use std::collections::BTreeMap;
 
 use orbiter_protocol::Message;
+use serde::{Deserialize, Serialize};
 
 use super::world::Ms;
 
@@ -31,6 +34,10 @@ pub const LOG_EVERY: Ms = 2_000;
 pub const ANSWER_WITHIN: Ms = 10_000;
 /// How many clans a search lists.
 const SEARCH_PAGE: i32 = 20;
+
+/// When something was read, on the account's clock ([`Ms`]): below zero when read before the
+/// clock started (restored after a restart, see [`Saved`]).
+pub type Read = i64;
 
 /// What the game said of the clan, and what was asked of it.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -55,6 +62,29 @@ pub struct Clan {
     pub log_asked: Option<Ms>,
 }
 
+/// An account's clan as saved (`clan/<id>.json`), so a restart shows it at once while it's
+/// read again: what [`Clan::carried`] keeps, read at unix ms. Not kept out of a clan.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Saved {
+    pub record: Option<ClanRecord>,
+    pub bases: Option<Bases>,
+    pub log: Option<BaseLog>,
+}
+
+impl Saved {
+    /// Every time moved by `by` ms.
+    fn shift(&mut self, by: i64) {
+        let times = [
+            self.record.as_mut().map(|r| &mut r.at),
+            self.bases.as_mut().map(|b| &mut b.at),
+            self.log.as_mut().map(|l| &mut l.at),
+        ];
+        for at in times.into_iter().flatten() {
+            *at += by;
+        }
+    }
+}
+
 /// An action that waits for the server's answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ask {
@@ -67,9 +97,10 @@ pub enum Ask {
 }
 
 /// The clan record (`ClanAllInfoCommand`).
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ClanRecord {
-    pub at: Ms,
+    /// When it was read, on the account's clock (see [`Read`]).
+    pub at: Read,
     pub id: i32,
     pub name: String,
     pub tag: String,
@@ -92,7 +123,7 @@ pub struct ClanRecord {
 
 /// A member: their rank (`ranksId`, a [`ClanRank`]'s id), the most they can be paid out
 /// (`maxPayout`), and where they were when the record was taken.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ClanMember {
     pub user_id: i32,
     pub name: String,
@@ -104,7 +135,7 @@ pub struct ClanMember {
     pub joined: String,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ClanRank {
     pub id: i32,
     pub name: String,
@@ -112,7 +143,7 @@ pub struct ClanRank {
 }
 
 /// What a news entry tells, by its `type` and `context` keys.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NewsKind {
     MemberLeft,
     LeaderChanged,
@@ -138,7 +169,7 @@ impl NewsKind {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct News {
     pub id: i32,
     pub kind: NewsKind,
@@ -163,7 +194,7 @@ impl News {
 }
 
 /// A relation with another clan (`ClanDiploInfoCommand`).
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Diplomacy {
     pub id: i32,
     pub clan: String,
@@ -186,7 +217,7 @@ impl Diplomacy {
 }
 
 /// A player asking to join (`ClanApplyInfoCommand`).
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Application {
     pub id: i32,
     pub name: String,
@@ -209,9 +240,9 @@ pub struct PayoutAnswer {
 }
 
 /// The clan's battle stations (`ClanBattleStationInfoCommand`).
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Bases {
-    pub at: Ms,
+    pub at: Read,
     pub stations: i32,
     pub all: i32,
     pub most_at_once: i32,
@@ -221,7 +252,7 @@ pub struct Bases {
 }
 
 /// One station (`BattleStationOverviewInfoCommand`).
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Station {
     pub id: i32,
     pub name: String,
@@ -246,9 +277,9 @@ impl Station {
 }
 
 /// The bases log loaded so far, newest first (`BattleStationHistoryListCommand`), of how many.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct BaseLog {
-    pub at: Ms,
+    pub at: Read,
     pub total: i32,
     pub entries: Vec<LogEntry>,
 }
@@ -260,7 +291,7 @@ impl BaseLog {
 }
 
 /// One event of the log; `values` is the server's JSON object of details.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LogEntry {
     pub kind: String,
     pub date: String,
@@ -427,7 +458,7 @@ impl ClanRecord {
         };
         let apply = all.clanApplyInfoListCommand.as_deref();
         Self {
-            at: now,
+            at: now as Read,
             id: info.map_or(0, |i| i.clanId),
             name: text(|i| &i.clanName),
             tag: text(|i| &i.clanTag),
@@ -518,6 +549,42 @@ impl Clan {
             clanless: self.clanless,
             bases: self.bases.clone(),
             log: self.log.clone(),
+            ..Self::default()
+        }
+    }
+
+    /// When what's worth saving was last read, and whether out of a clan: a change is saved.
+    pub fn read_stamp(&self) -> (Option<Read>, Option<Read>, Option<Read>, bool) {
+        (
+            self.record.as_ref().map(|r| r.at),
+            self.bases.as_ref().map(|b| b.at),
+            self.log.as_ref().map(|l| l.at),
+            self.clanless,
+        )
+    }
+
+    /// What's saved of it, its times as unix ms (`wall_zero`: the clock's start in unix ms);
+    /// none out of a clan or with nothing read.
+    pub fn saved(&self, wall_zero: i64) -> Option<Saved> {
+        if self.clanless || (self.record.is_none() && self.bases.is_none() && self.log.is_none()) {
+            return None;
+        }
+        let mut saved = Saved {
+            record: self.record.clone(),
+            bases: self.bases.clone(),
+            log: self.log.clone(),
+        };
+        saved.shift(wall_zero);
+        Some(saved)
+    }
+
+    /// A clan as saved, its times on a clock that started at `wall_zero` (unix ms).
+    pub fn restored(mut saved: Saved, wall_zero: i64) -> Self {
+        saved.shift(-wall_zero);
+        Self {
+            record: saved.record,
+            bases: saved.bases,
+            log: saved.log,
             ..Self::default()
         }
     }
@@ -669,7 +736,7 @@ impl Clan {
             }
             Message::ClanBattleStationInfoCommand(c) => {
                 self.bases = Some(Bases {
-                    at: now,
+                    at: now as Read,
                     stations: c.stations,
                     all: c.allStations,
                     most_at_once: c.maxStationAtOnce,
@@ -713,7 +780,7 @@ impl Clan {
                     log.entries.extend(page);
                 }
                 log.total = c.total;
-                log.at = now;
+                log.at = now as Read;
             }
             Message::ClanFilterSearchInfoCommand(c) => {
                 let clans = (c.list.iter().flatten())
@@ -942,6 +1009,44 @@ mod tests {
         clan.apply(&Message::LoginInitClanCommand(bare), 9);
         let r = clan.record.as_ref().unwrap();
         assert_eq!((r.members.len(), r.news.len(), r.at), (1, 4, 9));
+    }
+
+    #[test]
+    fn what_is_saved_comes_back_on_another_clock_as_old_as_it_was() {
+        let mut clan = Clan::default();
+        clan.apply(&init(), 5_000);
+        clan.apply(&page(0, 3, &["DESTROYED"]), 6_000);
+        clan.asked = Some((Ask::Kick(2), 7_000));
+        // Read on a clock that started at unix 1_000_000: saved at unix times.
+        let saved = clan.saved(1_000_000).unwrap();
+        assert_eq!(
+            (
+                saved.record.as_ref().map(|r| r.at),
+                saved.log.as_ref().map(|l| l.at)
+            ),
+            (Some(1_005_000), Some(1_006_000))
+        );
+        let json = serde_json::to_string(&saved).unwrap();
+        let back: Saved = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, saved);
+        // A clock started an hour later: read before it, what was read and nothing asked.
+        let restored = Clan::restored(back, 4_600_000);
+        assert_eq!(restored.record.as_ref().map(|r| r.at), Some(-3_595_000));
+        assert_eq!(restored.log.as_ref().map(|l| l.at), Some(-3_594_000));
+        let mut read = clan.carried();
+        read.record.as_mut().unwrap().at = -3_595_000;
+        read.log.as_mut().unwrap().at = -3_594_000;
+        assert_eq!(restored, read);
+        // Out of a clan, or nothing read: nothing to save.
+        assert_eq!(Clan::default().saved(0), None);
+        clan.apply(
+            &Message::LeaveClanCommand(orbiter_protocol::LeaveClanCommand {
+                success: true,
+                ..Default::default()
+            }),
+            8_000,
+        );
+        assert_eq!(clan.saved(1_000_000), None);
     }
 
     #[test]

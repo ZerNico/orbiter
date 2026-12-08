@@ -1,6 +1,8 @@
 //! The Clan pages: the clan, its members, applications, diplomacy, bases and the search.
 
-use super::parts::{age, cards, chip, empty, go, loading, menu, number, plain, primary, table};
+use super::parts::{
+    age, cards, chip, empty, go, loading, menu, number, plain, primary, read_age, table,
+};
 use crate::api::{
     Cell, Chip, ClanAction, Coin, Input, InputKind, Item, Kpi, Layout, Look, Money, Section, Tone,
     WindowPage,
@@ -33,7 +35,7 @@ fn clan_record<'a>(
         };
         return None;
     };
-    page.age = age("record", c.at, now);
+    page.age = read_age("record", c.at, now);
     Some(c)
 }
 
@@ -426,7 +428,7 @@ pub(super) fn clan_bases(page: &mut WindowPage, world: &World, now: Ms) {
         };
         return;
     };
-    page.age = age("overview", b.at, now);
+    page.age = read_age("overview", b.at, now);
     let sum = |f: fn(&crate::game::clan::Station) -> f32| b.list.iter().map(f).sum::<f32>();
     for (label, value) in [
         ("Your stations", b.stations.to_string()),
@@ -501,7 +503,7 @@ pub(super) fn clan_bases_log(page: &mut WindowPage, world: &World, now: Ms) {
         plain("Load more", ClanAction::Log { more: true })
             .off((!log.more()).then_some("Nothing more to load")),
     );
-    page.age = age("page", log.at, now);
+    page.age = read_age("page", log.at, now);
     page.kpis.push(Kpi::new(
         "Showing",
         format!("{} of {}", log.entries.len(), log.total),

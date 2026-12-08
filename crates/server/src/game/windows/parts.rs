@@ -271,9 +271,14 @@ pub(super) fn gate_icon(id: impl std::fmt::Display) -> String {
 }
 
 pub(super) fn age(what: &str, at: Ms, now: Ms) -> Option<Age> {
+    read_age(what, at as i64, now)
+}
+
+/// [`age`] of a time that may be before the clock started (restored after a restart).
+pub(super) fn read_age(what: &str, at: i64, now: Ms) -> Option<Age> {
     Some(Age {
         what: what.into(),
-        secs: (now.saturating_sub(at) / 1000) as i64,
+        secs: (now as i64 - at).max(0) / 1000,
     })
 }
 

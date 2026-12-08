@@ -289,7 +289,7 @@ impl ClanCredits {
     /// The clan record is at most 10 minutes old; if not, it's asked for (again after a
     /// minute without it).
     fn fresh(&mut self, world: &World, now: Ms, orders: &mut Orders) -> bool {
-        if (world.clan.record.as_ref()).is_some_and(|c| now.saturating_sub(c.at) < FRESH_RECORD) {
+        if (world.clan.record.as_ref()).is_some_and(|c| now as i64 - c.at < FRESH_RECORD as i64) {
             return true;
         }
         if due(self.record_asked, RECORD_TIMEOUT, now) {
@@ -327,7 +327,7 @@ pub fn view(world: &World, now: Ms) -> Option<ClanView> {
                 max_payout: m.max_payout,
             })
             .collect(),
-        age_s: (now.saturating_sub(clan.at) / 1000) as u32,
+        age_s: ((now as i64 - clan.at).max(0) / 1000) as u32,
     })
 }
 
@@ -384,7 +384,7 @@ pub(crate) mod tests {
             0,
         );
         world.clan.record = Some(ClanRecord {
-            at,
+            at: at as i64,
             credits: 1_000_000,
             leader_id: 99,
             members: vec![
@@ -543,7 +543,7 @@ pub(crate) mod tests {
             tick(&mut task, &mut world, &profile, now + 5000, at),
             vec![]
         );
-        world.clan.record.as_mut().unwrap().at = now + 6000;
+        world.clan.record.as_mut().unwrap().at = now as i64 + 6000;
         assert_eq!(
             tick(&mut task, &mut world, &profile, now + 10_000, at),
             vec![pay(ANN, 5000)]

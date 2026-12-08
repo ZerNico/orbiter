@@ -1,5 +1,5 @@
 //! Each account's own files in the data folder, one folder per kind and named by its id: learnt
-//! ranges, Black Light times, clan payouts, loadout backups, side logs, recordings and death
+//! ranges, Black Light times, clan payouts, the clan last read, loadout backups, side logs, recordings and death
 //! replays. Deleting an account removes them.
 
 use std::collections::BTreeMap;
@@ -20,6 +20,8 @@ const RANGES: &str = "ranges";
 const BL_TIMES: &str = "bl_times";
 /// The Clan Credit Sender's payouts.
 const CLAN_PAYOUTS: &str = "clan_payouts";
+/// The clan last read (see [`game::clan::Saved`]).
+const CLAN: &str = "clan";
 /// Auto Loadout's backups, `backups/<id>/<hull>/<ms>.json`.
 const BACKUPS: &str = "backups";
 /// The side logs, `logs/<name>.<kind>.log`.
@@ -60,6 +62,29 @@ impl Fleet {
     ) -> bool {
         self.data
             .write_or_warn(&account_file(CLAN_PAYOUTS, id), ledger)
+    }
+
+    /// The account's clan as last read, its times on a clock that started at `wall_zero`
+    /// (unix ms); none if unreadable.
+    pub(super) fn saved_clan(&self, id: &str, wall_zero: i64) -> game::clan::Clan {
+        let saved = self.data.read_or_default(&account_file(CLAN, id));
+        game::clan::Clan::restored(saved, wall_zero)
+    }
+
+    /// Saves the account's clan as read ([`game::clan::Clan::saved`]); none, the file goes.
+    pub(super) fn save_clan(&self, id: &str, saved: Option<&game::clan::Saved>) {
+        let name = account_file(CLAN, id);
+        match saved {
+            Some(saved) => {
+                self.data.write_or_warn(&name, saved);
+            }
+            None => match std::fs::remove_file(self.data.path().join(&name)) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => {
+                    tracing::warn!("removing {name}: {e}");
+                }
+                _ => {}
+            },
+        }
     }
 
     /// The account's Black Light times, none if unreadable.
@@ -173,7 +198,7 @@ impl Fleet {
     /// Account `id`'s own files removed (ids are hex, so `<id>-` names only its recordings).
     pub(super) fn remove_files(&self, id: &str) {
         let data = self.data.path();
-        for kind in [RANGES, BL_TIMES, CLAN_PAYOUTS] {
+        for kind in [RANGES, BL_TIMES, CLAN_PAYOUTS, CLAN] {
             let _ = std::fs::remove_file(data.join(account_file(kind, id)));
         }
         let _ = std::fs::remove_dir_all(data.join(BACKUPS).join(id));
