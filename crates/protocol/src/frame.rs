@@ -153,4 +153,71 @@ mod tests {
         }
         assert_eq!(decoder.next_body(), Ok(None));
     }
+
+    /// A clan record of a full clan: some 80 KB of members, as one message.
+    fn big_record() -> Message {
+        use crate::{ClanAllInfoCommand, ClanMemberInfoCommand, LoginInitClanCommand};
+        let members = (0..800)
+            .map(|i| {
+                Some(Box::new(ClanMemberInfoCommand {
+                    name: format!("pilot number {i} of the clan"),
+                    mapName: format!("{}-{}", i % 5, i % 8),
+                    insertDate: "2026-12-05 21:01:01.0".into(),
+                    userId: 170_000_000 + i,
+                    ep: 1_000_000 * i64::from(i),
+                    ..Default::default()
+                }))
+            })
+            .collect();
+        Message::LoginInitClanCommand(LoginInitClanCommand {
+            clanAllInfoCommand: Some(Box::new(ClanAllInfoCommand {
+                clanMemberInfoCommandList: members,
+                ..Default::default()
+            })),
+        })
+    }
+
+    #[test]
+    fn a_large_message_split_across_reads_comes_with_its_last_byte() {
+        let record = big_record();
+        let body = record.encode();
+        assert!(body.len() > 60_000, "{}", body.len());
+        let keepalive = Message::KeepAlive(Default::default()).encode();
+        // As the server sends it: compressed with a keepalive after it, and plain after one.
+        let envelope = compression::envelope(
+            b"DOB3",
+            &compression::framed(&[body.as_slice(), keepalive.as_slice()]),
+        );
+        for (stream, compressed) in [
+            (compression::framed(&[&envelope]), true),
+            (compression::framed(&[&keepalive, &body]), false),
+        ] {
+            // Socket reads of a TCP segment each, and of a byte each near the end.
+            let last = stream.len() - 1;
+            let mut decoder = FrameDecoder::default();
+            decoder.offer_compression();
+            let (mut at, mut first) = (0, !compressed);
+            while at < last {
+                let to = (at + 1_448).min(last);
+                decoder.push(&stream[at..to]);
+                at = to;
+                if std::mem::take(&mut first) {
+                    assert!(matches!(
+                        decoder.next_message(),
+                        Ok(Some(Message::KeepAlive(_)))
+                    ));
+                }
+                assert_eq!(decoder.next_body(), Ok(None), "early at {at}");
+            }
+            decoder.push(&stream[last..]);
+            assert_eq!(decoder.next_message(), Ok(Some(record.clone())));
+            if compressed {
+                assert!(matches!(
+                    decoder.next_message(),
+                    Ok(Some(Message::KeepAlive(_)))
+                ));
+            }
+            assert_eq!(decoder.next_body(), Ok(None));
+        }
+    }
 }

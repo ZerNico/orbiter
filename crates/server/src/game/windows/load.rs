@@ -27,7 +27,9 @@ const SHOP_GAP: Ms = 2_500;
 
 /// A page's read answered this long after asking, or it's taken as unanswered…
 pub const NO_ANSWER: Ms = 30_000;
-/// …the clan record's this long: the server can take over a minute with it (seen live).
+/// …the clan record's this long. The game server holds it: measured live (2026-12), asks
+/// sent at once got their answers 59 to 128 s later, several asks answered in the same
+/// millisecond, and now and then one not at all; the bases, asked the same way, came in 0.4 s.
 const CLAN_NO_ANSWER: Ms = 120_000;
 /// Data with no time counts as being read this long after asking.
 const HELD_ASKING: Ms = 3_000;

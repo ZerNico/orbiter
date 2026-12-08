@@ -21,8 +21,9 @@ pub const FIRE: &str = "firemember";
 /// The clan right to pay out of the treasury.
 pub const PAYOUT: &str = "payout";
 
-/// How often each may be asked: the record (about 77 KB), the bases
-/// overview, a page of the bases log.
+/// How often each may be asked: the record (the whole clan, its size growing with it), the
+/// bases overview, a page of the bases log. The game answers the bases at once, the record
+/// a minute or two later (see `CLAN_NO_ANSWER`).
 pub const RECORD_EVERY: Ms = 5_000;
 pub const BASES_EVERY: Ms = 2_000;
 pub const LOG_EVERY: Ms = 2_000;
