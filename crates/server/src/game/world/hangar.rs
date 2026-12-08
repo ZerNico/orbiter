@@ -468,7 +468,7 @@ pub fn rolls(modifiers: &str) -> Vec<(String, i32)> {
 }
 
 /// A refusal's reason, from its `BaseStackCommand`.
-fn reason(why: Option<&orbiter_protocol::BaseStackCommand>) -> String {
+pub(super) fn reason(why: Option<&orbiter_protocol::BaseStackCommand>) -> String {
     why.map(|w| {
         if w.stringBasekey.is_empty() {
             format!("{:?}", w.enumBaseKey)

@@ -203,15 +203,33 @@ impl World {
                 }
             }
             Message::SkylabUnifiedReceiptCommand(r) => {
-                self.skylab.receipt = Some(SkylabReceipt {
+                let keys = |list: &[Option<Box<orbiter_protocol::BaseStackCommand>>]| {
+                    (list.iter().flatten())
+                        .map(|s| super::hangar::reason(Some(s)))
+                        .collect::<Vec<_>>()
+                };
+                let receipt = SkylabReceipt {
                     subaction: r.subaction.clone(),
                     construction: r.construction.clone(),
                     ok: r.resultId == 1,
-                    error: (r.errorId.iter().flatten())
-                        .next()
-                        .map(|e| format!("{:?}", e.enumBaseKey)),
+                    result_id: r.resultId,
+                    errors: keys(&r.errorId),
+                    successes: keys(&r.sucessId),
+                    transport_price: r.transportPrice,
                     at: now,
-                });
+                };
+                if receipt.subaction == "startTransport" {
+                    tracing::info!(
+                        "skylab: transport receipt: resultId {}, errors {:?}, success ids {:?}, transportPrice {}, construction {:?}",
+                        receipt.result_id,
+                        receipt.errors,
+                        receipt.successes,
+                        receipt.transport_price,
+                        receipt.construction
+                    );
+                    self.skylab.transport_receipt = Some(receipt.clone());
+                }
+                self.skylab.receipt = Some(receipt);
             }
             _ => {}
         }
@@ -398,6 +416,13 @@ pub struct Skylab {
     pub details: BTreeMap<String, SkylabDetails>,
     pub robot_bought_for: Option<String>,
     pub receipt: Option<SkylabReceipt>,
+    /// The last answer to a transport (started, refused, arrived): kept apart, as the refresh
+    /// sent after it answers too.
+    pub transport_receipt: Option<SkylabReceipt>,
+    /// When a transport was last sent.
+    pub transport_asked: Option<Ms>,
+    /// When a transport was last held back (Palladium's sell ship).
+    pub transport_held: Option<Ms>,
     /// When the main view was last asked for.
     pub main_asked: Option<Ms>,
     /// When each module's view was last asked for.
@@ -526,13 +551,47 @@ impl SkylabDetails {
     }
 }
 
-/// The answer to a Skylab action: its `subaction` and `construction`, done (`resultId` 1), its
-/// first error's key (`skylab_message_transport_alreadyActive`…), when.
+/// The answer to a Skylab action: its `subaction` and `construction`, done (`resultId` 1), the
+/// keys of its `errorId` and `sucessId` lists (`skylab_message_transport_alreadyActive`…), the
+/// uridium a paid transport costs, when.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SkylabReceipt {
     pub subaction: String,
     pub construction: String,
     pub ok: bool,
-    pub error: Option<String>,
+    pub result_id: i32,
+    pub errors: Vec<String>,
+    pub successes: Vec<String>,
+    pub transport_price: i32,
     pub at: Ms,
+}
+
+/// What a transport's receipt says.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TransportAnswer {
+    /// Under way (`skylab_history_transfer_ship_started`).
+    Started,
+    /// In the cargo (`skylab_history_transfer_ship_finished`, sent when it lands).
+    Arrived,
+    /// Refused, and why (a `skylab_message_transport_…` key).
+    Refused(String),
+    /// None of those.
+    Unclear,
+}
+
+impl SkylabReceipt {
+    /// What it says of a transport, by its keys in either list (the game may put a success's
+    /// text in `errorId` too).
+    pub fn transport(&self) -> TransportAnswer {
+        let keys = || self.errors.iter().chain(&self.successes);
+        if keys().any(|k| k == "skylab_history_transfer_ship_finished") {
+            TransportAnswer::Arrived
+        } else if let Some(k) = keys().find(|k| k.starts_with("skylab_message_transport_")) {
+            TransportAnswer::Refused(k.clone())
+        } else if self.ok || keys().any(|k| k == "skylab_history_transfer_ship_started") {
+            TransportAnswer::Started
+        } else {
+            TransportAnswer::Unclear
+        }
+    }
 }

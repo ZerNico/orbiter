@@ -86,7 +86,7 @@ use super::requests;
 use super::shop::{Shop, ShopOrder};
 use super::tasks::Tasks;
 use super::tasks::clan_credits::ClanOrder;
-use super::tasks::skylab::SkylabOrder;
+use super::tasks::skylab::{SkylabOrder, TRANSPORT_MODULE};
 use super::travel::Travel;
 use super::world::{Ms, Skylab, World};
 use crate::api::Recovery;
@@ -1331,7 +1331,14 @@ pub fn send(orders: Orders, world: &mut World, profile: &Profile, now: Ms) -> Ve
     sent.extend(orders.expedition.into_iter().map(ExpeditionOrder::message));
     sent.extend(orders.clan.into_iter().map(clan_message));
     for order in orders.skylab {
-        sent.push(skylab_message(order, &mut world.skylab, now));
+        if let SkylabOrder::Transport { .. } = order
+            && let Some(why) = super::tasks::skylab::no_transport(world, profile, now)
+        {
+            tracing::warn!("skylab: transport not sent: {why}");
+            world.skylab.transport_held = Some(now);
+            continue;
+        }
+        sent.extend(skylab_messages(order, &mut world.skylab, now));
     }
     if let Some(order) = orders.lab {
         sent.extend(lab_messages(order));
@@ -1761,31 +1768,44 @@ fn clan_message(order: ClanOrder) -> Message {
     }
 }
 
-/// The message a Skylab order comes to, noted as asked at `now`: the Skylab window waits on the
-/// answers.
-fn skylab_message(order: SkylabOrder, skylab: &mut Skylab, now: Ms) -> Message {
+/// The messages a Skylab order comes to, noted as asked at `now`: the Skylab window waits on
+/// the answers.
+fn skylab_messages(order: SkylabOrder, skylab: &mut Skylab, now: Ms) -> Vec<Message> {
     use orbiter_protocol::{SkylabPurchaseRobotRequest, SkylabViewModuleRequest};
+    let view = |skylab: &mut Skylab, module: &str| {
+        skylab.views_asked.insert(module.into(), now);
+        Message::SkylabViewModuleRequest(SkylabViewModuleRequest {
+            moduleName: module.into(),
+        })
+    };
     match order {
         SkylabOrder::Refresh => {
             skylab.main_asked = Some(now);
-            requests::skylab("", "", 0, 0)
+            vec![requests::skylab("", "", 0, 0)]
         }
         SkylabOrder::Upgrade(construction) => {
             skylab.upgrade_asked = Some((construction.into(), now));
-            requests::skylab(construction, "upgrade", 0, 0)
+            vec![requests::skylab(construction, "upgrade", 0, 0)]
         }
-        SkylabOrder::View(module) => {
-            skylab.views_asked.insert(module.into(), now);
-            Message::SkylabViewModuleRequest(SkylabViewModuleRequest {
-                moduleName: module.into(),
-            })
-        }
+        SkylabOrder::View(module) => vec![view(skylab, module)],
         SkylabOrder::BuyRobot { construction, tier } => {
             skylab.robot_bought_for = Some(construction.into());
-            Message::SkylabPurchaseRobotRequest(SkylabPurchaseRobotRequest {
-                construction: construction.into(),
-                robotType: tier,
-            })
+            vec![Message::SkylabPurchaseRobotRequest(
+                SkylabPurchaseRobotRequest {
+                    construction: construction.into(),
+                    robotType: tier,
+                },
+            )]
+        }
+        // As the game's own Send: the transport module's page opened, then the transport from
+        // it in the free mode (none named).
+        SkylabOrder::Transport { promerium, seprom } => {
+            let page = view(skylab, TRANSPORT_MODULE);
+            skylab.transport_asked = Some(now);
+            vec![
+                page,
+                requests::skylab(TRANSPORT_MODULE, "startTransport", promerium, seprom),
+            ]
         }
     }
 }

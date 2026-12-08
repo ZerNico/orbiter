@@ -39,7 +39,7 @@ pub use quests::{Quest, QuestCondition, QuestSlim, Urgent};
 pub use social::{Clan, Group, Invites, Member};
 pub use trade::{
     Auction, AuctionResult, Dispatch, Gg, GgGate, Lot, Retriever, Skylab, SkylabDetails,
-    SkylabModuleState, SkylabOre, SkylabReceipt, gg_gate,
+    SkylabModuleState, SkylabOre, SkylabReceipt, TransportAnswer, gg_gate,
 };
 
 use std::collections::{BTreeMap, BTreeSet};

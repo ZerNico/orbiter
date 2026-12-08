@@ -12,18 +12,24 @@
 //! the ship while the cargo holds less than Keep in cargo: Per send at most, no more than the
 //! Skylab stores, the cargo has room for right then (one unit takes one) or the cargo needs to
 //! reach Keep in cargo; under Min send, none. One transport at a time: the next once the one
-//! sent is in (the cargo holds more of an ore sent), the Skylab refused it, or after an hour
-//! (the Skylab then says if one still runs). Sent in the transport mode the game's own button
-//! sends (none named), never a paid one.
+//! sent is in (the Skylab says it landed, or the cargo holds more of an ore sent), the Skylab
+//! refused it, or once it should long be in (7.2 s an ore, 3.6 s with premium, and 5 minutes;
+//! the Skylab then says if one still runs). Sent as the game's own Send button does: the
+//! transport module's page opened, then the transport from it in the free mode (none named),
+//! never a paid one. The Skylab's whole answer is logged, and when none came in 10 s.
+//!
+//! Never from Palladium's sell ship (or a third ship in its hangar mode): the transport lands in
+//! the cargo of the ship flown, and the sell ship only rides to 5-2 and back to sell palladium;
+//! the game refused the transports sent from it. The collect ship sends them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::api::{Profile, SkylabModule, SkylabModuleView, SkylabSettings};
+use crate::api::{ModuleKind, Profile, SkylabModule, SkylabModuleView, SkylabSettings};
 use crate::game::bot::Orders;
-use crate::game::fmt::thousands;
-use crate::game::requests;
+use crate::game::fmt::{left, thousands};
+use crate::game::modules::palladium::{self, Role};
 use crate::game::said::Said;
-use crate::game::world::{Ms, SkylabModuleState, World, due, mins, secs_left};
+use crate::game::world::{Ms, SkylabModuleState, TransportAnswer, World, due, mins, secs_left};
 
 /// The Base module's last level (`MAX_MODULE_LEVEL`).
 const MAX_MODULE_LEVEL: i32 = 20;
@@ -37,8 +43,15 @@ const UPGRADE_SPACING: Ms = 2000;
 /// Promerium's and Seprom's `OreType`s.
 const PROMERIUM: i32 = 6;
 const SEPROM: i32 = 7;
-/// A transport not seen in after this long is no longer waited for.
-const TRANSPORT_GIVE_UP: Ms = 60 * 60_000;
+/// The transport module's wire name: the page the game's Send button is on.
+pub const TRANSPORT_MODULE: &str = "TRANSPORT_MODULE";
+/// A transport's time an ore, and with premium.
+const TRANSPORT_PER_ORE: Ms = 7200;
+const TRANSPORT_PER_ORE_PREMIUM: Ms = 3600;
+/// A transport not seen in this long after it should have landed is no longer waited for.
+const TRANSPORT_MARGIN: Ms = 5 * 60_000;
+/// No answer to a transport in this long is logged.
+const TRANSPORT_SILENCE: Ms = 10_000;
 /// The Skylab's answer when one runs already.
 const ALREADY_ACTIVE: &str = "skylab_message_transport_alreadyActive";
 
@@ -53,6 +66,11 @@ pub enum SkylabOrder {
     BuyRobot {
         construction: &'static str,
         tier: i32,
+    },
+    /// Promerium and Seprom to the ship, as the game's Send button.
+    Transport {
+        promerium: i32,
+        seprom: i32,
     },
 }
 
@@ -77,26 +95,35 @@ pub struct SkylabBuilder {
     transport: Option<Transport>,
     /// A transport looked at on this check.
     transport_checked: bool,
+    /// The last transport receipt acted on, and the last transport whose silence was logged
+    /// (by when each came or went).
+    answered: Option<Ms>,
+    silence_said: Option<Ms>,
     /// Why no transport went, said once.
     said: Said,
 }
 
-/// A transport sent (or the Skylab's word that one runs): when, how much of each, and the
-/// cargo's Promerium and Seprom then.
+/// A transport sent (or the Skylab's word that one runs): when, how much of each, the cargo's
+/// Promerium and Seprom then, when it should long be in, and whether the Skylab said it started.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Transport {
     at: Ms,
     promerium: i64,
     seprom: i64,
     cargo: (i64, i64),
+    until: Ms,
+    started: bool,
 }
 
 impl SkylabBuilder {
     pub fn tick(&mut self, world: &World, profile: &Profile, now: Ms, orders: &mut Orders) {
+        // The Skylab window's transports too.
+        self.silence(world, now);
         let settings = &profile.tasks.skylab;
         if !settings.enabled {
             return;
         }
+        self.transport_answer(world, now);
         let interval = interval(world, profile);
         if due(self.checked_at, interval, now) {
             self.checked_at = Some(now);
@@ -122,13 +149,12 @@ impl SkylabBuilder {
         {
             self.refused.insert(module);
         }
-        self.transport_answer(world);
         if now < self.actions_at {
             return;
         }
         if !self.transport_checked && !world.skylab.modules.is_empty() {
             self.transport_checked = true;
-            self.transport(world, settings, now, orders);
+            self.transport(world, profile, now, orders);
         }
         if settings.buy_collector_robots {
             for module in SkylabModule::ALL.into_iter().filter(|m| m.collector()) {
@@ -153,35 +179,67 @@ impl SkylabBuilder {
         }
     }
 
-    /// The Skylab's answer to the transport sent: refused, it's off (none runs while it says
-    /// one does already).
-    fn transport_answer(&mut self, world: &World) {
-        let (Some(t), Some(r)) = (&mut self.transport, &world.skylab.receipt) else {
+    /// Logs a transport sent (here or from the Skylab window) that got no answer in 10 s.
+    fn silence(&mut self, world: &World, now: Ms) {
+        let sky = &world.skylab;
+        let Some(asked) = sky.transport_asked else {
             return;
         };
-        if r.subaction != "startTransport" || r.at < t.at || r.ok {
+        let answered = (sky.transport_receipt.as_ref()).is_some_and(|r| r.at >= asked);
+        if answered || now < asked + TRANSPORT_SILENCE || self.silence_said == Some(asked) {
             return;
         }
-        let error = r.error.as_deref().unwrap_or("no reason given");
-        if error == ALREADY_ACTIVE {
-            if t.promerium + t.seprom > 0 {
-                tracing::info!("skylab: a transport runs already, waiting for it");
-                (t.promerium, t.seprom) = (0, 0);
+        self.silence_said = Some(asked);
+        tracing::info!(
+            "skylab: no transport receipt in {} s",
+            TRANSPORT_SILENCE / 1000
+        );
+    }
+
+    /// The Skylab's answers to the transport sent, each once: started, landed (it's over),
+    /// refused (it's off; none runs while it says one does already).
+    fn transport_answer(&mut self, world: &World, now: Ms) {
+        let (Some(t), Some(r)) = (&mut self.transport, &world.skylab.transport_receipt) else {
+            return;
+        };
+        if r.at < t.at || self.answered == Some(r.at) {
+            return;
+        }
+        self.answered = Some(r.at);
+        match r.transport() {
+            TransportAnswer::Started => {
+                if !t.started {
+                    t.started = true;
+                    let ms = (t.until - TRANSPORT_MARGIN).saturating_sub(now);
+                    let left = left(i64::try_from(ms / 1000).unwrap_or(0));
+                    tracing::info!("skylab: transport started, lands in about {left}");
+                }
             }
-            return;
+            TransportAnswer::Arrived => {
+                tracing::info!("skylab: transport in after {} min", (now - t.at) / 60_000);
+                self.transport = None;
+            }
+            TransportAnswer::Refused(error) if error == ALREADY_ACTIVE => {
+                if t.promerium + t.seprom > 0 {
+                    tracing::info!("skylab: a transport runs already, waiting for it");
+                    (t.promerium, t.seprom) = (0, 0);
+                }
+            }
+            TransportAnswer::Refused(error) => {
+                tracing::warn!("skylab: transport refused ({error})");
+                self.transport = None;
+            }
+            TransportAnswer::Unclear => {
+                tracing::info!(
+                    "skylab: transport answer says neither started nor refused, waiting"
+                );
+            }
         }
-        tracing::warn!("skylab: transport refused ({error})");
-        self.transport = None;
     }
 
     /// Sends Promerium and Seprom to the ship as set, if none is under way.
-    fn transport(
-        &mut self,
-        world: &World,
-        settings: &SkylabSettings,
-        now: Ms,
-        orders: &mut Orders,
-    ) {
+    fn transport(&mut self, world: &World, profile: &Profile, now: Ms, orders: &mut Orders) {
+        let settings = &profile.tasks.skylab;
         if !settings.transport_promerium && !settings.transport_seprom {
             return;
         }
@@ -191,14 +249,22 @@ impl SkylabBuilder {
             if held.0 > t.cargo.0 || held.1 > t.cargo.1 {
                 tracing::info!("skylab: transport in after {} min", (now - t.at) / 60_000);
                 self.transport = None;
-            } else if now >= t.at + TRANSPORT_GIVE_UP {
+            } else if now >= t.until {
+                tracing::info!(
+                    "skylab: transport not seen in after {} min, no longer waited for",
+                    (now - t.at) / 60_000
+                );
                 self.transport = None;
             } else {
                 self.say("waiting for the transport under way");
                 return;
             }
         }
-        if let Some(m) = world.skylab.modules.get("TRANSPORT_MODULE")
+        if let Some(why) = no_transport(world, profile, now) {
+            self.say(why);
+            return;
+        }
+        if let Some(m) = world.skylab.modules.get(TRANSPORT_MODULE)
             && !m.active()
         {
             self.say(&format!("transport module {}", m.state));
@@ -243,25 +309,29 @@ impl SkylabBuilder {
             .map(|(n, name)| format!("{} {name}", thousands(n)))
             .collect::<Vec<_>>()
             .join(" and ");
+        let takes = transport_time(promerium + seprom, hero.premium);
         tracing::info!(
-            "skylab: sending {what} to the ship (cargo {}/{})",
+            "skylab: sending {what} to the ship (cargo {}/{}), takes {}",
             thousands(used),
-            thousands(max)
+            thousands(max),
+            left(i64::try_from(takes / 1000).unwrap_or(0))
         );
         self.said.forget();
         let count = |n: i64| i32::try_from(n).unwrap_or(0);
-        (orders.requests).push(requests::skylab(
-            "",
-            "startTransport",
-            count(promerium),
-            count(seprom),
-        ));
-        orders.skylab.push(SkylabOrder::Refresh);
+        orders.skylab.extend([
+            SkylabOrder::Transport {
+                promerium: count(promerium),
+                seprom: count(seprom),
+            },
+            SkylabOrder::Refresh,
+        ]);
         self.transport = Some(Transport {
             at: now,
             promerium,
             seprom,
             cargo: held,
+            until: now + takes + TRANSPORT_MARGIN,
+            started: false,
         });
     }
 
@@ -374,6 +444,31 @@ fn interval(world: &World, profile: &Profile) -> Ms {
         EMPTY_RETRY
     } else {
         mins(profile.tasks.skylab.check_interval_min.max(1))
+    }
+}
+
+/// How long a transport of `ores` takes: 7.2 s an ore, 3.6 s with premium.
+fn transport_time(ores: i64, premium: bool) -> Ms {
+    let per = if premium {
+        TRANSPORT_PER_ORE_PREMIUM
+    } else {
+        TRANSPORT_PER_ORE
+    };
+    u64::try_from(ores).unwrap_or(0) * per
+}
+
+/// Why no transport may go now: in Palladium's hangar mode, on any ship but the collect ship.
+/// The transport lands in the cargo of the ship flown; the sell ship only rides to 5-2 and
+/// back to sell palladium (the game refused transports sent from it).
+pub fn no_transport(world: &World, profile: &Profile, now: Ms) -> Option<&'static str> {
+    if profile.module != ModuleKind::Palladium {
+        return None;
+    }
+    match palladium::role(world, profile, now) {
+        Role::Sell => Some("on Palladium's sell ship, the collect ship sends it"),
+        Role::Other => Some("not on Palladium's collect ship"),
+        Role::Unknown => Some("Palladium's ship not known yet"),
+        Role::Single | Role::Collect => None,
     }
 }
 
@@ -582,8 +677,8 @@ mod tests {
             subaction: "upgrade".into(),
             construction: "PROMETID_REFINERY".into(),
             ok: false,
-            error: None,
             at: 4000,
+            ..SkylabReceipt::default()
         });
         assert!(tick(&mut builder, &world, &profile, 4700).is_empty());
         // Another refused after it: neither asked again (the receipt is only the last).
@@ -591,8 +686,8 @@ mod tests {
             subaction: "upgrade".into(),
             construction: "STORAGE_MODULE".into(),
             ok: false,
-            error: None,
             at: 5000,
+            ..SkylabReceipt::default()
         });
         (world
             .skylab
@@ -775,26 +870,36 @@ mod tests {
     ) -> Vec<(i32, i32)> {
         let mut orders = Orders::default();
         builder.tick(world, profile, now, &mut orders);
-        (orders.requests.iter())
-            .filter_map(|m| match m {
-                orbiter_protocol::Message::SkylabActionRequest(r)
-                    if r.subaction == "startTransport" =>
-                {
-                    // No transport mode named: the game's own (free) one.
-                    assert_eq!(r.transportMode, "");
-                    Some((r.countPromerium, r.countSeprom))
-                }
+        (orders.skylab.iter())
+            .filter_map(|o| match o {
+                SkylabOrder::Transport { promerium, seprom } => Some((*promerium, *seprom)),
                 _ => None,
             })
             .collect()
     }
 
-    #[test]
-    fn sends_promerium_and_seprom_one_transport_at_a_time_each_check() {
+    /// A transport receipt with these keys in `errorId`, as the game sends its texts.
+    fn transport_receipt(world: &mut World, keys: &[&str], at: Ms) {
+        world.skylab.transport_receipt = Some(SkylabReceipt {
+            subaction: "startTransport".into(),
+            construction: TRANSPORT_MODULE.into(),
+            errors: keys.iter().map(|k| (*k).to_owned()).collect(),
+            at,
+            ..SkylabReceipt::default()
+        });
+    }
+
+    fn transport_profile() -> Profile {
         let mut profile = profile(&[], false);
         let s = &mut profile.tasks.skylab;
         (s.transport_promerium, s.transport_seprom) = (true, true);
         (s.keep_in_cargo, s.per_send, s.min_send) = (1000, 300, 50);
+        profile
+    }
+
+    #[test]
+    fn sends_promerium_and_seprom_one_transport_at_a_time_each_check() {
+        let profile = transport_profile();
         // 3,880 of 4,000 used: 120 of room, all Promerium; Seprom then has none.
         let mut world = transport_world(3880, 0, 0);
         let mut builder = SkylabBuilder::default();
@@ -807,45 +912,41 @@ mod tests {
         assert!(transports(&mut builder, &world, &profile, 1500).is_empty());
         // The next check, the room there but the transport not in: nothing.
         world.hero.as_mut().unwrap().cargo = 1000;
-        let check = 30 * 60_000;
+        let check = 10 * 60_000;
         transports(&mut builder, &world, &profile, check);
         assert!(transports(&mut builder, &world, &profile, check + 700).is_empty());
         // In (the cargo holds more Promerium): the next check sends both, Per send each.
         world.ores.insert(PROMERIUM, 120);
-        let check = 60 * 60_000;
+        let check = 40 * 60_000;
         transports(&mut builder, &world, &profile, check);
         assert_eq!(
             transports(&mut builder, &world, &profile, check + 700),
             vec![(300, 300)]
         );
         // Refused: tried again at the next check; full: nothing.
-        world.skylab.receipt = Some(SkylabReceipt {
-            subaction: "startTransport".into(),
-            error: Some("skylab_message_transport_notEnoughSpaceInShipStorage".into()),
-            at: check + 900,
-            ..SkylabReceipt::default()
-        });
+        transport_receipt(
+            &mut world,
+            &["skylab_message_transport_notEnoughSpaceInShipStorage"],
+            check + 900,
+        );
         transports(&mut builder, &world, &profile, check + 1000);
         assert_eq!(builder.transport, None);
         world.hero.as_mut().unwrap().cargo = 3990;
-        let check = 90 * 60_000;
+        let check = 70 * 60_000;
         transports(&mut builder, &world, &profile, check);
         assert!(transports(&mut builder, &world, &profile, check + 700).is_empty());
         // Room again, but the Skylab says one runs already: waited for.
         world.hero.as_mut().unwrap().cargo = 0;
-        let check = 120 * 60_000;
+        let check = 100 * 60_000;
         transports(&mut builder, &world, &profile, check);
         assert_eq!(
             transports(&mut builder, &world, &profile, check + 700),
             vec![(300, 300)]
         );
-        world.skylab.receipt = Some(SkylabReceipt {
-            subaction: "startTransport".into(),
-            error: Some(ALREADY_ACTIVE.into()),
-            at: check + 900,
-            ..SkylabReceipt::default()
-        });
-        let check = 150 * 60_000;
+        transport_receipt(&mut world, &[ALREADY_ACTIVE], check + 900);
+        transports(&mut builder, &world, &profile, check + 1000);
+        assert!(builder.transport.is_some());
+        let check = check + 30 * 60_000;
         transports(&mut builder, &world, &profile, check);
         assert!(transports(&mut builder, &world, &profile, check + 700).is_empty());
         // The transport module busy: nothing.
@@ -853,8 +954,8 @@ mod tests {
         world
             .skylab
             .modules
-            .insert("TRANSPORT_MODULE".into(), module(1, "TRANSPORT"));
-        let check = 180 * 60_000;
+            .insert(TRANSPORT_MODULE.into(), module(1, "TRANSPORT"));
+        let check = check + 30 * 60_000;
         transports(&mut builder, &world, &profile, check);
         assert!(transports(&mut builder, &world, &profile, check + 700).is_empty());
         // Neither ticked: never.
@@ -865,6 +966,165 @@ mod tests {
         assert!(transports(&mut builder, &world, &off, 700).is_empty());
         assert!(transported(&off).is_empty());
         assert_eq!(transported(&profile), vec![PROMERIUM, SEPROM]);
+    }
+
+    #[test]
+    fn a_transport_takes_7_2_s_an_ore_and_half_with_premium() {
+        assert_eq!(transport_time(500, false), 60 * 60_000);
+        assert_eq!(transport_time(500, true), 30 * 60_000);
+        assert_eq!(transport_time(200, false), 1_440_000);
+        assert_eq!(transport_time(-5, false), 0);
+        // Waited for that long and the margin: 600 ores, 72 min, then 5 more.
+        let profile = transport_profile();
+        let world = transport_world(0, 0, 0);
+        let mut builder = SkylabBuilder::default();
+        transports(&mut builder, &world, &profile, 0);
+        assert_eq!(
+            transports(&mut builder, &world, &profile, 700),
+            vec![(300, 300)]
+        );
+        let until = 700 + 72 * 60_000 + TRANSPORT_MARGIN;
+        assert_eq!(builder.transport.map(|t| t.until), Some(until));
+        let check = 60 * 60_000;
+        transports(&mut builder, &world, &profile, check);
+        assert!(transports(&mut builder, &world, &profile, check + 700).is_empty());
+        // Past it, never seen in: sent again.
+        let check = 90 * 60_000;
+        transports(&mut builder, &world, &profile, check);
+        assert_eq!(
+            transports(&mut builder, &world, &profile, check + 700),
+            vec![(300, 300)]
+        );
+    }
+
+    #[test]
+    fn a_transport_started_is_waited_for_until_the_skylab_says_it_landed() {
+        let profile = transport_profile();
+        let mut world = transport_world(0, 0, 0);
+        let mut builder = SkylabBuilder::default();
+        transports(&mut builder, &world, &profile, 0);
+        assert_eq!(transports(&mut builder, &world, &profile, 700).len(), 1);
+        // Started (52): under way.
+        transport_receipt(&mut world, &["skylab_history_transfer_ship_started"], 900);
+        transports(&mut builder, &world, &profile, 1000);
+        assert!(builder.transport.is_some_and(|t| t.started));
+        // An answer that says nothing: still waited for.
+        transport_receipt(&mut world, &[], 1100);
+        transports(&mut builder, &world, &profile, 1200);
+        assert!(builder.transport.is_some());
+        // Landed (53, sent unasked when it's in): over, the next check sends again.
+        transport_receipt(
+            &mut world,
+            &["skylab_history_transfer_ship_finished"],
+            70 * 60_000,
+        );
+        transports(&mut builder, &world, &profile, 70 * 60_000 + 100);
+        assert_eq!(builder.transport, None);
+        // A receipt from before it was sent isn't for it.
+        let check = 110 * 60_000;
+        transports(&mut builder, &world, &profile, check);
+        assert_eq!(
+            transports(&mut builder, &world, &profile, check + 700).len(),
+            1
+        );
+        transports(&mut builder, &world, &profile, check + 800);
+        assert!(builder.transport.is_some());
+    }
+
+    #[test]
+    fn the_receipt_says_started_landed_refused_or_neither_by_its_keys() {
+        use crate::game::world::TransportAnswer as A;
+        let receipt = |errors: &[&str], successes: &[&str], ok| SkylabReceipt {
+            subaction: "startTransport".into(),
+            errors: errors.iter().map(|k| (*k).to_owned()).collect(),
+            successes: successes.iter().map(|k| (*k).to_owned()).collect(),
+            ok,
+            ..SkylabReceipt::default()
+        };
+        let started = "skylab_history_transfer_ship_started";
+        let finished = "skylab_history_transfer_ship_finished";
+        assert_eq!(receipt(&[started], &[], false).transport(), A::Started);
+        assert_eq!(receipt(&[], &[started], false).transport(), A::Started);
+        assert_eq!(receipt(&[], &[], true).transport(), A::Started);
+        assert_eq!(receipt(&[finished], &[], false).transport(), A::Arrived);
+        assert_eq!(
+            receipt(&["skylab_message_transport_isNotActive"], &[], false).transport(),
+            A::Refused("skylab_message_transport_isNotActive".into())
+        );
+        assert_eq!(receipt(&[], &[], false).transport(), A::Unclear);
+    }
+
+    #[test]
+    fn no_transport_from_palladiums_sell_ship_or_a_third_ship() {
+        let mut profile = transport_profile();
+        let mut world = transport_world(0, 0, 0);
+        // Not Palladium, or Palladium with one ship: sent.
+        assert_eq!(no_transport(&world, &profile, 0), None);
+        profile.module = ModuleKind::Palladium;
+        assert_eq!(no_transport(&world, &profile, 0), None);
+        // Hangar mode: only from the collect ship.
+        (
+            profile.palladium.sell_hangars,
+            profile.palladium.collect_hangars,
+        ) = (vec![1], vec![2]);
+        world.hangars = vec![(1, String::new()), (2, String::new()), (3, String::new())];
+        assert_eq!(
+            no_transport(&world, &profile, 0),
+            Some("Palladium's ship not known yet")
+        );
+        world.hangar = Some(2);
+        assert_eq!(no_transport(&world, &profile, 0), None);
+        world.hangar = Some(3);
+        assert!(no_transport(&world, &profile, 0).is_some());
+        world.hangar = Some(1);
+        assert_eq!(
+            no_transport(&world, &profile, 0),
+            Some("on Palladium's sell ship, the collect ship sends it")
+        );
+        let mut builder = SkylabBuilder::default();
+        transports(&mut builder, &world, &profile, 0);
+        assert!(transports(&mut builder, &world, &profile, 700).is_empty());
+        // Nor from the Skylab window: the order is dropped when sent.
+        let mut orders = Orders::default();
+        orders.skylab.push(SkylabOrder::Transport {
+            promerium: 10,
+            seprom: 0,
+        });
+        assert!(crate::game::bot::send(orders, &mut world, &profile, 1000).is_empty());
+        assert_eq!(world.skylab.transport_held, Some(1000));
+        assert_eq!(world.skylab.transport_asked, None);
+    }
+
+    #[test]
+    fn a_transport_is_sent_as_the_games_send_button() {
+        let mut world = World::default();
+        let mut orders = Orders::default();
+        orders.skylab.push(SkylabOrder::Transport {
+            promerium: 200,
+            seprom: 30,
+        });
+        let sent = crate::game::bot::send(orders, &mut world, &Profile::default(), 5000);
+        assert_eq!(
+            sent,
+            vec![
+                orbiter_protocol::Message::SkylabViewModuleRequest(
+                    orbiter_protocol::SkylabViewModuleRequest {
+                        moduleName: TRANSPORT_MODULE.into(),
+                    }
+                ),
+                orbiter_protocol::Message::SkylabActionRequest(
+                    orbiter_protocol::SkylabActionRequest {
+                        construction: TRANSPORT_MODULE.into(),
+                        subaction: "startTransport".into(),
+                        transportMode: String::new(),
+                        countPromerium: 200,
+                        countSeprom: 30,
+                        ..Default::default()
+                    }
+                ),
+            ]
+        );
+        assert_eq!(world.skylab.transport_asked, Some(5000));
     }
 
     #[test]

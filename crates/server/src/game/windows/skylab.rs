@@ -83,16 +83,24 @@ pub(super) fn skylab(page: &mut WindowPage, world: &World, now: Ms) {
             (format!("upgrade {}: {how}", skylab_name(wire)), !waiting)
         })
     });
-    let done = receipt.filter(|r| !r.subaction.is_empty()).map(|r| {
-        let what = if r.construction.is_empty() {
-            r.subaction.clone()
-        } else {
-            format!("{} {}", r.subaction, skylab_name(&r.construction))
-        };
-        let ok = if r.ok { "ok" } else { "refused" };
-        (format!("{what}: {ok}, {}", ago(r.at, now)), !r.ok)
-    });
-    if let Some((text, bad)) = asked.or(done) {
+    let done = (receipt.filter(|r| !r.subaction.is_empty() && r.subaction != "startTransport"))
+        .map(|r| {
+            let what = if r.construction.is_empty() {
+                r.subaction.clone()
+            } else {
+                format!("{} {}", r.subaction, skylab_name(&r.construction))
+            };
+            let ok = if r.ok { "ok" } else { "refused" };
+            (format!("{what}: {ok}, {}", ago(r.at, now)), !r.ok)
+        });
+    // A transport sent or held back since the last upgrade asked: how it went.
+    let upgrade_at = sky.upgrade_asked.as_ref().map(|(_, at)| *at);
+    let transport = transport_line(sky, now).filter(|(_, _, at)| upgrade_at < Some(*at));
+    let shown = match transport {
+        Some((text, bad, _)) => Some((text, bad)),
+        None => asked.or(done),
+    };
+    if let Some((text, bad)) = shown {
         if bad {
             page.notice = Some(capital(&text));
         }
@@ -256,6 +264,34 @@ pub(super) fn skylab(page: &mut WindowPage, world: &World, now: Ms) {
         .push(Section::new("", cards(2), vec![transport], ""));
 }
 
+/// The last transport: held back, waiting for its answer or none came, or what the Skylab
+/// said; whether that's bad, and when it was sent.
+fn transport_line(sky: &crate::game::world::Skylab, now: Ms) -> Option<(String, bool, Ms)> {
+    use crate::game::world::TransportAnswer as A;
+    let asked = sky.transport_asked;
+    if let Some(held) = sky.transport_held.filter(|h| asked < Some(*h)) {
+        return Some((
+            "transport: not sent, not on Palladium's collect ship".into(),
+            true,
+            held,
+        ));
+    }
+    let asked = asked?;
+    let receipt = sky.transport_receipt.as_ref().filter(|r| r.at >= asked);
+    let Some(r) = receipt else {
+        let waiting = unanswered(Some(asked), None, now)?;
+        let how = if waiting { "waiting…" } else { "no answer" };
+        return Some((format!("transport: {how}"), !waiting, asked));
+    };
+    let (what, bad) = match r.transport() {
+        A::Started => ("started".to_owned(), false),
+        A::Arrived => ("in the cargo".to_owned(), false),
+        A::Refused(why) => (format!("refused ({why})"), true),
+        A::Unclear => ("answered, neither started nor refused".to_owned(), true),
+    };
+    Some((format!("transport: {what}, {}", ago(r.at, now)), bad, asked))
+}
+
 /// The module's fields: what Details said, by section.
 fn skylab_details(sky: &crate::game::world::Skylab, wire: &str, now: Ms) -> Vec<(String, String)> {
     let mut rows: Vec<(String, String)> = Vec::new();
@@ -397,10 +433,10 @@ pub(super) fn act(
                     return Err(format!("Only {} {ore} stored", thousands(have.into())));
                 }
             }
-            orders
-                .requests
-                .push(requests::skylab("", "startTransport", promerium, seprom));
-            orders.skylab.push(SkylabOrder::Refresh);
+            orders.skylab.extend([
+                SkylabOrder::Transport { promerium, seprom },
+                SkylabOrder::Refresh,
+            ]);
         }
     }
     Ok(())
@@ -662,17 +698,92 @@ mod tests {
             act(send(10, 50), &mut world).unwrap_err(),
             "Only 40 Seprom stored"
         );
-        let extra = act(send(100, 40), &mut world).unwrap().requests;
+        let orders = act(send(100, 40), &mut world).unwrap();
+        assert!(orders.requests.is_empty());
         assert_eq!(
-            extra,
-            vec![Message::SkylabActionRequest(
-                orbiter_protocol::SkylabActionRequest {
-                    subaction: "startTransport".into(),
-                    countPromerium: 100,
-                    countSeprom: 40,
+            orders.skylab,
+            vec![
+                SkylabOrder::Transport {
+                    promerium: 100,
+                    seprom: 40
+                },
+                SkylabOrder::Refresh
+            ]
+        );
+    }
+
+    #[test]
+    fn the_skylab_window_shows_how_the_last_transport_went() {
+        use orbiter_protocol::{BaseKey, BaseStackCommand, SkylabUnifiedReceiptCommand};
+        let profile = crate::api::Profile::default();
+        let mut world = World::default();
+        skylab_replies(&mut world, 0);
+        world.skylab.ores = vec![crate::game::world::SkylabOre {
+            name: "Promerium".into(),
+            stored: 500,
+            capacity: 1000,
+        }];
+        let show = |world: &World, now| {
+            let v = view(GameWindow::Skylab, world, None, &context(), now);
+            kpi(&v, "Last receipt")
+        };
+        let send = SkylabAction::Transport {
+            promerium: 200,
+            seprom: 0,
+        };
+        let orders = act(send, &mut world).unwrap();
+        crate::game::bot::send(orders, &mut world, &profile, 1000);
+        assert_eq!(show(&world, 1500).as_deref(), Some("transport: waiting…"));
+        assert_eq!(
+            show(&world, 11_000).as_deref(),
+            Some("transport: no answer")
+        );
+        // The answer, its text in `errorId` as the game sends it; a refresh's after it.
+        let receipt = |key, subaction: &str| {
+            Message::SkylabUnifiedReceiptCommand(SkylabUnifiedReceiptCommand {
+                construction: "TRANSPORT_MODULE".into(),
+                subaction: subaction.into(),
+                transportPrice: 1250,
+                errorId: vec![Some(Box::new(BaseStackCommand {
+                    enumBaseKey: key,
                     ..Default::default()
-                }
-            )]
+                }))],
+                ..Default::default()
+            })
+        };
+        world.apply(
+            &receipt(
+                BaseKey::skylab_history_transfer_ship_started,
+                "startTransport",
+            ),
+            12_000,
+        );
+        world.apply(
+            &Message::SkylabUnifiedReceiptCommand(SkylabUnifiedReceiptCommand::default()),
+            12_100,
+        );
+        assert_eq!(
+            show(&world, 14_000).as_deref(),
+            Some("transport: started, 2s ago")
+        );
+        let r = world.skylab.transport_receipt.as_ref().unwrap();
+        assert_eq!(
+            (r.transport_price, r.errors.as_slice()),
+            (
+                1250,
+                ["skylab_history_transfer_ship_started".to_owned()].as_slice()
+            )
+        );
+        world.apply(
+            &receipt(
+                BaseKey::skylab_message_transport_isNotActive,
+                "startTransport",
+            ),
+            20_000,
+        );
+        assert_eq!(
+            show(&world, 20_000).as_deref(),
+            Some("transport: refused (skylab_message_transport_isNotActive), 0s ago")
         );
     }
 }

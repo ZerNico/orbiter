@@ -68,6 +68,14 @@ field; then it watches until the rounds are done and prints the timeline from Or
 (2026-12-07): about 9.5 min collecting 200 palladium, 30 s to the sell ship, a second to sell, 20 s
 back. New box and NPC types come in off: the script turns Palladium boxes and the 5-x NPCs on.
 
+## Skylab transport
+
+`orbiter-re/oo-test/sky-run.sh <tmpdir> <orbiter checkout>`, then `node sky.mjs <tmpdir>`: a pilot with
+Promerium and Seprom in its Skylab and the transport module active, transports 20x faster (`cooldown`
+0.05). It sends 100 Promerium from the Skylab window, then turns the Skylab task on; Auto Lab puts
+what lands into the speed slot. OpenOrbit answers `skylab_history_transfer_ship_started` at once and
+`..._finished` when it lands, both in `errorId` (2026-12-08: both ways went and landed).
+
 ## What works
 
 - Sign-in, the map, other ships, NPCs, boxes, portals, map travel (1-1 to 1-2).
