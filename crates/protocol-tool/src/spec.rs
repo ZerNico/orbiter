@@ -83,7 +83,9 @@ pub fn extract(metadata: &Metadata, binary: &Binary) -> Result<Map<String, Value
                 .with_context(|| format!("reading {}", ty.name))?,
         );
     }
-    messages.sort_by_key(|m| m.id);
+    // By name, not id: a client update renumbers most messages, and in id order each one would
+    // move in the file. By name, a renumbered message changes only its key line.
+    messages.sort_by(|a, b| a.name.cmp(&b.name));
 
     let short = extractor.slot_of(binary::I2)?;
     let mut used = std::collections::BTreeSet::new();
