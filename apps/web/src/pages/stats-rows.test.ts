@@ -28,11 +28,16 @@ const stats: StatsView = {
   deaths: 2,
   kills: [{ name: "-=[ Streuner ]=-", count: 12 }],
   boxes: [{ name: "BONUS_BOX", count: 3 }],
-  oresIn: [{ name: "Prometium", count: 40 }],
-  oresOut: [
-    { name: "Prometium", count: 30 },
-    { name: "Endurium", count: 5 },
-  ],
+  ores: {
+    collected: [{ name: "Prometium", count: 30 }],
+    received: [{ name: "Prometium", count: 10 }],
+    lab: [{ name: "Prometium", count: 20 }],
+    sold: [
+      { name: "Prometium", count: 10 },
+      { name: "Endurium", count: 5 },
+    ],
+    other: [],
+  },
   loot: [{ name: "ammunition_laser_mcb-50", count: 30 }],
   resources: [],
   deathList: [],

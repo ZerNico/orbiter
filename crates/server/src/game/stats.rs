@@ -8,6 +8,8 @@
 //! In memory only: the deaths list (Deaths tab), the gate runs (GG Rewards) and the event
 //! rewards (the Event rewards page) last the session.
 
+mod ores;
+
 use std::collections::{BTreeMap, VecDeque};
 
 use orbiter_protocol::{AnyRewardContentModule, EventRewardConfirmationCommandRewardType, Message};
@@ -16,7 +18,7 @@ use super::event_log::item_received;
 use super::fmt::{icon, item_name};
 use super::gate_rewards::GateRewards;
 use super::modules::npc_key;
-use super::world::{Ms, ORE_NAMES, Unix, World, cause_name, killer_label, map_name, push_capped};
+use super::world::{Ms, Unix, World, cause_name, killer_label, map_name, push_capped};
 use crate::api::{
     DeathRow, EventRewardItem, EventRewardView, GateRunView, StatCount, StatGain, StatResource,
     StatsView,
@@ -43,9 +45,8 @@ pub struct Stats {
     pub kills: BTreeMap<String, i64>,
     /// Boxes taken, by type (an ore's name for ore).
     pub boxes: BTreeMap<String, i64>,
-    /// Ores into the cargo and out of it (sold, mostly), by name.
-    pub ores_in: BTreeMap<String, i64>,
-    pub ores_out: BTreeMap<String, i64>,
+    /// Ore through the cargo: collected, received, into the lab, sold, out otherwise.
+    pub ores: ores::OreFlows,
     /// Items that came with boxes (ammo, say), by loot id (`ammunition_laser_mcb-50`), which
     /// gives the In-Game table their type.
     pub loot: BTreeMap<String, i64>,
@@ -139,7 +140,7 @@ impl Stats {
         let hero = world.hero_id();
         match message {
             Message::LegacyModule(legacy) => {
-                self.legacy(&legacy.message);
+                self.legacy(&legacy.message, at);
                 if let Some((name, amount)) = item_received(&legacy.message) {
                     self.gates.received(&name, amount, at);
                 }
@@ -175,8 +176,8 @@ impl Stats {
                 }
             }
             // Only the hero's take is `collected` (others' boxes just go out of sight). Ore picked
-            // up counts as what came into the cargo (`ores_in`, the P.E.T.'s too), not here: the
-            // same ore twice otherwise.
+            // up counts as what came into the cargo (the P.E.T.'s too), not here: the same ore
+            // twice otherwise.
             Message::RemoveCollectableCommand(remove) if remove.collected => {
                 if let Some(entity) = (world.entities.get(&remove.hash))
                     .filter(|e| e.kind == "box" && !e.detail.is_empty())
@@ -190,11 +191,11 @@ impl Stats {
                 for ore in update.oreCountList.iter().flatten() {
                     let id = ore.oreType.as_ref().map_or(0, |t| t.typeValue as i32);
                     let before = ores.remove(&id).unwrap_or(0);
-                    self.ore(id, ore.count - before);
+                    self.ores.cargo(id, before, ore.count, at);
                 }
                 // Not in the list any more: none left.
                 for (id, before) in ores {
-                    self.ore(id, -before);
+                    self.ores.cargo(id, before, 0, at);
                 }
             }
             _ => {}
@@ -262,20 +263,17 @@ impl Stats {
         push_capped(&mut self.death_list, row, MAX_DEATHS);
     }
 
-    fn ore(&mut self, id: i32, change: i64) {
-        let name = (usize::try_from(id).ok().and_then(|i| ORE_NAMES.get(i)))
-            .map_or_else(|| format!("Ore-{id}"), |n| (*n).to_owned());
-        if change > 0 {
-            *self.ores_in.entry(name).or_default() += change;
-        } else if change < 0 {
-            *self.ores_out.entry(name).or_default() -= change;
-        }
+    /// What `message`, sent to the game server at `at`, tells of: ore asked into the lab, or
+    /// sold.
+    pub fn sent(&mut self, message: &Message, at: Unix) {
+        self.ores.sent(message, at);
     }
 
     /// The game's log of rewards (the cumulative ST stream):
     /// `0|LM|ST|<CRE, URI, EP or HON>|<change>|<total>`, or the same as `0|A|…`; and the items a
-    /// box gave, `0|LM|ST|BAT|ammunition_laser_mcb-50|25`.
-    fn legacy(&mut self, message: &str) {
+    /// box gave, `0|LM|ST|BAT|ammunition_laser_mcb-50|25`, and the ore given,
+    /// `0|LM|ST|LOT|resource_ore_promerium|670` (a Skylab transport landing).
+    fn legacy(&mut self, message: &str, at: Unix) {
         let parts: Vec<&str> = message.split('|').collect();
         let (kind, change, total) = match parts.as_slice() {
             [_, "LM", "ST", kind, change, total, ..] | [_, "A", kind, change, total, ..] => {
@@ -292,6 +290,7 @@ impl Stats {
                 if parts[1] == "LM"
                     && change.parse::<i64>().is_err()
                     && let Ok(amount) = total.parse::<i64>()
+                    && !self.ores.reward(kind, change, amount, at)
                 {
                     *self.loot.entry(change.to_owned()).or_default() += amount;
                 }
@@ -323,8 +322,7 @@ impl Stats {
             deaths: self.deaths,
             kills: counts(&self.kills),
             boxes: counts(&self.boxes),
-            ores_in: counts(&self.ores_in),
-            ores_out: counts(&self.ores_out),
+            ores: self.ores.view(),
             loot: counts(&self.loot),
             resources: (self.resources.iter())
                 .map(|(name, &(init, now))| StatResource {
@@ -635,13 +633,52 @@ mod tests {
         assert_eq!(rows(&view.kills), [("-=[ Streuner ]=- *".into(), 1)]);
         assert_eq!(rows(&view.boxes), [("BONUS_BOX".into(), 2)]);
         assert_eq!(
-            rows(&view.ores_in),
+            rows(&view.ores.collected),
             [("Prometium".into(), 5), ("Endurium".into(), 3)]
         );
+        // Nothing sent to explain the drops.
         assert_eq!(
-            rows(&view.ores_out),
+            rows(&view.ores.other),
             [("Prometium".into(), 15), ("Endurium".into(), 2)]
         );
+    }
+
+    /// The live case: a Skylab transport lands 670 Promerium, Auto Lab puts them into the lab.
+    #[test]
+    fn a_transport_put_into_the_lab_is_neither_collected_looted_nor_sold() {
+        let (mut stats, mut world) = (Stats::default(), World::default());
+        feed(&mut stats, &mut world, &hero(), 0);
+        feed(&mut stats, &mut world, &ores(&[(OreType::PROMERIUM, 0)]), 0);
+        let line = legacy("0|LM|ST|LOT|resource_ore_promerium|670");
+        feed(&mut stats, &mut world, &line, 1000);
+        feed(
+            &mut stats,
+            &mut world,
+            &ores(&[(OreType::PROMERIUM, 670)]),
+            1100,
+        );
+        let top_up = Message::LabUpdateItemRequest(LabUpdateItemRequest {
+            itemToUpdate: Some(Box::new(LabItemModule {
+                itemValue: LabItem::DRIVING,
+            })),
+            updateWith: Some(Box::new(OreCountModule {
+                oreType: Some(Box::new(OreTypeModule {
+                    typeValue: OreType::PROMERIUM,
+                })),
+                count: 670,
+            })),
+        });
+        stats.sent(&top_up, 5000);
+        feed(&mut stats, &mut world, &ores(&[]), 5200);
+        let view = stats.view();
+        let rows = |rows: &[StatCount]| -> Vec<(String, i64)> {
+            rows.iter().map(|r| (r.name.clone(), r.count)).collect()
+        };
+        let promerium = vec![("Promerium".to_owned(), 670)];
+        assert_eq!(rows(&view.ores.received), promerium);
+        assert_eq!(rows(&view.ores.lab), promerium);
+        assert!(view.ores.collected.is_empty() && view.ores.sold.is_empty());
+        assert!(view.ores.other.is_empty() && view.loot.is_empty());
     }
 
     fn kill_screen(killer: &str, cause: DestructionCause, options: bool) -> Message {

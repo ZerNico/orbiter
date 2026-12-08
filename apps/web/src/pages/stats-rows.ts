@@ -89,11 +89,18 @@ export function inGameRows(stats: StatsView): StatRow[] {
         total: null,
       }),
     );
+  // An ore gained (collected, received) and used (into the lab, sold, otherwise).
   const ores = new Map<string, { gained: number; used: number }>();
-  for (const r of stats.oresIn) ores.set(r.name, { gained: r.count, used: 0 });
-  for (const r of stats.oresOut) {
-    ores.set(r.name, { gained: ores.get(r.name)?.gained ?? 0, used: r.count });
-  }
+  const add = (rows: StatCount[], side: "gained" | "used") => {
+    for (const r of rows) {
+      const o = ores.get(r.name) ?? { gained: 0, used: 0 };
+      o[side] += r.count;
+      ores.set(r.name, o);
+    }
+  };
+  const { collected, received, lab, sold, other } = stats.ores;
+  for (const rows of [collected, received]) add(rows, "gained");
+  for (const rows of [lab, sold, other]) add(rows, "used");
   return [
     ...currencies.map(([name, g]) =>
       row({

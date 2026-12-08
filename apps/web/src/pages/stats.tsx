@@ -301,7 +301,7 @@ export function SessionPanel({ account, view }: { account: AccountView; view: Se
 /** The rates as a table (per hour once a minute ran: before, it's a wild guess; this
  * session; the account's), the deaths, then the counts. */
 function Overview({ account, stats }: { account: AccountView; stats: StatsView }) {
-  const collected = [...stats.boxes, ...stats.oresIn].toSorted((a, b) => b.count - a.count);
+  const collected = [...stats.boxes, ...stats.ores.collected].toSorted((a, b) => b.count - a.count);
   const numCell = "py-0.5 pl-2 text-right tabular-nums whitespace-nowrap";
   return (
     <div className="flex flex-col gap-4">
@@ -351,7 +351,10 @@ function Overview({ account, stats }: { account: AccountView; stats: StatsView }
       </section>
       <Counts title="Killed" rows={stats.kills} />
       <Counts title="Collected" rows={collected} />
-      <Counts title="Sold" rows={stats.oresOut} />
+      <Counts title="Received" rows={stats.ores.received} />
+      <Counts title="Into lab" rows={stats.ores.lab} />
+      <Counts title="Sold" rows={stats.ores.sold} />
+      <Counts title="Other out" rows={stats.ores.other} />
       <Counts
         title="Looted"
         rows={stats.loot.map((r) => ({ ...r, name: itemName(r.name), icon: itemIcon(r.name) }))}

@@ -127,6 +127,7 @@ impl GameEvents {
     /// Sends `messages` to the game server.
     pub(super) fn send_all(&self, messages: impl IntoIterator<Item = orbiter_protocol::Message>) {
         for message in messages {
+            self.stats.lock().unwrap().sent(&message, unix_ms());
             // A closed channel means the connection is ending, which will say so itself.
             let _ = self.send.send(message);
         }

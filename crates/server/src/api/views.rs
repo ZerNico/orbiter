@@ -21,12 +21,11 @@ pub struct StatsView {
     pub experience: StatGain,
     pub honor: StatGain,
     pub deaths: u32,
-    /// NPCs destroyed, boxes taken, ores into the cargo and out of it, items from boxes (by loot
-    /// id); most first.
+    /// NPCs destroyed, boxes taken, ore through the cargo, items from boxes (by loot id); most
+    /// first.
     pub kills: Vec<StatCount>,
     pub boxes: Vec<StatCount>,
-    pub ores_in: Vec<StatCount>,
-    pub ores_out: Vec<StatCount>,
+    pub ores: StatOres,
     pub loot: Vec<StatCount>,
     /// The inventory's resources (keys, permits, blueprint parts, ore in storage): the Backpage
     /// tab.
@@ -37,6 +36,19 @@ pub struct StatsView {
     pub gate_runs: Vec<GateRunView>,
     /// The event rewards the server confirmed while connected, newest first; Reset keeps them.
     pub event_rewards: Vec<EventRewardView>,
+}
+
+/// Ore through the cargo this session, by name and most first: collected (the ship's and the
+/// P.E.T.'s pickups), received (a Skylab transport), put into the lab, sold, and out of it
+/// otherwise.
+#[derive(Serialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct StatOres {
+    pub collected: Vec<StatCount>,
+    pub received: Vec<StatCount>,
+    pub lab: Vec<StatCount>,
+    pub sold: Vec<StatCount>,
+    pub other: Vec<StatCount>,
 }
 
 /// An inventory item this session: when first seen and now.

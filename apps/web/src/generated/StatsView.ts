@@ -4,6 +4,7 @@ import type { EventRewardView } from "./EventRewardView";
 import type { GateRunView } from "./GateRunView";
 import type { StatCount } from "./StatCount";
 import type { StatGain } from "./StatGain";
+import type { StatOres } from "./StatOres";
 import type { StatResource } from "./StatResource";
 
 /**
@@ -15,10 +16,10 @@ export type StatsView = {
  */
 runtime: number, credits: StatGain, uridium: StatGain, experience: StatGain, honor: StatGain, deaths: number, 
 /**
- * NPCs destroyed, boxes taken, ores into the cargo and out of it, items from boxes (by loot
- * id); most first.
+ * NPCs destroyed, boxes taken, ore through the cargo, items from boxes (by loot id); most
+ * first.
  */
-kills: Array<StatCount>, boxes: Array<StatCount>, oresIn: Array<StatCount>, oresOut: Array<StatCount>, loot: Array<StatCount>, 
+kills: Array<StatCount>, boxes: Array<StatCount>, ores: StatOres, loot: Array<StatCount>, 
 /**
  * The inventory's resources (keys, permits, blueprint parts, ore in storage): the Backpage
  * tab.
