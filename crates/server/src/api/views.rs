@@ -63,7 +63,7 @@ pub struct StatResource {
 }
 
 /// A death.
-#[derive(Serialize, TS, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[ts(export)]
 pub struct DeathRow {
     /// Unix milliseconds.
@@ -96,7 +96,7 @@ pub struct GateRunView {
 }
 
 /// An event's ranking reward (`EventRewardConfirmationCommand`).
-#[derive(Serialize, TS, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[ts(export)]
 pub struct EventRewardView {
     #[ts(type = "number")]
@@ -109,7 +109,7 @@ pub struct EventRewardView {
 
 /// What an event reward gives: an item (its amount and icon, `item/<loot id>` under
 /// `/api/icons/`), `Title: …`, or `Achievement: …` (its level).
-#[derive(Serialize, TS, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[ts(export)]
 pub struct EventRewardItem {
     pub name: String,

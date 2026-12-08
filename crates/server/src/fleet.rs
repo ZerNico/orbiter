@@ -78,6 +78,10 @@ const NANA_FILE: &str = "nana.json";
 const GROUPS_FILE: &str = "account_groups.json";
 /// The holds that end on their own at a time (Anti Push, honor lost), so a restart keeps them.
 const HOLDS_FILE: &str = "holds.json";
+/// Each account's session stats (see [`StatsFile`]), so a restart goes on with them.
+const STATS_FILE: &str = "stats.json";
+/// The stats are saved this often, if they changed.
+const SAVE_STATS_EVERY: Duration = Duration::from_secs(60);
 /// The files the game client downloads at runtime are fetched at start and again this often
 /// (a conditional GET, so mostly a 304); a failed fetch keeps the cached copy and is tried
 /// again after [`REFETCH_RETRY`], doubling up to this.
@@ -162,7 +166,8 @@ struct State {
     quest_text: QuestText,
     live: HashMap<String, Live>,
     /// Each account's session stats (and runtime), shared with its live state: kept over
-    /// logouts, hangar switches and reconnects, until reset or the account is removed.
+    /// logouts, hangar switches, reconnects and restarts (see [`StatsFile`]), until reset or the
+    /// account is removed.
     stats: HashMap<String, Arc<Mutex<game::stats::Stats>>>,
     /// Accounts held offline: no connecting until released. Only the timed ones that let the
     /// account back on their own are saved (see [`HoldsFile`]).
@@ -282,6 +287,13 @@ struct SavedHold {
 enum SavedWhy {
     AntiPush,
     Honor,
+}
+
+/// The saved session stats, by account: written every [`SAVE_STATS_EVERY`] if they changed, at
+/// a reset or removal, and when the app stops.
+#[derive(Serialize, Deserialize, Default, PartialEq)]
+struct StatsFile {
+    accounts: BTreeMap<String, game::stats::Stats>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -570,6 +582,14 @@ impl Fleet {
             (id, hold)
         })
         .collect();
+        // Not fatal: the session starts over. The accounts gone are forgotten.
+        let stats = (data
+            .read_or_default::<StatsFile>(STATS_FILE)
+            .accounts
+            .into_iter())
+        .filter(|(id, _)| file.accounts.iter().any(|a| &a.id == id))
+        .map(|(id, stats)| (id, Arc::new(Mutex::new(stats))))
+        .collect();
         Ok(Self {
             data,
             state: Mutex::new(State {
@@ -580,7 +600,7 @@ impl Fleet {
                 quests,
                 quest_text,
                 live: HashMap::new(),
-                stats: HashMap::new(),
+                stats,
                 holds,
                 switch_failed: HashMap::new(),
                 commands: HashMap::new(),
@@ -655,6 +675,21 @@ impl Fleet {
                 tick.tick().await;
                 let Some(fleet) = fleet.upgrade() else { return };
                 fleet.look_up_names().await;
+            }
+        });
+        // The stats saved every minute, if they changed; weak, as below.
+        let fleet = Arc::downgrade(self);
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(SAVE_STATS_EVERY);
+            tick.tick().await;
+            let mut saved = None;
+            loop {
+                tick.tick().await;
+                let Some(fleet) = fleet.upgrade() else { return };
+                let file = fleet.state.lock().unwrap().stats_file();
+                if saved.as_ref() != Some(&file) && fleet.data.write_or_warn(STATS_FILE, &file) {
+                    saved = Some(file);
+                }
             }
         });
         // The scheduler looks every few seconds; weak, so it doesn't keep a closed fleet.
@@ -1126,6 +1161,15 @@ impl Fleet {
             self.release_at(id, until);
         }
         self.save_holds(state);
+    }
+
+    /// Writes every account's session stats (the app is stopping); a failure is logged.
+    pub fn save_stats(&self) {
+        self.write_stats(&self.state.lock().unwrap());
+    }
+
+    fn write_stats(&self, state: &State) {
+        self.data.write_or_warn(STATS_FILE, &state.stats_file());
     }
 
     /// Writes the timed holds that let the account back on their own; a failure is logged.
@@ -1997,7 +2041,9 @@ impl Fleet {
     /// Account `id`, no longer saved, forgotten at runtime too.
     fn removed(&self, state: &mut State, id: String) {
         state.live.remove(&id);
-        state.stats.remove(&id);
+        if state.stats.remove(&id).is_some() {
+            self.write_stats(state);
+        }
         state.hub.remove(&id);
         state.windows.remove(&id);
         self.viewers.lock().unwrap().remove(&id);
@@ -2256,6 +2302,14 @@ impl State {
             self.live.insert(id.to_owned(), fresh);
         }
         self.live.get_mut(id).expect("inserted above")
+    }
+
+    /// Every account's session stats, as saved.
+    fn stats_file(&self) -> StatsFile {
+        let accounts = (self.stats.iter())
+            .map(|(id, stats)| (id.clone(), stats.lock().unwrap().clone()))
+            .collect();
+        StatsFile { accounts }
     }
 
     /// A new live state for `id`, going on with its session stats.
@@ -4455,6 +4509,62 @@ mod tests {
                 .is_empty()
         );
         fleet.call(Call::DisconnectAccount { id }).unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_stats_outlast_a_restart_but_not_a_reset_or_removal() {
+        let dir = TestDir::new();
+        let fleet = fleet_at(&dir).await;
+        let kept = create(&fleet, password(Some("pw"), AccountOptions::default()));
+        let removed = create(&fleet, password(Some("pw"), AccountOptions::default()));
+        let earned = orbiter_protocol::Message::LegacyModule(orbiter_protocol::LegacyModule {
+            message: "0|LM|ST|CRE|200|1200".into(),
+        });
+        for id in [&kept, &removed] {
+            let mut state = fleet.state.lock().unwrap();
+            let mut stats = state.stats.entry(id.clone()).or_default().lock().unwrap();
+            stats.apply(&game::world::World::default(), &earned, 0);
+            stats.tick(1000);
+            stats.tick(1500);
+        }
+        fleet.save_stats();
+        drop(fleet);
+
+        let stats = |fleet: &Fleet, id: &str| {
+            let state = fleet.state.lock().unwrap();
+            state.stats.get(id).map(|s| s.lock().unwrap().clone())
+        };
+        let fleet = fleet_at(&dir).await;
+        let restored = stats(&fleet, &kept).unwrap();
+        assert_eq!((restored.runtime, restored.credits.earned), (500, 200));
+        assert_eq!(stats(&fleet, &removed).unwrap().runtime, 500);
+        // The bot's first tick after the restart: the downtime isn't runtime, what follows is.
+        {
+            let state = fleet.state.lock().unwrap();
+            let mut stats = state.stats[&kept].lock().unwrap();
+            stats.tick(9_000_000);
+            stats.tick(9_000_400);
+            assert_eq!(stats.runtime, 900);
+        }
+
+        // Reset and removal are saved at once; an account gone from the accounts isn't restored.
+        fleet.call(Call::ResetStats { id: kept.clone() }).unwrap();
+        fleet
+            .call(Call::DeleteAccount {
+                id: removed.clone(),
+            })
+            .unwrap();
+        let saved: StatsFile = fleet.data.read_json(STATS_FILE).unwrap().unwrap();
+        assert_eq!(saved.accounts.keys().collect::<Vec<_>>(), [&kept]);
+        assert_eq!(saved.accounts[&kept], game::stats::Stats::default());
+        let mut file = saved;
+        file.accounts.insert("gone".into(), restored);
+        fleet.data.write_json(STATS_FILE, &file).unwrap();
+        drop(fleet);
+        let fleet = fleet_at(&dir).await;
+        assert_eq!(stats(&fleet, &kept), Some(game::stats::Stats::default()));
+        assert_eq!(stats(&fleet, &removed), None);
+        assert_eq!(stats(&fleet, "gone"), None);
     }
 
     fn bulk(fleet: &Arc<Fleet>, ids: &[&String], action: BulkAction) -> String {

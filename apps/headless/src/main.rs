@@ -68,6 +68,7 @@ async fn run() -> io::Result<()> {
         result = server.serve(listener) => result,
         () = stopped() => {
             tracing::info!("stopping");
+            server.stopping();
             Ok(())
         }
     }

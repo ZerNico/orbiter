@@ -5,6 +5,8 @@
 
 use std::collections::VecDeque;
 
+use serde::{Deserialize, Serialize};
+
 use super::world::{Unix, push_capped, tally};
 
 /// Runs kept.
@@ -33,10 +35,10 @@ pub fn gate_of(map: u32) -> Option<(&'static str, Option<&'static str>)> {
     })
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Run {
-    pub gate: &'static str,
-    pub part: Option<&'static str>,
+    pub gate: String,
+    pub part: Option<String>,
     pub started: Unix,
     /// When the hero left its maps.
     pub ended: Option<Unix>,
@@ -45,10 +47,12 @@ pub struct Run {
     pub rewards: Vec<(String, i64)>,
 }
 
-#[derive(Default, Debug, Clone, PartialEq)]
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GateRewards {
     /// Oldest first; the last is the one going on, if `open`.
     pub runs: VecDeque<Run>,
+    /// Not saved: a run doesn't go on over a restart.
+    #[serde(skip)]
     open: bool,
 }
 
@@ -68,7 +72,7 @@ impl GateRewards {
 
     /// The hero landed on `map`.
     pub fn map_loaded(&mut self, map: u32, now: Unix) {
-        let current = self.current(now).map(|r| (r.gate, r.part, r.completed));
+        let current = (self.current(now)).map(|r| (r.gate.clone(), r.part.clone(), r.completed));
         let Some((gate, part)) = gate_of(map) else {
             // Out of the gate: the run ends, and takes what the exit brings a while still.
             if current.is_some()
@@ -80,7 +84,7 @@ impl GateRewards {
             return;
         };
         // Back in (a revive, a reconnect) on the same part: the same run.
-        if current == Some((gate, part, false)) {
+        if current == Some((gate.to_owned(), part.map(Into::into), false)) {
             if let Some(run) = self.runs.back_mut() {
                 run.ended = None;
             }
@@ -92,8 +96,8 @@ impl GateRewards {
             run.ended.get_or_insert(now);
         }
         let run = Run {
-            gate,
-            part,
+            gate: gate.into(),
+            part: part.map(Into::into),
             started: now,
             ended: None,
             completed: false,
@@ -140,7 +144,13 @@ mod tests {
         assert_eq!(log.runs.len(), 1);
         let run = &log.runs[0];
         assert_eq!(
-            (run.gate, run.part, run.started, run.ended, run.completed),
+            (
+                run.gate.as_str(),
+                run.part.as_deref(),
+                run.started,
+                run.ended,
+                run.completed
+            ),
             ("ABG", Some("Alpha"), 1000, Some(6000), true)
         );
         assert_eq!(
@@ -163,7 +173,7 @@ mod tests {
         log.map_loaded(503, 400);
         log.map_loaded(504, 500);
         let runs: Vec<_> = (log.runs.iter())
-            .map(|r| (r.gate, r.part, r.ended, r.completed))
+            .map(|r| (r.gate.as_str(), r.part.as_deref(), r.ended, r.completed))
             .collect();
         assert_eq!(
             runs,

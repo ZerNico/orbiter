@@ -113,6 +113,7 @@ impl Fleet {
         state.find(&id)?;
         if let Some(stats) = state.stats.get(&id) {
             stats.lock().unwrap().reset();
+            self.write_stats(state);
         }
         self.upserted(state, &id);
         Ok(Reply::ResetStats {})
@@ -122,6 +123,7 @@ impl Fleet {
         state.find(&id)?;
         if let Some(stats) = state.stats.get(&id) {
             stats.lock().unwrap().reset_deaths();
+            self.write_stats(state);
         }
         self.upserted(state, &id);
         Ok(Reply::ResetDeaths {})

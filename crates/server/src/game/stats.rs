@@ -5,14 +5,16 @@
 //! so a box taken is still in it, and a death not yet; then, by [`Stats::seen`], against the
 //! world after it, for the map it landed on and the inventory as it is.
 //!
-//! In memory only: the deaths list (Deaths tab), the gate runs (GG Rewards) and the event
-//! rewards (the Event rewards page) last the session.
+//! Saved by the fleet (`stats.json`) so a restart goes on with it, all but what ties it to a
+//! connection: the last tick (a restart's downtime isn't runtime), the ore not matched yet and
+//! the gate run going on.
 
 mod ores;
 
 use std::collections::{BTreeMap, VecDeque};
 
 use orbiter_protocol::{AnyRewardContentModule, EventRewardConfirmationCommandRewardType, Message};
+use serde::{Deserialize, Serialize};
 
 use super::event_log::item_received;
 use super::fmt::{icon, item_name};
@@ -31,10 +33,11 @@ const MAX_EVENT_REWARDS: usize = 50;
 /// A pause between bot ticks longer than this isn't runtime: stopped, or between connections.
 const TICK_GAP: Ms = 1000;
 
-#[derive(Default, Debug, Clone, PartialEq)]
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Stats {
     /// How long the bot ran.
     pub runtime: Ms,
+    #[serde(skip)]
     last_tick: Option<Ms>,
     pub credits: Gain,
     pub uridium: Gain,
@@ -60,7 +63,7 @@ pub struct Stats {
 }
 
 /// A currency: earned and spent this session, and the total last heard.
-#[derive(Default, Debug, Clone, Copy, PartialEq)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Gain {
     pub earned: i64,
     pub spent: i64,
@@ -334,8 +337,8 @@ impl Stats {
             death_list: self.death_list.iter().rev().cloned().collect(),
             gate_runs: (self.gates.runs.iter().rev())
                 .map(|run| GateRunView {
-                    gate: run.gate.into(),
-                    part: run.part.map(Into::into),
+                    gate: run.gate.clone(),
+                    part: run.part.clone(),
                     started: run.started,
                     ended: run.ended,
                     completed: run.completed,
@@ -799,6 +802,47 @@ mod tests {
             .map(|r| (r.name.as_str(), r.count))
             .collect();
         assert_eq!(rewards, [("Uridium", 125), ("LCB-10", 500)]);
+    }
+
+    /// What's saved comes back, all but what ties it to the connection.
+    #[test]
+    fn saved_and_read_back_the_stats_go_on() {
+        let (mut stats, mut world) = (Stats::default(), World::default());
+        feed(&mut stats, &mut world, &hero(), 0);
+        let jump = |map| Message::MapChangedCommand(MapChangedCommand { newMapId: map });
+        feed(&mut stats, &mut world, &jump(51), 1000);
+        feed(
+            &mut stats,
+            &mut world,
+            &legacy("0|LM|ST|URI|100|9100"),
+            2000,
+        );
+        feed(
+            &mut stats,
+            &mut world,
+            &ores(&[(OreType::PROMETIUM, 10)]),
+            2000,
+        );
+        feed(
+            &mut stats,
+            &mut world,
+            &ores(&[(OreType::PROMETIUM, 15)]),
+            2000,
+        );
+        let killed = kill_screen("Saimon", DestructionCause::PLAYER, true);
+        feed(&mut stats, &mut world, &killed, 3000);
+        stats.tick(3000);
+        stats.tick(3500);
+
+        let json = serde_json::to_string(&stats).unwrap();
+        let mut back: Stats = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.view(), stats.view());
+        assert_eq!(back.ores.view().collected[0].count, 5);
+        // A tick long after (the restart) adds nothing; the run going on is over.
+        back.tick(9_000_000);
+        assert_eq!(back.runtime, 500);
+        back.gates.received("Uridium", 1, 3600);
+        assert_eq!(back.view().gate_runs, stats.view().gate_runs);
     }
 
     #[test]

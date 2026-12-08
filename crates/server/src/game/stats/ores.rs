@@ -15,6 +15,7 @@
 use std::collections::BTreeMap;
 
 use orbiter_protocol::{Message, OreCountModule};
+use serde::{Deserialize, Serialize};
 
 use crate::api::{StatCount, StatOres};
 use crate::game::world::{ORE_NAMES, Unix};
@@ -23,7 +24,8 @@ use crate::game::world::{ORE_NAMES, Unix};
 const MATCH_WINDOW: Unix = 10_000;
 
 /// Where ore came from or went.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 enum Flow {
     Collected,
     Received,
@@ -32,12 +34,14 @@ enum Flow {
     Other,
 }
 
-#[derive(Default, Debug, Clone, PartialEq)]
+#[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OreFlows {
     /// How much of each ore (by name) went each way this session.
-    totals: BTreeMap<(Flow, String), i64>,
+    totals: BTreeMap<Flow, BTreeMap<String, i64>>,
     /// Markers not matched to the cargo yet, by flow and ore id: how much, and when. A
-    /// `Collected` one is a rise counted as collected that a late reward line takes back.
+    /// `Collected` one is a rise counted as collected that a late reward line takes back. Not
+    /// saved: a restart starts a new connection.
+    #[serde(skip)]
     open: BTreeMap<(Flow, i32), (i64, Unix)>,
 }
 
@@ -92,9 +96,9 @@ impl OreFlows {
 
     pub fn view(&self) -> StatOres {
         let rows = |flow: Flow| -> Vec<StatCount> {
-            let mut rows: Vec<StatCount> = (self.totals.iter())
-                .filter(|((f, _), count)| *f == flow && **count > 0)
-                .map(|((_, name), &count)| StatCount {
+            let mut rows: Vec<StatCount> = (self.totals.get(&flow).into_iter().flatten())
+                .filter(|(_, count)| **count > 0)
+                .map(|(name, &count)| StatCount {
                     name: name.clone(),
                     count,
                 })
@@ -113,7 +117,9 @@ impl OreFlows {
 
     fn count(&mut self, flow: Flow, id: i32, amount: i64) {
         if amount != 0 {
-            *self.totals.entry((flow, ore_name(id))).or_default() += amount;
+            *(self.totals.entry(flow).or_default())
+                .entry(ore_name(id))
+                .or_default() += amount;
         }
     }
 

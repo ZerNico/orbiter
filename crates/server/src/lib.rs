@@ -143,9 +143,15 @@ impl Server {
         self.app.auth.issue_code()
     }
 
+    /// Saves what's kept over a restart and only saved now and again (the session stats): the
+    /// app is stopping.
+    pub fn stopping(&self) {
+        self.app.fleet.save_stats();
+    }
+
     /// Connects the accounts set to connect on launch, then serves the API on `listener` until
     /// the process ends.
-    pub async fn serve(self, listener: TcpListener) -> io::Result<()> {
+    pub async fn serve(&self, listener: TcpListener) -> io::Result<()> {
         self.app.fleet.launch();
         let router = Router::new()
             .route("/api/health", get(health))
@@ -158,7 +164,7 @@ impl Server {
             .route("/api/icons/item/{id}", get(item_icon))
             .route("/api/icons/gate/{id}", get(gate_icon))
             .fallback(ui::serve)
-            .with_state(self.app);
+            .with_state(Arc::clone(&self.app));
         axum::serve(listener, router).await
     }
 }
