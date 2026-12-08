@@ -31,8 +31,10 @@ const CLOSE: i64 = 60;
 const PER_EXTRA_LOT: i64 = 3;
 /// The smallest bid.
 const MIN_BID: i64 = 10_000;
-/// After a too-fast refusal, no bid for this long.
+/// After a too-fast refusal, no bid for this long…
 const TOO_FAST_WAIT: Ms = 5000;
+/// …and after a refusal that gives no reason, this long before that lot is tried once more.
+const NO_REASON_WAIT: Ms = 1000;
 
 #[derive(Debug, PartialEq, Clone)]
 pub enum AuctionOrder {
@@ -53,7 +55,10 @@ pub struct AutoAuction {
     floor: BTreeMap<String, i64>,
     hold_for_list_after: Option<u32>,
     refresh_now: bool,
-    too_fast_at: Option<Ms>,
+    /// No bid before then (a too-fast refusal, or one with no reason to try again).
+    hold_until: Option<Ms>,
+    /// Lots refused once with no reason: tried once more, then skipped like any refusal.
+    no_reason: BTreeSet<String>,
     /// Lots refused, as they were then (highest bid, by whom, ours); lots we lead.
     refused: BTreeMap<String, (i64, i32, i64)>,
     leading: BTreeSet<String>,
@@ -104,7 +109,14 @@ impl AutoAuction {
                 }
                 Some((_, false, key)) => {
                     if is_too_fast(key) {
-                        self.too_fast_at = Some(now);
+                        self.hold_until = Some(now + TOO_FAST_WAIT);
+                    } else if key == BaseKey::empty && self.no_reason.insert(lot.clone()) {
+                        // The game refused without saying why (seen live with the lot open and our
+                        // bid over the highest): once more, a second later.
+                        tracing::info!(
+                            "auction: bid on {lot} refused with no reason; trying it once more"
+                        );
+                        self.hold_until = Some(now + NO_REASON_WAIT);
                     } else if key == BaseKey::auction_bid_minBid_not_reached {
                         let next = price.saturating_mul(2);
                         tracing::info!(
@@ -132,6 +144,10 @@ impl AutoAuction {
                 }
             }
         }
+        // A new round: a lot refused with no reason gets its one more try again.
+        if world.auction.round_ended(now) {
+            self.no_reason.clear();
+        }
         // Near a window, or a round over (its results come with the next list).
         let near = world.auction.round_ended(now)
             || slots(s).iter().enumerate().any(|(i, (slot, kind, _))| {
@@ -155,7 +171,7 @@ impl AutoAuction {
             self.list_asked = Some((now, world.auction.lists));
             self.refresh_now = false;
         }
-        if !due(self.too_fast_at, TOO_FAST_WAIT, now) || world.auction.at.is_none() {
+        if self.hold_until.is_some_and(|until| now < until) || world.auction.at.is_none() {
             return;
         }
         if let Some(after) = self.hold_for_list_after {
@@ -448,6 +464,48 @@ mod tests {
         };
         assert_eq!(bids(&tick(&world, 15_000 + 38_000)), 0);
         assert_eq!(bids(&tick(&world, 15_000 + 39_500)), 1);
+    }
+
+    #[test]
+    fn a_refusal_with_no_reason_is_tried_once_more_a_second_later() {
+        let mut world = with_hero(ShipInitializationCommand {
+            userId: 7,
+            credits: 1_000_000,
+            ..Default::default()
+        });
+        let mut profile = Profile::default();
+        let a = &mut profile.behaviours.auction;
+        (a.enabled, a.hourly.enabled) = (true, true);
+        let entry = AuctionLot {
+            bid: true,
+            max_bid: 30_000,
+            group: String::new(),
+        };
+        a.hourly.items.insert("ship_goliath".into(), entry);
+        let mut auction = AutoAuction::default();
+        let mut tick = |world: &World, now| {
+            let mut orders = Orders::default();
+            auction.tick(world, &profile, now, &mut orders);
+            orders.auction
+        };
+        let bids = |orders: &[AuctionOrder]| {
+            (orders.iter())
+                .filter(|o| matches!(o, AuctionOrder::Bid { .. }))
+                .count()
+        };
+        world.auction.lots = vec![lot("ship_goliath", 10_000, 3, 0)];
+        world.auction.left = [40, 5000, 50_000];
+        (world.auction.at, world.auction.lists) = (Some(0), 1);
+        assert_eq!(bids(&tick(&world, 1000)), 1);
+        // Refused, no reason given: not at once, but a second later.
+        world.auction.answer = Some((1, false, BaseKey::empty));
+        assert_eq!(bids(&tick(&world, 1100)), 0);
+        assert_eq!(bids(&tick(&world, 1500)), 0);
+        assert_eq!(bids(&tick(&world, 2200)), 1);
+        // Refused again: skipped until the lot changes, as any refusal.
+        world.auction.answer = Some((2, false, BaseKey::empty));
+        assert_eq!(bids(&tick(&world, 2300)), 0);
+        assert_eq!(bids(&tick(&world, 4000)), 0);
     }
 
     #[test]
