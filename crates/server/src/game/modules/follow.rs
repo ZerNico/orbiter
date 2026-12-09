@@ -105,20 +105,22 @@ pub struct Follow {
     status: Said,
 }
 
-/// The master in sight: the one it follows while it's still there, else the set id, else the group
-/// leader, else a member, in sight.
+/// The master in sight: the set id, else the group leader (followed), only them while either is
+/// set or known, else out of sight for the panel's place; with neither, the member it follows while
+/// still there, else any member in sight.
 fn in_sight(world: &World, s: &FollowSettings, me: i32, kept: Option<i32>) -> Option<i32> {
     let group = world.group.as_ref()?;
     let seen = |id: i32| id != me && world.ships.get(&id).is_some_and(|ship| !ship.npc);
+    let set = i32::try_from(s.master_id)
+        .ok()
+        .filter(|&id| id != 0 && id != me);
+    let leader =
+        (s.follow_group_leader && group.leader != 0 && group.leader != me).then_some(group.leader);
+    if let Some(id) = set.or(leader) {
+        return Some(id).filter(|&id| seen(id));
+    }
     if let Some(id) = kept.filter(|&id| seen(id)) {
         return Some(id);
-    }
-    let set = i32::try_from(s.master_id).ok().filter(|&id| id != 0);
-    if let Some(id) = set.filter(|&id| seen(id)) {
-        return Some(id);
-    }
-    if s.follow_group_leader && seen(group.leader) {
-        return Some(group.leader);
     }
     group.members.keys().copied().find(|&id| seen(id))
 }
@@ -830,7 +832,7 @@ mod tests {
     }
 
     #[test]
-    fn keeps_the_master_while_in_sight() {
+    fn the_set_master_or_leader_is_followed_never_another_member() {
         let on = Member {
             map: 1,
             active: true,
@@ -839,18 +841,27 @@ mod tests {
         let mut world = grouped(1, &[(2, on.clone()), (4, on)]);
         let mut profile = Profile::default();
         profile.follow.master_id = 2;
+        // Only member 4 in sight: not followed (the set master's place by the panel instead).
         player(&mut world, 4, 1500);
         let mut follow = Follow::new(1);
         follow.tick(&world, &profile, 100, &mut Orders::default());
-        assert_eq!(follow.master, Some(4));
-        // The set master comes into sight: the one followed stays while it's there.
+        assert_eq!(follow.master, None);
+        // The set master comes into sight: followed at once.
         player(&mut world, 2, 1200);
         follow.tick(&world, &profile, 200, &mut Orders::default());
-        assert_eq!(follow.master, Some(4));
-        world.ships.remove(&4);
-        follow.tick(&world, &profile, 300, &mut Orders::default());
         assert_eq!(follow.master, Some(2));
         assert_eq!(follow.status.get(), Some("Following master (200u away)"));
+        // No set master, the leader (2) followed: the same.
+        profile.follow.master_id = 0;
+        profile.follow.follow_group_leader = true;
+        world.group.as_mut().unwrap().leader = 2;
+        world.ships.remove(&2);
+        follow.tick(&world, &profile, 300, &mut Orders::default());
+        assert_eq!(follow.master, None);
+        // Neither set nor a leader followed: a member in sight, kept.
+        profile.follow.follow_group_leader = false;
+        follow.tick(&world, &profile, 400, &mut Orders::default());
+        assert_eq!(follow.master, Some(4));
     }
 
     #[test]
