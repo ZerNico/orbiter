@@ -623,7 +623,7 @@ impl Crew {
         self.pvp_helper.joined();
         self.auto_loadout.joined();
         // A visit's state and the asks counted belong to the connection's world.
-        self.quest_giver = QuestGiver::by_hand();
+        self.quest_giver.joined();
         self.urgent.joined();
         self.shop.joined();
         // The assembly opened again, the mission list asked for again.

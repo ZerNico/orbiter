@@ -271,6 +271,14 @@ const MAP_SPAWNS: [(&[u32], &[&str]); 3] = [
     ),
 ];
 
+/// Where event NPCs spawn while their event runs, by company map number (`x-N`) and other maps, as
+/// the DarkOrbit wiki says: only for finding them, they're no regular NPCs (see [`regular`]).
+const EVENT_SPAWNS: [(&[u32], &[u32], &[&str]); 2] = [
+    // The Ice Meteoroids event (December): the Icy come out of shot meteoroids.
+    (&[3, 4, 5, 6, 7, 8], &[16, 29], &["Ice Meteoroid", "Icy"]),
+    (&[], &[16, 29], &["Super Ice Meteoroid"]),
+];
+
 /// Whether an NPC (its name as seen) spawns on some map by the client's lists or the hand tables:
 /// not an event's, as `<=< Icy >=>`, summoned by the Ice Meteoroid.
 pub fn regular(name: &str) -> bool {
@@ -301,6 +309,14 @@ pub fn spawns(name: &str) -> BTreeSet<u32> {
     }
     for (ids, names) in MAP_SPAWNS {
         if names.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+            maps.extend(ids);
+        }
+    }
+    for (numbers, ids, names) in EVENT_SPAWNS {
+        if names.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+            for &number in numbers {
+                maps.extend((1..=3).filter_map(|company| company_map(number, company)));
+            }
             maps.extend(ids);
         }
     }
@@ -1509,8 +1525,8 @@ impl Module for QuestModule {
 
     /// A new connection: the quests (and the maps tried) kept, looked at again at once.
     fn joined(&mut self) {
+        // Not a look at the giver again: a jump to a map on another game server joins too.
         self.picked_at = None;
-        self.revisit = true;
         self.select = (None, 0);
         if let Some((map, _)) = self.exploring {
             self.exploring = Some((map, None));
@@ -1963,6 +1979,10 @@ mod tests {
         assert_eq!(Vec::from_iter(targets(&q).kill), ["ice meteoroid"]);
         assert!(workable(&q));
         assert_eq!(describe(&c), "Damage Ice Meteoroid");
+        // Found on x-3 to x-8 and 4-4, 4-5 (3-3 is 11, 3-8 is 28), and no regular NPC.
+        let maps = spawns("ice meteoroid");
+        assert!(maps.contains(&11) && maps.contains(&28) && maps.contains(&29));
+        assert!(!maps.contains(&10) && !regular("<=< Ice Meteoroid >=>"));
     }
 
     #[test]

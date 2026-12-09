@@ -86,6 +86,20 @@ impl QuestGiver {
         })
     }
 
+    /// Joined another game server (a jump to a map on another one): the visit goes on, what was
+    /// seen and done at the giver and the asks counted (the old world's) start afresh.
+    pub fn joined(&mut self) {
+        let (since, manual, map, quest) = (self.since, self.manual, self.map, self.quest);
+        *self = Self {
+            by_hand: self.by_hand,
+            since,
+            manual,
+            map,
+            quest,
+            ..Self::default()
+        };
+    }
+
     pub fn visiting(&self) -> bool {
         self.since.is_some()
     }
@@ -408,6 +422,22 @@ mod tests {
         tick(&mut giver, &world, &atlas, 20_000);
         let (free, orders) = tick(&mut giver, &world, &atlas, 20_000 + SETTLE);
         assert!(!free && asks(&orders) == 1);
+    }
+
+    #[test]
+    fn a_visit_goes_on_after_a_jump_to_another_game_server() {
+        let mut giver = QuestGiver::by_hand();
+        giver.visit(1000, false);
+        giver.on_map(Some(8));
+        giver.there = Some(2000);
+        giver.asked.insert(5);
+        giver.handled = 3;
+        giver.joined();
+        assert!(giver.visiting() && !giver.there() && giver.asked.is_empty());
+        assert_eq!(
+            (giver.map, giver.handled, giver.by_hand),
+            (Some(8), 0, true)
+        );
     }
 
     #[test]
