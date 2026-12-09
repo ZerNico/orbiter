@@ -11,15 +11,20 @@ rememberEnemiesS: number,
 /**
  * Run from enemies within the sight distance, not only ones attacking.
  */
-runByLineOfSight: boolean, stopRunningOutOfSight: boolean, maxSightDistance: number, 
+runByLineOfSight: boolean, 
+/**
+ * Fleeing on sight ends once no enemy has been seen for 30 s, rather than never.
+ */
+stopRunningOutOfSight: boolean, maxSightDistance: number, 
 /**
  * A safe place nearer than this is fled to; past it, the first one nearer to us than to
  * any enemy.
  */
 runToFurthestPortal: number, 
 /**
- * Fleeing, a safe place whose way there runs into an enemy's range is passed over, and the
- * way is checked again while fleeing.
+ * Fleeing before being fired on, a safe place whose way there runs into an enemy's range
+ * is passed over for one at most 1.5 times as far, and once on the way for another; fired
+ * on, the nearest.
  */
 smartFleeing: boolean, 
 /**

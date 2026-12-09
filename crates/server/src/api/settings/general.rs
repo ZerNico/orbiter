@@ -306,13 +306,15 @@ pub struct RunningSettings {
     pub remember_enemies_s: u32,
     /// Run from enemies within the sight distance, not only ones attacking.
     pub run_by_line_of_sight: bool,
+    /// Fleeing on sight ends once no enemy has been seen for 30 s, rather than never.
     pub stop_running_out_of_sight: bool,
     pub max_sight_distance: u32,
     /// A safe place nearer than this is fled to; past it, the first one nearer to us than to
     /// any enemy.
     pub run_to_furthest_portal: u32,
-    /// Fleeing, a safe place whose way there runs into an enemy's range is passed over, and the
-    /// way is checked again while fleeing.
+    /// Fleeing before being fired on, a safe place whose way there runs into an enemy's range
+    /// is passed over for one at most 1.5 times as far, and once on the way for another; fired
+    /// on, the nearest.
     pub smart_fleeing: bool,
     /// Fleeing an enemy that fires, use the ship's ability (the jump CPU) when the safe place is
     /// at least this far.
