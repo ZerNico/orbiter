@@ -1305,7 +1305,11 @@ impl QuestModule {
         // An event quest held: its chain's next comes once it's over (no look at a start).
         let chain = (world.quests.values()).any(|q| q.kind == EVENT);
         let looking = p.take_events && self.revisit && !chain;
+        // None held and nothing to work: a look every 15 min for the chain's next (one may come
+        // on offer later, or the list came too late on the last visit).
+        let idle = p.take_events && !chain && self.quest.is_none();
         let every = if looking { REVISIT_EVERY } else { VISIT_EVERY };
+        let looking = looking || idle;
         if self.only.is_some()
             || world.quest_slots.is_some_and(|n| n <= 0)
             || !due(self.visited_at, every, now)
@@ -2014,6 +2018,9 @@ mod tests {
         let mut orders = Orders::default();
         module.tick(&world, &profile, 200_000, &mut orders);
         assert!(!orders.visit_quest_giver);
+        let mut orders = Orders::default();
+        module.tick(&world, &profile, 960_001, &mut orders);
+        assert!(orders.visit_quest_giver);
     }
 
     #[test]
@@ -2035,6 +2042,9 @@ mod tests {
             orders.visit_quest_giver
         };
         assert!(visits(&mut module, &world, 0));
+        // Working a quest meanwhile (idle, it'd look every 15 min anyway).
+        world.quests.insert(9, kill(9, "1", None));
+        module.quest = Some(9);
         // Still on offer after the visit: not visited for again, 15 min on or later.
         assert!(!visits(&mut module, &world, 1_000_000));
         assert!(!visits(&mut module, &world, 3_000_000));
