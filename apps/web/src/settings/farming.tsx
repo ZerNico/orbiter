@@ -55,6 +55,8 @@ export function Quest({
     ["respectWorkingMap", "Respect working map on config", "quest.respectWorkingMap"],
     ["respectNpcTable", "Respect NPC table list", "quest.respectNpcTable"],
     ["showStatus", "Show quest status on bot window", "quest.showStatus"],
+    ["onlyTaken", "Only work the quests to take", "quest.onlyTaken"],
+    ["takeEvents", "Take event quests", "quest.takeEvents"],
   ] as const;
   return (
     <Section title="Quest Module">

@@ -177,13 +177,16 @@ impl QuestGiver {
         if now < there + SETTLE {
             return false;
         }
-        // The Quest module's quests to take, available, while there are slots: the best fit.
-        let ticked = if profile.module == crate::api::ModuleKind::Quest {
-            profile.quest.take.as_slice()
-        } else {
-            &[]
-        };
-        let take = pick(world, ticked, &self.taken);
+        // The Quest module's quests to take (with "Take event quests" the event quests on offer
+        // too), available, while there are slots: the best fit.
+        let mut ticked = Vec::new();
+        if profile.module == crate::api::ModuleKind::Quest {
+            ticked.extend_from_slice(&profile.quest.take);
+            if profile.quest.take_events {
+                ticked.extend(super::modules::quest::events_on_offer(world));
+            }
+        }
+        let take = pick(world, &ticked, &self.taken);
         let slots = world.quest_slots.is_none_or(|n| n > 0);
         let take = take.filter(|_| slots);
         let info = (world.quest_list.iter())

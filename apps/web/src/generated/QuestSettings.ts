@@ -9,4 +9,12 @@ export type QuestSettings = { respectWorkingMap: boolean, respectNpcTable: boole
 /**
  * Quests taken at the quest giver when they're on offer.
  */
-take: Array<number>, push: PushQuestSettings, };
+take: Array<number>, 
+/**
+ * Only the quests to take (and the event quests taken) are worked, no other held one.
+ */
+onlyTaken: boolean, 
+/**
+ * Event quests on offer are taken too, so an event's chain goes on without its ids.
+ */
+takeEvents: boolean, push: PushQuestSettings, };

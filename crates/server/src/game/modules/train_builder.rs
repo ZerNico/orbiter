@@ -290,7 +290,7 @@ fn phase_of(q: &Quest) -> Phase {
 }
 
 /// A map of the account's company: a lower map (1 to 12) as its own company's.
-fn faction_map(map: u32, faction: i32) -> u32 {
+pub(super) fn faction_map(map: u32, faction: i32) -> u32 {
     (slot_of(map).filter(|_| map <= 12))
         .and_then(|n| company_map(n, faction))
         .unwrap_or(map)

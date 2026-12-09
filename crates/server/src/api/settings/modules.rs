@@ -168,6 +168,10 @@ pub struct QuestSettings {
     pub show_status: bool,
     /// Quests taken at the quest giver when they're on offer.
     pub take: Vec<i32>,
+    /// Only the quests to take (and the event quests taken) are worked, no other held one.
+    pub only_taken: bool,
+    /// Event quests on offer are taken too, so an event's chain goes on without its ids.
+    pub take_events: bool,
     pub push: PushQuestSettings,
 }
 
@@ -205,6 +209,8 @@ impl Default for QuestSettings {
             respect_npc_table: false,
             show_status: true,
             take: Vec::new(),
+            only_taken: false,
+            take_events: false,
             push: PushQuestSettings::default(),
         }
     }

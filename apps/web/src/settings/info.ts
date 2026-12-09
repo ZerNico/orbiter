@@ -449,6 +449,10 @@ export const INFO = {
     "Use every NPC marked for killing in the NPC Killer table while working a mission. Turn this off to attack only the NPCs the current mission still requires.",
   "quest.showStatus":
     "Show every running mission in the module status on the bot window, one objective each, with current progress and how much is left. The mission being worked comes first.",
+  "quest.onlyTaken":
+    "Work only the missions ticked to take below (and, with Take event quests, the event missions). Other missions the account holds are left alone.",
+  "quest.takeEvents":
+    "Take the event missions the quest giver offers, so an event's mission chain goes on by itself, each next mission taken once the last is done or failed.",
   "quest.push.enabled":
     'Work the missions that ask for players to be shot ("push" missions), using the settings below, meant for your own helper account, brought to the map the bot is on. Off leaves those missions alone: without a helper to shoot, one would hold the module on that mission for good.',
   "quest.push.playersTag": PLAYERS_TO_KILL(""),

@@ -1,5 +1,9 @@
-//! The Quest Module: works the missions the account already holds, never accepting or aborting
-//! one. Only the quest selected in the HUD counts a kill, so one is led with at a time: of the
+//! The Quest Module: works the missions the account holds (with "Only work the quests to take",
+//! only those and the event ones), never aborting one; the quests to take (and with "Take event
+//! quests" the event ones on offer, an event chain's next once one is over) are fetched at the
+//! giver first. A trip comes before the rest (a time limit runs): the map types to visit in
+//! order, the company's own, then a map to be on. Damage to NPCs is done by shooting them as a
+//! kill. Only the quest selected in the HUD counts a kill, so one is led with at a time: of the
 //! quests that can be done on the map the ship is on, the HUD's, else the one led with, else the
 //! lowest; it's selected (three asks each, then left unselected) and its open kill and collect
 //! conditions here are what Kill & Collect goes for (the NPCs named by `game.xml`'s ids, bonus or
@@ -19,6 +23,7 @@ use super::NpcKiller;
 use super::collect::{BoxFn, forced};
 use super::npc_killer::{Fight, RowFn, npc_key};
 use super::pvp;
+use super::train_builder::faction_map;
 use crate::api::{NpcRow, Profile, PushQuestSettings, QuestConditionView, QuestView};
 use crate::game::atlas::Atlas;
 use crate::game::behaviours::safety;
@@ -42,6 +47,8 @@ const PORTAL_NEAR: f64 = 60.0;
 const ENEMY_MAP: usize = 1000;
 /// A visit to the quest giver for quests to take, at most this often.
 const VISIT_EVERY: Ms = 900_000;
+/// Looking for an event chain's next quest: at most this often.
+const REVISIT_EVERY: Ms = 60_000;
 /// Looking for NPCs no map is known for: this long on each map tried.
 const EXPLORE_STAY: Ms = 90_000;
 
@@ -312,6 +319,16 @@ fn player_kill(k: C) -> bool {
     matches!(k, C::KILL_PLAYER | C::KILL_PLAYERS)
 }
 
+/// Damage to NPCs (named, or any): worked by shooting them as a kill.
+fn npc_damage(k: C) -> bool {
+    matches!(k, C::DAMAGE | C::DEAL_DAMAGE | C::DAMAGE_NPCS)
+}
+
+/// Shooting NPCs: kills and damage.
+fn shoot_type(k: C) -> bool {
+    kill_type(k) || npc_damage(k)
+}
+
 fn collect_type(k: C) -> bool {
     matches!(
         k,
@@ -403,7 +420,7 @@ fn targets_of(q: &Quest, keep: &dyn Fn(&QuestCondition) -> bool) -> Targets {
     for c in q.conditions.values().filter(|c| c.open() && keep(c)) {
         if c.kind == C::FINISH_STARTER_GATE {
             (t.kill_any, has_kill) = (true, true);
-        } else if kill_type(c.kind) {
+        } else if shoot_type(c.kind) {
             has_kill = true;
             let names: Vec<String> = kill_names(c).collect();
             if names.is_empty() {
@@ -462,17 +479,53 @@ pub fn pushable(q: &Quest) -> bool {
     in_field(q) && (q.conditions.values()).any(|c| c.open() && player_kill(c.kind))
 }
 
-/// A quest this module can work: in the field, no players to kill, and something to go for.
+/// A quest this module can work: no players to kill, and a trip to make ([`route`]) or, in the
+/// field, something to go for.
 pub fn workable(q: &Quest) -> bool {
-    in_field(q)
-        && !(q.conditions.values()).any(|c| c.open() && player_kill(c.kind))
-        && targets(q).any()
+    !(q.conditions.values()).any(|c| c.open() && player_kill(c.kind))
+        && (!route(q, 0).is_empty() || (in_field(q) && targets(q).any()))
+}
+
+/// The maps a quest's open travel conditions want, in order: each "visit a map type" (`2` is the
+/// company's x-2), then, with nothing to shoot or collect, a map to be on that's no other
+/// condition's (stay on x-4, say). A time limit is met by going first, the shortest way.
+pub fn route(q: &Quest, faction: i32) -> Vec<u32> {
+    let map = |c: &QuestCondition| -> Option<u32> {
+        let m = c.matches.first()?.trim().parse().ok()?;
+        Some(faction_map(m, faction))
+    };
+    let mut out: Vec<u32> = (q.conditions.values())
+        .filter(|c| c.open() && c.kind == C::VISIT_MAP_TYPE)
+        .filter_map(map)
+        .collect();
+    if !targets(q).any() {
+        let children: BTreeSet<i32> = (q.conditions.values())
+            .flat_map(|c| c.children.iter().copied())
+            .collect();
+        out.extend(
+            (q.conditions.values())
+                .filter(|c| c.open() && !children.contains(&c.id))
+                .filter(|c| matches!(c.kind, C::ON_MAP | C::MAP | C::VISIT_MAP))
+                .filter_map(map),
+        );
+    }
+    out
+}
+
+/// A quest's type (`QuestType`): an event's.
+pub const EVENT: i16 = 5;
+
+/// The event quests on offer: listed, can be taken, not held.
+pub fn events_on_offer(world: &World) -> impl Iterator<Item = i32> + '_ {
+    (world.quest_list.iter())
+        .filter(|(id, s)| s.kind == EVENT && s.status == 1 && !world.quests.contains_key(id))
+        .map(|(&id, _)| id)
 }
 
 /// The map an open kill or collect condition names (its "on map" child), lowest condition first.
 pub fn mission_map(q: &Quest) -> Option<u32> {
     (q.conditions.values())
-        .filter(|c| c.open() && (kill_type(c.kind) || collect_type(c.kind)))
+        .filter(|c| c.open() && (shoot_type(c.kind) || collect_type(c.kind)))
         .find_map(|c| condition_map(q, c))
 }
 
@@ -570,7 +623,7 @@ fn spots(kind: &str, m: u32) -> bool {
 /// maps its NPCs were seen or spawn on and its boxes lie on.
 fn needs(q: &Quest, profile: &Profile, pinned: Option<u32>) -> Vec<Need> {
     let wanted = |c: &&QuestCondition| {
-        c.open() && (kill_type(c.kind) || collect_type(c.kind) || c.kind == C::FINISH_STARTER_GATE)
+        c.open() && (shoot_type(c.kind) || collect_type(c.kind) || c.kind == C::FINISH_STARTER_GATE)
     };
     let need = |places, named, c: &QuestCondition| Need {
         quest: q.id,
@@ -736,6 +789,7 @@ pub fn describe(c: &QuestCondition) -> String {
         C::KILL | C::KILL_ANY if c.matches.is_empty() => "Kill any NPC".into(),
         C::KILL | C::KILL_ANY => with("Kill", names(&npc)),
         C::KILL_PLAYER | C::KILL_PLAYERS => "Kill players".into(),
+        C::DAMAGE | C::DEAL_DAMAGE | C::DAMAGE_NPCS => with("Damage", names(&npc)),
         C::COLLECT => with("Collect", names(&ore_name)),
         C::COLLECT_LOOT => with("Collect", names(&loot)),
         C::COLLECT_BONUS_BOX => "Collect bonus boxes".into(),
@@ -866,6 +920,8 @@ struct Page<'a> {
     working_map: Option<u32>,
     maps: &'a [u32],
     take: &'a [i32],
+    only_taken: bool,
+    take_events: bool,
 }
 
 /// The owner's say, else the profile's.
@@ -878,6 +934,8 @@ fn page<'a>(host: &'a Option<QuestHost>, profile: &'a Profile) -> Page<'a> {
             working_map: h.working_map,
             maps: &h.maps,
             take: &[],
+            only_taken: false,
+            take_events: false,
         },
         None => Page {
             respect_npc_table: profile.quest.respect_npc_table,
@@ -886,6 +944,8 @@ fn page<'a>(host: &'a Option<QuestHost>, profile: &'a Profile) -> Page<'a> {
             working_map: profile.working_map,
             maps: &[],
             take: &profile.quest.take,
+            only_taken: profile.quest.only_taken,
+            take_events: profile.quest.take_events,
         },
     }
 }
@@ -893,7 +953,7 @@ fn page<'a>(host: &'a Option<QuestHost>, profile: &'a Profile) -> Page<'a> {
 /// The quests worked and what each still needs: `2001: Lordakia 3/10`.
 fn line(quests: &[&Quest]) -> String {
     let brief = |c: &QuestCondition| {
-        let what = if kill_type(c.kind) && !c.matches.is_empty() {
+        let what = if shoot_type(c.kind) && !c.matches.is_empty() {
             let names: Vec<String> = (c.matches.iter())
                 .map(|m| {
                     NPC_NAMES
@@ -910,7 +970,7 @@ fn line(quests: &[&Quest]) -> String {
     (quests.iter())
         .map(|q| {
             let open: Vec<String> = (q.conditions.values())
-                .filter(|c| c.open() && (kill_type(c.kind) || collect_type(c.kind)))
+                .filter(|c| c.open() && (shoot_type(c.kind) || collect_type(c.kind)))
                 .map(brief)
                 .collect();
             format!("{}: {}", q.id, open.join(", "))
@@ -943,6 +1003,10 @@ pub struct QuestModule {
     explored: BTreeSet<u32>,
     explored_for: BTreeSet<String>,
     visited_at: Option<Ms>,
+    /// The event quests held when last looked; one gone (done or failed) has the giver looked at
+    /// again (`revisit`) for the chain's next, or to take it anew.
+    events_held: BTreeSet<i32>,
+    revisit: bool,
     /// Only these quests (the Urgent quest, a Train Builder step): no other worked, none selected
     /// in the HUD, none taken at the giver.
     pub only: Option<BTreeSet<i32>>,
@@ -975,6 +1039,8 @@ impl QuestModule {
             explored: BTreeSet::new(),
             explored_for: BTreeSet::new(),
             visited_at: None,
+            events_held: BTreeSet::new(),
+            revisit: true,
             only: None,
             killer: NpcKiller::new(seed.rotate_left(3)),
             push_map: None,
@@ -1030,8 +1096,10 @@ impl QuestModule {
             self.explored.insert(map);
             self.exploring = None;
         }
+        // Not the Blacklight maps nor another company's: event NPCs are looked for at home.
         let tried = &self.explored;
-        let next = best_map(world, atlas, allowed, &|m| !tried.contains(&m))?;
+        let open = |m: u32| !tried.contains(&m) && !BL_MAPS.contains(&m) && !enemy(world, m);
+        let next = best_map(world, atlas, allowed, &open)?;
         tracing::info!("quest: looking for {kill:?} on {}", map_name(next));
         self.exploring = Some((next, None));
         Some(next)
@@ -1104,12 +1172,18 @@ impl QuestModule {
         }
     }
 
-    /// The quests it works: those with something to do in space (with `push`, the push missions
-    /// too); one with nothing is said to be left alone, once.
-    fn held<'w>(&mut self, world: &'w World, push: bool) -> Vec<&'w Quest> {
+    /// The quests it works, of those `keep` passes: those with something to do in space (with
+    /// `push`, the push missions too); one with nothing is said to be left alone, once.
+    fn held<'w>(
+        &mut self,
+        world: &'w World,
+        push: bool,
+        keep: &dyn Fn(&Quest) -> bool,
+    ) -> Vec<&'w Quest> {
         let only = self.only.as_ref();
         let mut out = Vec::new();
-        for q in (world.quests.values()).filter(|q| only.is_none_or(|o| o.contains(&q.id))) {
+        let mine = |q: &&Quest| only.is_none_or(|o| o.contains(&q.id)) && keep(q);
+        for q in world.quests.values().filter(mine) {
             if workable(q) || (push && pushable(q)) {
                 out.push(q);
             } else if self.left_alone.insert(q.id) {
@@ -1122,6 +1196,59 @@ impl QuestModule {
             }
         }
         out
+    }
+
+    /// An event quest held before and gone now (done or failed): the giver is looked at again.
+    fn note_events(&mut self, world: &World) {
+        let held: BTreeSet<i32> = (world.quests.values())
+            .filter(|q| q.kind == EVENT)
+            .map(|q| q.id)
+            .collect();
+        if self.events_held.iter().any(|id| !held.contains(id)) {
+            self.revisit = true;
+        }
+        self.events_held = held;
+    }
+
+    /// A visit to the giver due now, for these quests: the page's to take that are on offer (or
+    /// not known not to be), with "Take event quests" the event quests on offer, or a look for
+    /// new ones (at the start, or an event quest over: a minute after the last visit, not 15).
+    fn giver_due(&self, world: &World, profile: &Profile, now: Ms) -> Option<Vec<i32>> {
+        let p = page(&self.host, profile);
+        let looking = p.take_events && self.revisit;
+        let every = if looking { REVISIT_EVERY } else { VISIT_EVERY };
+        if self.only.is_some()
+            || world.quest_slots.is_some_and(|n| n <= 0)
+            || !due(self.visited_at, every, now)
+        {
+            return None;
+        }
+        // The whole list seen (at a giver): one not in it isn't on offer to this account.
+        let whole = world.quest_list.len() > world.quests.len();
+        let mut wanted: Vec<i32> = (p.take.iter())
+            .filter(|id| {
+                !world.quests.contains_key(id)
+                    && match world.quest_list.get(id) {
+                        Some(q) => q.status == 1,
+                        None => !whole,
+                    }
+            })
+            .copied()
+            .collect();
+        if p.take_events {
+            let events: Vec<i32> = events_on_offer(world)
+                .filter(|id| !wanted.contains(id))
+                .collect();
+            wanted.extend(events);
+        }
+        (!wanted.is_empty() || looking).then_some(wanted)
+    }
+
+    /// Whether a held quest is worked: with "Only work the quests to take", one to take or (with
+    /// "Take event quests") an event's.
+    fn kept(profile: &Profile, host: &Option<QuestHost>, q: &Quest) -> bool {
+        let p = page(host, profile);
+        !p.only_taken || p.take.contains(&q.id) || (p.take_events && q.kind == EVENT)
     }
 
     /// The quest to lead with, of `ids`: the HUD's, else the one led with, else the lowest; one
@@ -1162,19 +1289,40 @@ impl Module for QuestModule {
     /// can be done here, else the one where the most can, else one looked through for NPCs no
     /// map is known for, else the working map. With none, a push mission, on its map.
     fn travel(&mut self, world: &World, profile: &Profile, atlas: &Atlas, now: Ms) -> Option<u32> {
+        self.note_events(world);
         let settings = page(&self.host, profile);
         let respect_working_map = settings.respect_working_map;
         let base = (respect_working_map)
             .then_some(settings.working_map)
             .flatten()
             .or(world.map_id);
+        // Quests to take first: the module's tick (here) sends the ship to the giver.
+        if self.giver_due(world, profile, now).is_some() {
+            return world.map_id.or(base);
+        }
         if !due(self.picked_at, PICK_EVERY, now) {
             return self.work_map.or(base);
         }
         self.picked_at = Some(now);
         let push = settings.push.enabled;
         let fit_maps = settings.maps.to_vec();
-        let held = self.held(world, push);
+        let host = self.host.clone();
+        let held = self.held(world, push, &|q| Self::kept(profile, &host, q));
+        // A trip first (a time limit runs): the next map to visit.
+        let faction = world.faction();
+        let trip = (held.iter()).find_map(|q| Some((q.id, *route(q, faction).first()?)));
+        if let Some((id, map)) = trip {
+            self.lead_with(world, Some(id));
+            self.retarget(Targets::default());
+            self.line = Some(format!("{id}: to {}", map_name(map)));
+            self.work_map = Some(map);
+            let said = format!("quest {id}: to {}", map_name(map));
+            if self.said != said {
+                tracing::info!("quest: {said}");
+                self.said = said;
+            }
+            return self.work_map;
+        }
         let field: Vec<&Quest> = held.iter().copied().filter(|q| workable(q)).collect();
         if field.is_empty() {
             self.line = None;
@@ -1270,25 +1418,14 @@ impl Module for QuestModule {
 
     fn tick(&mut self, world: &World, profile: &Profile, now: Ms, orders: &mut Orders) {
         // Quests to take that may be on offer, and room for them: to the quest giver.
-        // The whole list seen (at a giver): one not in it isn't on offer to this account.
-        let whole = world.quest_list.len() > world.quests.len();
-        let wanted: Vec<i32> = (page(&self.host, profile).take.iter())
-            .filter(|id| {
-                !world.quests.contains_key(id)
-                    && match world.quest_list.get(id) {
-                        Some(q) => q.status == 1,
-                        None => !whole,
-                    }
-            })
-            .copied()
-            .collect();
-        if self.only.is_none()
-            && !wanted.is_empty()
-            && world.quest_slots.is_none_or(|n| n > 0)
-            && due(self.visited_at, VISIT_EVERY, now)
-        {
-            self.visited_at = Some(now);
-            tracing::info!("quest: to the quest giver to take {wanted:?}");
+        self.note_events(world);
+        if let Some(wanted) = self.giver_due(world, profile, now) {
+            (self.visited_at, self.revisit) = (Some(now), false);
+            if wanted.is_empty() {
+                tracing::info!("quest: to the quest giver for event quests");
+            } else {
+                tracing::info!("quest: to the quest giver to take {wanted:?}");
+            }
             orders.visit_quest_giver = true;
             return;
         }
@@ -1349,6 +1486,7 @@ impl Module for QuestModule {
     /// A new connection: the quests (and the maps tried) kept, looked at again at once.
     fn joined(&mut self) {
         self.picked_at = None;
+        self.revisit = true;
         self.select = (None, 0);
         if let Some((map, _)) = self.exploring {
             self.exploring = Some((map, None));
@@ -1515,13 +1653,13 @@ mod tests {
         let mut module = QuestModule::new(1);
         let ids = |held: Vec<&Quest>| held.iter().map(|q| q.id).collect::<Vec<_>>();
         module.only = Some(BTreeSet::from([8]));
-        assert!(module.held(&world, false).is_empty());
+        assert!(module.held(&world, false, &|_| true).is_empty());
         assert_eq!(module.left_alone, BTreeSet::from([8]));
         // A push mission, when those are worked.
-        assert_eq!(ids(module.held(&world, true)), [8]);
+        assert_eq!(ids(module.held(&world, true, &|_| true)), [8]);
         module.only = None;
         world.quests.insert(9, Quest { id: 9, ..players });
-        assert_eq!(ids(module.held(&world, false)), [7]);
+        assert_eq!(ids(module.held(&world, false, &|_| true)), [7]);
         assert!(module.left_alone.contains(&9));
     }
 
@@ -1632,6 +1770,156 @@ mod tests {
         let mut module = QuestModule::new(1);
         let map = module.travel(&world, &profile, &atlas, 0);
         assert!(map.is_some_and(|m| (2..=4).contains(&m)), "{map:?}");
+    }
+
+    #[test]
+    fn with_only_the_quests_to_take_another_held_one_is_left() {
+        // On 1-3: Lordakias (7) and Saimons (8) held, only 8 to take.
+        let mut world = world_on(3);
+        world.quests = BTreeMap::from([(7, kill(7, "2", None)), (8, kill(8, "6", None))]);
+        let atlas = Atlas::known();
+        let mut profile = Profile::default();
+        profile.quest.take = vec![8];
+        profile.quest.only_taken = true;
+        let mut module = QuestModule::new(1);
+        assert_eq!(module.travel(&world, &profile, &atlas, 0), Some(3));
+        assert_eq!(module.lead(), Some(8));
+        // 8 done: 7 isn't worked, nothing is.
+        done(world.quests.get_mut(&8).unwrap());
+        module.travel(&world, &profile, &atlas, 600);
+        assert_eq!(module.lead(), None);
+        // Off, as before: 7 is.
+        profile.quest.only_taken = false;
+        module.travel(&world, &profile, &atlas, 1200);
+        assert_eq!(module.lead(), Some(7));
+    }
+
+    #[test]
+    fn a_quest_to_take_goes_before_the_held_ones() {
+        // Seen live: a held mission on 3-BL was flown to first, the quest to take never taken.
+        let mut world = world_on(1);
+        world.quests = BTreeMap::from([(117050, kill(117050, "177", Some("306")))]);
+        let atlas = Atlas::known();
+        let mut profile = Profile::default();
+        profile.quest.take = vec![506587];
+        let mut module = QuestModule::new(1);
+        // It stays for its tick, which sends it to the giver.
+        assert_eq!(module.travel(&world, &profile, &atlas, 0), Some(1));
+        let mut orders = Orders::default();
+        module.tick(&world, &profile, 0, &mut orders);
+        assert!(orders.visit_quest_giver);
+        // Visited, not on offer then: the held one meanwhile.
+        assert_eq!(module.travel(&world, &profile, &atlas, 600), Some(306));
+    }
+
+    /// Visit x-2, x-3 and x-4 within 3 minutes (the winter chain's first).
+    fn trip(id: i32) -> Quest {
+        let mut haste = condition(4, C::HASTE, &[], vec![]);
+        haste.goal = 180_000;
+        Quest {
+            id,
+            kind: EVENT,
+            ..quest(vec![
+                condition(1, C::VISIT_MAP_TYPE, &["2"], vec![]),
+                condition(2, C::VISIT_MAP_TYPE, &["3"], vec![]),
+                condition(3, C::VISIT_MAP_TYPE, &["4"], vec![]),
+                haste,
+            ])
+        }
+    }
+
+    #[test]
+    fn map_types_to_visit_are_flown_in_order_on_the_companys_maps() {
+        let q = trip(506587);
+        assert!(workable(&q));
+        assert_eq!(route(&q, 1), [2, 3, 4]);
+        assert_eq!(route(&q, 3), [10, 11, 12]);
+        // On 1-1 with a kill quest held too: the trip first, x-2, then x-3.
+        let mut world = world_on(1);
+        world.quests = BTreeMap::from([(7, kill(7, "2", None)), (506587, q)]);
+        let (profile, atlas) = (Profile::default(), Atlas::known());
+        let mut module = QuestModule::new(1);
+        assert_eq!(module.travel(&world, &profile, &atlas, 0), Some(2));
+        assert_eq!(module.lead(), Some(506587));
+        assert!(!module.targets().any());
+        let first = world.quests.get_mut(&506587).unwrap();
+        first.conditions.get_mut(&1).unwrap().completed = true;
+        assert_eq!(module.travel(&world, &profile, &atlas, 600), Some(3));
+        // A map to be on, nothing to shoot: that map, once the visits are done.
+        let stay = quest(vec![
+            condition(1, C::VISIT_MAP_TYPE, &["4"], vec![]),
+            condition(2, C::ON_MAP, &["4"], vec![]),
+        ]);
+        assert_eq!(route(&stay, 1), [4, 4]);
+        // An "on map" a kill asks for is the kill's, not a trip.
+        assert!(route(&kill(9, "2", Some("2")), 1).is_empty());
+    }
+
+    #[test]
+    fn event_quests_on_offer_are_taken_and_the_chain_followed() {
+        use crate::game::world::QuestSlim;
+        let mut world = world_on(1);
+        let slim = |kind| QuestSlim {
+            kind,
+            min_level: 6,
+            status: 1,
+        };
+        world.quest_list = BTreeMap::from([(506587, slim(EVENT)), (101001, slim(2))]);
+        assert_eq!(Vec::from_iter(events_on_offer(&world)), [506587]);
+        let atlas = Atlas::known();
+        let mut profile = Profile::default();
+        // Off: nothing taken.
+        let mut module = QuestModule::new(1);
+        let mut orders = Orders::default();
+        module.tick(&world, &profile, 0, &mut orders);
+        assert!(!orders.visit_quest_giver);
+        // On: to the giver for it.
+        profile.quest.take_events = true;
+        let mut orders = Orders::default();
+        module.tick(&world, &profile, 0, &mut orders);
+        assert!(orders.visit_quest_giver);
+        // Taken; done a while later: the giver again a minute after the last visit, not 15.
+        world.quests.insert(506587, trip(506587));
+        world.quest_list.remove(&506587);
+        module.travel(&world, &profile, &atlas, 1000);
+        world.quests.remove(&506587);
+        assert_eq!(module.travel(&world, &profile, &atlas, 30_000), Some(1));
+        let mut orders = Orders::default();
+        module.tick(&world, &profile, 30_000, &mut orders);
+        assert!(!orders.visit_quest_giver);
+        let mut orders = Orders::default();
+        module.tick(&world, &profile, 60_000, &mut orders);
+        assert!(orders.visit_quest_giver);
+        // Nothing new there: no more visits but every 15 min.
+        let mut orders = Orders::default();
+        module.tick(&world, &profile, 200_000, &mut orders);
+        assert!(!orders.visit_quest_giver);
+    }
+
+    #[test]
+    fn damage_to_named_npcs_is_done_by_shooting_them() {
+        // Deal damage to the Ice Meteoroid (54).
+        let mut c = condition(1, C::DEAL_DAMAGE, &["54"], vec![]);
+        c.goal = 70_000;
+        let q = quest(vec![c.clone()]);
+        assert_eq!(Vec::from_iter(targets(&q).kill), ["ice meteoroid"]);
+        assert!(workable(&q));
+        assert_eq!(describe(&c), "Damage Ice Meteoroid");
+    }
+
+    #[test]
+    fn npcs_no_map_is_known_for_are_looked_for_on_the_companys_maps_only() {
+        // On 1-1, every candidate tried but 2-1 (another company's) and 1-BL.
+        let world = world_on(1);
+        let atlas = Atlas::known();
+        let kill = BTreeSet::from(["icy".to_owned()]);
+        let mut module = QuestModule::new(1);
+        module.explored_for = kill.clone();
+        module.explored = candidates().filter(|m| ![5, 306].contains(m)).collect();
+        assert_eq!(module.explore(&kill, &world, &atlas, &|_| true, 0), None);
+        // 1-2 untried: there.
+        module.explored.remove(&2);
+        assert_eq!(module.explore(&kill, &world, &atlas, &|_| true, 0), Some(2));
     }
 
     #[test]
