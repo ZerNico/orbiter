@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "apps/headless", "apps/desktop/src-tauri"]
 
 [workspace.package]
-version = "0.1.61"
+version = "0.1.62"
 edition = "2024"
 rust-version = "1.95"
 publish = false
