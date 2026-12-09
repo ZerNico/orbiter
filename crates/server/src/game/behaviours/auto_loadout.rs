@@ -3296,6 +3296,43 @@ mod tests {
     }
 
     #[test]
+    fn a_spare_copy_upgraded_past_a_worn_one_is_applied_again() {
+        let (mut world, mut eq) = leonov(&[(1, LF4, 0), (2, LF4, 0), (3, LF4, 0)]);
+        eq.configs[0].ship.insert("lasers", vec![1, 2]);
+        world.equipment = Some(eq);
+        let t = LoadoutTemplate {
+            configs: [
+                vec![best(
+                    LoadoutPlace::Ship,
+                    "lasers",
+                    LoadoutStat::Damage,
+                    LoadoutCount::Exactly { n: 2 },
+                )],
+                vec![],
+            ],
+            ..LoadoutTemplate::default()
+        };
+        let plan = || Plan {
+            template: &t,
+            swap: false,
+            ctx: PVP,
+            others: false,
+        };
+        let mut l = AutoLoadout {
+            applied: Some((7, 100)),
+            ..AutoLoadout::default()
+        };
+        // The first look learns the items: worn, stays applied.
+        l.promote(plan(), 7, &world);
+        assert_eq!(l.applied, Some((7, 100)));
+        // The spare copy's upgrade is collected: only its level changes, and it now beats a
+        // worn one.
+        world.inventory.get_mut(&3).unwrap().level = 4;
+        l.promote(plan(), 7, &world);
+        assert_eq!(l.applied, None);
+    }
+
+    #[test]
     fn a_re_apply_that_found_the_fit_worn_is_not_repeated_for_the_same_gear() {
         let (mut world, mut eq) = leonov(&[(1, LF3, 0), (2, LF3, 0), (3, LF4, 0)]);
         eq.configs[0].ship.insert("lasers", vec![1, 2]);

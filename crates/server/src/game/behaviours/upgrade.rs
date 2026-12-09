@@ -2,7 +2,9 @@
 //! tries rests half an hour), then each enabled rule raises copies of its item toward its level, as
 //! far as the resources go (the planner), so many upgrades at once. The costs come from the
 //! catalogue (`upgrade_costs.json`): the server never says them. An upgrade the server hasn't
-//! started 30 s on counts as refused; a rule with nothing to do rests its retry time.
+//! started 30 s on counts as refused; a rule with nothing to do rests its retry time. When the
+//! server starts only some of those sent, it runs no more at once: what was building then is the
+//! most sent for the rest of the connection (the setting's cap still applies).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::LazyLock;
@@ -210,7 +212,8 @@ pub fn plan(
 #[derive(Default)]
 struct Rule {
     ready_at: Ms,
-    sent_at: Option<Ms>,
+    /// The last send: when, and the items sent.
+    sent: Option<(Ms, Vec<i64>)>,
     said: Said,
 }
 
@@ -221,12 +224,16 @@ pub struct AutoUpgrade {
     rules: BTreeMap<String, Rule>,
     collects: BTreeMap<i64, u32>,
     parked: BTreeMap<i64, Ms>,
+    /// The most upgrades the server runs at once, once it started only some of those sent; for
+    /// this connection.
+    server_cap: Option<u32>,
 }
 
 impl AutoUpgrade {
     /// A new connection: the assembly opened again; the rests stay.
     pub fn joined(&mut self) {
         self.opened = false;
+        self.server_cap = None;
     }
 
     pub fn tick(&mut self, world: &World, profile: &Profile, now: Ms, orders: &mut Orders) {
@@ -256,7 +263,20 @@ impl AutoUpgrade {
             if now < state.ready_at {
                 continue;
             }
-            if in_flight >= s.max_concurrent {
+            if let Some((started, sent)) = confirm(state, rule, &busy, now) {
+                let cap = started.max(in_flight).max(1);
+                if self.server_cap.is_none() {
+                    tracing::info!(
+                        "auto upgrade: the server took {started} of {sent} upgrades; waiting for a running one to finish"
+                    );
+                }
+                self.server_cap = Some(cap);
+            }
+            if now < state.ready_at {
+                continue;
+            }
+            let max = (self.server_cap).map_or(s.max_concurrent, |c| c.min(s.max_concurrent));
+            if in_flight >= max {
                 note(
                     state,
                     &rule.item,
@@ -265,7 +285,16 @@ impl AutoUpgrade {
                 );
                 continue;
             }
-            in_flight += run(state, rule, world, profile, &busy, in_flight, now, orders);
+            in_flight += run(
+                state,
+                rule,
+                world,
+                profile,
+                &busy,
+                max - in_flight,
+                now,
+                orders,
+            );
         }
     }
 
@@ -316,6 +345,34 @@ fn back_off(state: &mut Rule, rule: &UpgradeRule, now: Ms) {
     state.ready_at = now + mins(rule.retry_min.max(1));
 }
 
+/// A rule's last send, once [`CONFIRM`] has passed: none of it started is a refusal (the rule
+/// rests); some but not all is the server's limit (`Some`: how many started, of how many).
+fn confirm(
+    state: &mut Rule,
+    rule: &UpgradeRule,
+    busy: &BTreeSet<i64>,
+    now: Ms,
+) -> Option<(u32, u32)> {
+    let (at, ids) = state.sent.as_ref()?;
+    if now < at + CONFIRM {
+        return None;
+    }
+    let started = ids.iter().filter(|id| busy.contains(id)).count();
+    let all = ids.len();
+    state.sent = None;
+    if started == 0 {
+        note(
+            state,
+            &rule.item,
+            "refused",
+            "the server took none of the upgrades sent",
+        );
+        back_off(state, rule, now);
+        return None;
+    }
+    (started < all).then_some((started as u32, all as u32))
+}
+
 /// One rule's turn; the upgrades it sent.
 #[allow(clippy::too_many_arguments)]
 fn run(
@@ -324,7 +381,7 @@ fn run(
     world: &World,
     profile: &Profile,
     busy: &BTreeSet<i64>,
-    in_flight: u32,
+    slots: u32,
     now: Ms,
     orders: &mut Orders,
 ) -> u32 {
@@ -352,23 +409,6 @@ fn run(
     let eligible: Vec<(&i64, &crate::game::world::Item)> = (world.inventory.iter())
         .filter(|(_, i)| i.loot == rule.item && !(rule.skip_equipped && i.hangar != 0))
         .collect();
-    // The last send: running by now, or refused.
-    if let Some(at) = state.sent_at {
-        if now < at + CONFIRM {
-            return 0;
-        }
-        state.sent_at = None;
-        if !eligible.iter().any(|(id, _)| busy.contains(id)) {
-            note(
-                state,
-                &rule.item,
-                "refused",
-                "the server took none of the upgrades sent",
-            );
-            back_off(state, rule, now);
-            return 0;
-        }
-    }
     let climbing = eligible.iter().filter(|(id, _)| busy.contains(id)).count() as i32;
     let wanted = if rule.copies > 0 {
         rule.copies as i32
@@ -438,8 +478,7 @@ fn run(
         back_off(state, rule, now);
         return 0;
     }
-    let slots = s.max_concurrent.saturating_sub(in_flight) as usize;
-    let sent = plan.steps.len().min(slots);
+    let sent = plan.steps.len().min(slots as usize);
     for &(item, _, levels) in plan.steps.iter().take(sent) {
         orders.assembly.push(AssemblyOrder::Upgrade {
             recipe: recipe.recipe.clone(),
@@ -452,7 +491,7 @@ fn run(
         return 0;
     }
     state.said.forget();
-    state.sent_at = Some(now);
+    state.sent = Some((now, plan.steps.iter().take(sent).map(|s| s.0).collect()));
     state.ready_at = now + CONFIRM;
     let name = short_loot(&rule.item);
     let held = plan.steps.len() - sent;
@@ -648,5 +687,95 @@ mod tests {
         // Copies already there count.
         let p = plan(r, &[(1, 5), (2, 1)], 5, 1, UpgradeFill::EvenOut, &rich, 1.0);
         assert_eq!(p, Plan::default());
+    }
+
+    const LF1: &str = "equipment_weapon_laser_lf-1";
+
+    /// A hero with `n` LF-1s (ids 1..=n) and plenty of every part.
+    fn world(n: i64) -> World {
+        let mut world = crate::game::testing::with_hero(crate::game::testing::hero(1));
+        for id in 1..=n {
+            world.inventory.insert(
+                id,
+                crate::game::world::Item {
+                    loot: LF1.into(),
+                    amount: 1,
+                    ..Default::default()
+                },
+            );
+        }
+        let mut parts: Vec<String> = vec![URIDIUM.into(), CREDITS.into()];
+        for l in 1..20 {
+            parts.extend(recipe().cost(l, 1, 1.0).into_iter().map(|(loot, _)| loot));
+        }
+        for (k, loot) in parts.into_iter().enumerate() {
+            world.inventory.insert(
+                1000 + k as i64,
+                crate::game::world::Item {
+                    loot,
+                    amount: i64::MAX / 64,
+                    ..Default::default()
+                },
+            );
+        }
+        world
+    }
+
+    fn upgraded(orders: &Orders) -> Vec<i64> {
+        (orders.assembly.iter())
+            .filter_map(|o| match o {
+                AssemblyOrder::Upgrade { item, .. } => Some(*item),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_server_running_one_at_a_time_isnt_sent_more_every_minute() {
+        let mut world = world(6);
+        let mut profile = Profile::default();
+        let s = &mut profile.behaviours.upgrade;
+        s.enabled = true;
+        s.check_every_s = 60;
+        s.rules = vec![UpgradeRule {
+            enabled: true,
+            item: LF1.into(),
+            target_level: 5,
+            ..UpgradeRule::default()
+        }];
+        let mut up = AutoUpgrade::default();
+        let mut orders = Orders::default();
+        up.tick(&world, &profile, 0, &mut orders);
+        let sent = upgraded(&orders);
+        assert_eq!(sent.len(), 6);
+        // The server starts only the first.
+        world
+            .upgrades
+            .insert(("r".into(), sent[0]), Recipe::Building);
+        for minute in 1..=10 {
+            let mut orders = Orders::default();
+            up.tick(&world, &profile, minute * 60_000, &mut orders);
+            assert!(
+                upgraded(&orders).is_empty(),
+                "sent again at minute {minute}"
+            );
+        }
+        // It's done and collected: one more goes.
+        world.upgrades.clear();
+        let mut orders = Orders::default();
+        up.tick(&world, &profile, 11 * 60_000, &mut orders);
+        let next = upgraded(&orders);
+        assert_eq!(next.len(), 1);
+        world
+            .upgrades
+            .insert(("r".into(), next[0]), Recipe::Building);
+        let mut orders = Orders::default();
+        up.tick(&world, &profile, 12 * 60_000, &mut orders);
+        assert!(upgraded(&orders).is_empty());
+        // A new connection: the limit is forgotten, the other five go.
+        up.joined();
+        let mut orders = Orders::default();
+        up.tick(&world, &profile, 13 * 60_000, &mut orders);
+        assert_eq!(upgraded(&orders).len(), 5);
     }
 }
