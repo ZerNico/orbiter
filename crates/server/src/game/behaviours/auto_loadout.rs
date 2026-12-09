@@ -57,7 +57,7 @@ use crate::api::{
 use crate::game::atlas::{Atlas, GG_MAPS};
 use crate::game::behaviours::equipment_rank::{self, Module};
 use crate::game::bot::Orders;
-use crate::game::company::home_map;
+use crate::game::company::{company_map, home_map};
 use crate::game::fmt::capital;
 use crate::game::geometry::{Nearest, distance};
 use crate::game::modules::gate::GateExit;
@@ -492,8 +492,25 @@ pub fn dock_spot(
     })
 }
 
-/// Off to the home station's equippable zone (travel takes the ship to its home map first, the
-/// company waited for): on the home map, what it flies to there.
+/// The 5-2 pirate station has an equippable zone too.
+const PIRATE_STATION: u32 = 92;
+
+/// The map to dock on: the one it's on if it has a station to equip at (the company's x-1 or
+/// x-8, the 5-2 pirate station), else the nearest of them by jumps, else the home map.
+pub fn dock_map(world: &World, atlas: &Atlas, faction: i32) -> Option<u32> {
+    let home = home_map(faction)?;
+    let docks = [Some(home), company_map(8, faction), Some(PIRATE_STATION)];
+    let docks = docks.into_iter().flatten();
+    let Some(here) = world.map_id else {
+        return Some(home);
+    };
+    (docks.filter_map(|m| Some((atlas.jumps_through(here, m, |_| true)?, m != home, m))))
+        .min()
+        .map_or(Some(home), |(_, _, m)| Some(m))
+}
+
+/// Off to the nearest station's equippable zone (see [`dock_map`]; travel takes the ship there
+/// first, the company waited for): there, what it flies to.
 pub fn head_to_dock(
     travel: &mut Travel,
     world: &World,
@@ -503,8 +520,8 @@ pub fn head_to_dock(
     now: Ms,
     orders: &mut Orders,
 ) -> Option<&'static str> {
-    let home = home_map(faction)?;
-    if !travel.tick_to(Some(home), world, profile, atlas, now, orders) {
+    let dock = dock_map(world, atlas, faction)?;
+    if !travel.tick_to(Some(dock), world, profile, atlas, now, orders) {
         return None;
     }
     let hero = world.hero.as_ref()?;
@@ -4803,6 +4820,27 @@ mod tests {
         assert_eq!(tick(&mut al, &world, &profile), (true, true));
         world.map_id = Some(1);
         assert!(!tick(&mut al, &world, &profile).1);
+    }
+
+    #[test]
+    fn the_nearest_base_is_docked_at_x8_or_the_pirate_station_too() {
+        use orbiter_protocol::{Message, ShipInitializationCommand};
+        let on = |map| {
+            let mut world = World::default();
+            let init = ShipInitializationCommand {
+                mapId: map,
+                factionId: 3,
+                ..Default::default()
+            };
+            world.apply(&Message::ShipInitializationCommand(init), 0);
+            world
+        };
+        let atlas = Atlas::known();
+        // VRU: on 3-7, 3-8 (28); on 3-2, 3-1 (9); on 3-8 itself, there; on 5-1, the 5-2 station.
+        assert_eq!(dock_map(&on(27), &atlas, 3), Some(28));
+        assert_eq!(dock_map(&on(10), &atlas, 3), Some(9));
+        assert_eq!(dock_map(&on(28), &atlas, 3), Some(28));
+        assert_eq!(dock_map(&on(91), &atlas, 3), Some(92));
     }
 
     #[test]
