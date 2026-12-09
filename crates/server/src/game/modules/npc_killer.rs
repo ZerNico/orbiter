@@ -265,6 +265,9 @@ pub struct NpcKiller {
     provoked: HashMap<i32, Ms>,
     /// Since when the attack hurts nothing.
     stuck_since: Option<Ms>,
+    /// The target was within the ignore distance since picked: only then does going beyond it
+    /// drop it (it ran), not while flown back to (a lock the game kept through a repair).
+    was_near: bool,
     /// Since when it's fired at the target in range without the attack ever starting.
     unanswered_since: Option<Ms>,
     /// The attack on the target ran at some point (a fleeing NPC drops it, and it isn't a
@@ -335,6 +338,7 @@ impl NpcKiller {
             blacklist: HashMap::new(),
             provoked: HashMap::new(),
             stuck_since: None,
+            was_near: false,
             unanswered_since: None,
             ran: false,
             refire: false,
@@ -444,6 +448,7 @@ impl NpcKiller {
     fn set_target(&mut self, id: Option<i32>) {
         self.target = id;
         self.stuck_since = None;
+        self.was_near = false;
         self.unanswered_since = None;
         self.ran = false;
         self.refire = false;
@@ -1042,7 +1047,9 @@ impl NpcKiller {
         let away = distance(hero.motion.at(now), ship.motion.at(now));
         let limit = f64::from(profile.npc_killer.ignore_npc_distance);
         let locked = world.attacking == Some(id);
-        if !self.gate && limit > 0.0 && world.selected == Some(id) && away > limit {
+        self.was_near |= away <= limit;
+        if !self.gate && limit > 0.0 && self.was_near && world.selected == Some(id) && away > limit
+        {
             return self.leave(
                 ship,
                 "beyond the ignore distance",
@@ -2267,14 +2274,21 @@ mod tests {
     }
 
     #[test]
-    fn ignore_npc_distance_counts_once_the_npc_is_locked() {
+    fn ignore_npc_distance_counts_once_the_npc_was_near_and_locked() {
         let (mut world, mut profile) = world();
         profile.npc_killer.ignore_npc_distance = 500;
         let mut killer = NpcKiller::new(1);
         killer.tick(&world, &profile, 0, &mut Orders::default());
+        // Locked (the game kept the lock through a repair) but never near yet: flown back to.
         world.selected = Some(1);
         killer.tick(&world, &profile, 100, &mut Orders::default());
-        assert_eq!(killer.blacklist.get(&1), Some(&(100 + SHORT_BLACKLIST)));
+        assert_eq!((killer.target, killer.blacklist.get(&1)), (Some(1), None));
+        // Near once, then beyond the distance (it ran): dropped.
+        profile.npc_killer.ignore_npc_distance = 20_000;
+        killer.tick(&world, &profile, 200, &mut Orders::default());
+        profile.npc_killer.ignore_npc_distance = 500;
+        killer.tick(&world, &profile, 300, &mut Orders::default());
+        assert_eq!(killer.blacklist.get(&1), Some(&(300 + SHORT_BLACKLIST)));
     }
 
     #[test]
