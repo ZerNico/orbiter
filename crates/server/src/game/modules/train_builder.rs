@@ -1439,7 +1439,7 @@ impl TrainBuilder {
     fn quest_lines(world: &World) -> Vec<String> {
         (world.quests.values())
             .flat_map(|q| {
-                conditions_view(q)
+                conditions_view(q, world.faction())
                     .into_iter()
                     .filter(|c| c.goal > 0)
                     .map(move |c| {

@@ -302,11 +302,11 @@ impl Fleet {
             }
             Err(error) => {
                 tracing::warn!(account = %id, "connecting failed: {error}");
-                if live.lost_since.is_some() {
-                    // Down or unreachable it tries on; a refusal needs the user in the end.
-                    let refused =
-                        !matches!(error, LoginError::Maintenance | LoginError::Network(_));
-                    self.reconnect(&mut state, id, error.to_string(), refused);
+                // Down or unreachable it tries on; a refusal needs the user in the end. A bot
+                // to run tries on from its first sign-in too (the network not up yet at boot).
+                let down = matches!(error, LoginError::Maintenance | LoginError::Network(_));
+                if live.lost_since.is_some() || (live.running && down) {
+                    self.reconnect(&mut state, id, error.to_string(), !down);
                     return;
                 }
                 live.status = Status::Offline;

@@ -2732,7 +2732,8 @@ mod tests {
         port
     }
 
-    /// Signs in without a network: password "wrong" is rejected, anything else works; a saved
+    /// Signs in without a network: password "wrong" is rejected, "offline" can't reach the
+    /// website, anything else works; a saved
     /// session "old" has expired.
     fn fake(args: SignInArgs) -> Pin<Box<dyn Future<Output = SignedIn> + Send>> {
         let SignInArgs {
@@ -2756,6 +2757,9 @@ mod tests {
                 return Ok((dosid, session));
             }
             match login {
+                Login::Password { password, .. } if password == "offline" => {
+                    Err(LoginError::Network("dns error".into()))
+                }
                 Login::Password { password, .. } if password == "wrong" => {
                     Err(LoginError::Rejected {
                         code: Some("1".into()),
@@ -4361,6 +4365,22 @@ mod tests {
         let account = settled(&fleet, &id).await;
         assert_eq!(account.status, AccountStatus::Offline);
         assert!(account.problem.unwrap().contains("rejected"));
+    }
+
+    #[tokio::test]
+    async fn a_bot_to_run_tries_on_when_its_first_sign_in_cant_reach_the_game() {
+        let dir = TestDir::new();
+        let fleet = fleet_at(&dir).await;
+        let id = create(&fleet, password(Some("offline"), AccountOptions::default()));
+        fleet.call(Call::StartAccount { id: id.clone() }).unwrap();
+        let account = until_some("the sign-in to fail", || {
+            Some(view(&fleet, &id)).filter(|a| a.problem.is_some())
+        })
+        .await;
+        assert_eq!(account.status, AccountStatus::Connecting);
+        assert!(account.problem.unwrap().contains("dns error"));
+        let live = &fleet.state.lock().unwrap().live[&id];
+        assert!(live.running && live.task.is_some());
     }
 
     #[tokio::test]

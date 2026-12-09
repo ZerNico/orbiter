@@ -830,12 +830,16 @@ fn views_of(world: &World, q: &Quest) -> QuestView {
         status: "running".into(),
         selected: world.quest_privileged == Some(q.id),
         workable: workable(q),
-        conditions: conditions_view(q),
+        conditions: conditions_view(q, world.faction()),
     }
 }
 
-/// A quest's conditions for the UI (time limits in words).
-pub fn conditions_view(q: &Quest) -> Vec<QuestConditionView> {
+/// A quest's conditions for the UI (time limits in words, a map type as the company's map).
+pub fn conditions_view(q: &Quest, faction: i32) -> Vec<QuestConditionView> {
+    let map_type = |c: &QuestCondition| -> Option<String> {
+        let m: u32 = c.matches.first()?.trim().parse().ok()?;
+        (faction > 0).then(|| format!("Visit {}", map_name(faction_map(m, faction))))
+    };
     (q.conditions.values())
         .filter(|c| c.kind != C::QUESTCASE)
         .map(|c| match c.kind {
@@ -850,7 +854,10 @@ pub fn conditions_view(q: &Quest) -> Vec<QuestConditionView> {
                 done: c.completed,
             },
             _ => QuestConditionView {
-                what: describe(c),
+                what: (c.kind == C::VISIT_MAP_TYPE)
+                    .then(|| map_type(c))
+                    .flatten()
+                    .unwrap_or_else(|| describe(c)),
                 progress: c.progress,
                 goal: c.goal,
                 done: c.completed,
@@ -875,7 +882,7 @@ pub fn views(world: &World) -> Vec<QuestView> {
         "Free period",
     ];
     const STATUS: [&str; 5] = ["locked", "available", "running", "completed", "disabled"];
-    let conditions = conditions_view;
+    let conditions = |q| conditions_view(q, world.faction());
     let kind = |k: i16| TYPES.get(k as usize).unwrap_or(&"Other").to_string();
     let running = (world.quests.values()).map(|q| QuestView {
         kind: kind(q.kind),
@@ -1007,6 +1014,9 @@ pub struct QuestModule {
     /// again (`revisit`) for the chain's next, or to take it anew.
     events_held: BTreeSet<i32>,
     revisit: bool,
+    /// Event quests on offer a visit was made for: one still on offer after (the server didn't
+    /// hand it out) is no reason for another visit, only taken on the next look.
+    events_tried: BTreeSet<i32>,
     /// Only these quests (the Urgent quest, a Train Builder step): no other worked, none selected
     /// in the HUD, none taken at the giver.
     pub only: Option<BTreeSet<i32>>,
@@ -1041,6 +1051,7 @@ impl QuestModule {
             visited_at: None,
             events_held: BTreeSet::new(),
             revisit: true,
+            events_tried: BTreeSet::new(),
             only: None,
             killer: NpcKiller::new(seed.rotate_left(3)),
             push_map: None,
@@ -1206,6 +1217,7 @@ impl QuestModule {
             .collect();
         if self.events_held.iter().any(|id| !held.contains(id)) {
             self.revisit = true;
+            self.events_tried.clear();
         }
         self.events_held = held;
     }
@@ -1237,7 +1249,7 @@ impl QuestModule {
             .collect();
         if p.take_events {
             let events: Vec<i32> = events_on_offer(world)
-                .filter(|id| !wanted.contains(id))
+                .filter(|id| !wanted.contains(id) && !self.events_tried.contains(id))
                 .collect();
             wanted.extend(events);
         }
@@ -1421,6 +1433,7 @@ impl Module for QuestModule {
         self.note_events(world);
         if let Some(wanted) = self.giver_due(world, profile, now) {
             (self.visited_at, self.revisit) = (Some(now), false);
+            self.events_tried.extend(events_on_offer(world));
             if wanted.is_empty() {
                 tracing::info!("quest: to the quest giver for event quests");
             } else {
@@ -1834,6 +1847,11 @@ mod tests {
         assert!(workable(&q));
         assert_eq!(route(&q, 1), [2, 3, 4]);
         assert_eq!(route(&q, 3), [10, 11, 12]);
+        let shown = Vec::from_iter(conditions_view(&q, 3).into_iter().map(|c| c.what));
+        assert_eq!(
+            shown,
+            ["Visit 3-2", "Visit 3-3", "Visit 3-4", "Within 3 min"]
+        );
         // On 1-1 with a kill quest held too: the trip first, x-2, then x-3.
         let mut world = world_on(1);
         world.quests = BTreeMap::from([(7, kill(7, "2", None)), (506587, q)]);
@@ -1894,6 +1912,35 @@ mod tests {
         let mut orders = Orders::default();
         module.tick(&world, &profile, 200_000, &mut orders);
         assert!(!orders.visit_quest_giver);
+    }
+
+    #[test]
+    fn an_event_quest_the_server_wont_hand_out_isnt_visited_for_again() {
+        use crate::game::world::QuestSlim;
+        let mut world = world_on(1);
+        let slim = QuestSlim {
+            kind: EVENT,
+            min_level: 6,
+            status: 1,
+        };
+        world.quest_list = BTreeMap::from([(506950, slim)]);
+        let mut profile = Profile::default();
+        profile.quest.take_events = true;
+        let mut module = QuestModule::new(1);
+        let visits = |module: &mut QuestModule, world: &World, now| {
+            let mut orders = Orders::default();
+            module.tick(world, &profile, now, &mut orders);
+            orders.visit_quest_giver
+        };
+        assert!(visits(&mut module, &world, 0));
+        // Still on offer after the visit: not visited for again, 15 min on or later.
+        assert!(!visits(&mut module, &world, 1_000_000));
+        assert!(!visits(&mut module, &world, 3_000_000));
+        // A held event quest over: a look again a minute on, the refused one tried there too.
+        world.quests.insert(506587, trip(506587));
+        assert!(!visits(&mut module, &world, 3_100_000));
+        world.quests.remove(&506587);
+        assert!(visits(&mut module, &world, 3_200_000));
     }
 
     #[test]

@@ -2,7 +2,7 @@
 //! home map, to the giver's station until the server says it's in range (or 100 near), then
 //! the giver opened (`MapAssetActivationRequest` with `QuestGiverApproachedRequest`), once per
 //! visit. There the server lists every quest; what an available one asks for is asked, one a
-//! second (as a player looks through them), and the Quest module's quests to take are taken,
+//! second (as a player looks through them; for the Quest module only its quests to take), and the Quest module's quests to take are taken,
 //! 2 s apart, while there are slots, best fit first (see [`pick`]). Asked for by hand (the account's Quests tab: it stays 2
 //! min, for quests to be taken by hand) or by the Quest module (it leaves once done).
 
@@ -189,9 +189,14 @@ impl QuestGiver {
         let take = pick(world, &ticked, &self.taken);
         let slots = world.quest_slots.is_none_or(|n| n > 0);
         let take = take.filter(|_| slots);
+        // What a quest asks for: by hand every one on offer (for the Quests tab); for the Quest
+        // module only the ticked ones, so it's off again in seconds (a timed quest just taken runs).
         let info = (world.quest_list.iter())
             .find(|(id, q)| {
-                q.status == 1 && !world.quest_infos.contains_key(id) && !self.asked.contains(id)
+                q.status == 1
+                    && (self.manual || ticked.contains(id))
+                    && !world.quest_infos.contains_key(id)
+                    && !self.asked.contains(id)
             })
             .map(|(&id, _)| id);
         if let Some(id) = take.filter(|_| now >= self.last + ACCEPT_GAP) {
@@ -359,6 +364,50 @@ mod tests {
             taken.insert(want);
         }
         assert_eq!(pick(&world, &ticked, &taken), None);
+    }
+
+    #[test]
+    fn the_quest_modules_visit_asks_about_no_quest_it_wont_take_but_one_by_hand_does() {
+        use crate::game::world::{QuestSlim, Station};
+        let mut world = world();
+        let giver = Station {
+            kind: "questgiver".into(),
+            available: true,
+            instant_repairs: None,
+            name: String::new(),
+            faction: 2,
+            clan_id: 0,
+            clan_friend: None,
+            x: 20080,
+            y: 2000,
+        };
+        world.stations.insert(9, giver);
+        for id in [20, 21, 22] {
+            let slim = QuestSlim {
+                kind: 2,
+                min_level: 1,
+                status: 1,
+            };
+            world.quest_list.insert(id, slim);
+        }
+        let atlas = Atlas::known();
+        let asks = |orders: &Orders| {
+            (orders.requests.iter())
+                .filter(|m| matches!(m, Message::QuestInfoRequest(_)))
+                .count()
+        };
+        // The Quest module's (nothing ticked here): opened, then off once settled.
+        let mut giver = QuestGiver::default();
+        giver.visit(1000, false);
+        let (free, orders) = tick(&mut giver, &world, &atlas, 1000);
+        assert!(!free && orders.quest_giver == Some(9));
+        let (free, orders) = tick(&mut giver, &world, &atlas, 1000 + SETTLE);
+        assert!(free && asks(&orders) == 0 && !giver.visiting());
+        // By hand: every quest on offer is asked about.
+        giver.visit(20_000, true);
+        tick(&mut giver, &world, &atlas, 20_000);
+        let (free, orders) = tick(&mut giver, &world, &atlas, 20_000 + SETTLE);
+        assert!(!free && asks(&orders) == 1);
     }
 
     #[test]
