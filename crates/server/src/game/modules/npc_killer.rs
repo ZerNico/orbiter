@@ -1480,7 +1480,13 @@ impl NpcKiller {
                         if !open(areas, q, size) {
                             continue;
                         }
-                        let s = big(q);
+                        // In firing range first (by an NPC at the map's edge most are not).
+                        let s = big(q)
+                            - if dist(q, n) <= FIRE_RANGE - 150.0 {
+                                0.0
+                            } else {
+                                1e6
+                            };
                         if best.is_none_or(|(bs, _, _)| s > bs) {
                             best = Some((s, q, b - a));
                         }
@@ -2283,6 +2289,37 @@ mod tests {
             .kill = false;
         killer.tick(&world, &profile, 600, &mut Orders::default());
         assert_eq!(killer.target, Some(1));
+    }
+
+    #[test]
+    fn an_npc_just_off_the_map_is_circled_from_inside_in_firing_range() {
+        // An Ice Meteoroid at x -26, by the left edge; the ship comes from the right.
+        let (mut world, profile) = world();
+        spawn(
+            &mut world,
+            ShipCreateCommand {
+                userId: 9,
+                userName: "<=< Ice Meteoroid >=>".into(),
+                npc: true,
+                x: -26,
+                y: 12_183,
+                ..Default::default()
+            },
+        );
+        let size = world.size();
+        let npc = world.ships[&9].clone();
+        let mut killer = NpcKiller::new(1);
+        let mut at = (700, 12_000);
+        for t in 0..20u64 {
+            world.hero.as_mut().unwrap().motion = Motion::still(at.0, at.1);
+            let mut orders = Orders::default();
+            killer.orbit(&world, &profile, &[], &npc, 560.0, t * 300, &mut orders);
+            let to = orders.move_to.unwrap();
+            assert!(to.0 >= 300 && to.1 <= size.1 - 300, "{to:?} off the map");
+            let away = distance(to, (-26, 12_183));
+            assert!(away <= FIRE_RANGE - 150.0, "{to:?} {away} out of range");
+            at = to;
+        }
     }
 
     #[test]
