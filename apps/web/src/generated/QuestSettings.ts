@@ -17,4 +17,9 @@ onlyTaken: boolean,
 /**
  * Event quests on offer are taken too, so an event's chain goes on without its ids.
  */
-takeEvents: boolean, push: PushQuestSettings, };
+takeEvents: boolean, 
+/**
+ * NPCs that don't spawn regularly (an event's) are located with the P.E.T.'s Enemy Locator:
+ * it's taken out for it, the ship flies to its pings.
+ */
+petLocator: boolean, push: PushQuestSettings, };

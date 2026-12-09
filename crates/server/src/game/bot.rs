@@ -438,6 +438,11 @@ pub trait Module: Send {
     fn pet_enabled(&self, _world: &World) -> Option<bool> {
         None
     }
+    /// An NPC (its id) for the P.E.T.'s Enemy Locator to find (the Quest module's); read ahead of
+    /// each tick.
+    fn pet_locate(&self, _world: &World, _profile: &Profile) -> Option<i32> {
+        None
+    }
     /// On its gate's map: the safety, travel and the like leave the ship to it there.
     fn in_gate(&self, _world: &World) -> bool {
         false
@@ -753,6 +758,7 @@ pub fn tick(
     crew.pet.out = crew.pvp_helper.take_engaged() || crew.pvp_defense.pet_out();
     crew.pet.away = module.pet_away(world) || (crew.travel.take_travelling() && !crew.pet.out);
     crew.pet.enabled = module.pet_enabled(world);
+    crew.pet.locate = module.pet_locate(world, profile);
     crew.pet.tick(world, profile, now, &mut orders);
     crew.group.manage(world, profile, now, &mut orders);
     crew.calendar.tick(world, profile, now, &mut orders);
@@ -1675,6 +1681,12 @@ fn pet_message(order: PetOrder) -> Message {
                 .ok()
                 .map(|gear| Box::new(PetGearTypeModule { typeValue: gear })),
             optParam: 0,
+        }),
+        PetOrder::Locate(npc) => Message::PetGearActivationRequest(PetGearActivationRequest {
+            gearTypeToActivate: Some(Box::new(PetGearTypeModule {
+                typeValue: PetGearType::ENEMY_LOCATOR,
+            })),
+            optParam: npc,
         }),
         other => Message::PetRequest(PetRequest {
             petRequestType: match other {

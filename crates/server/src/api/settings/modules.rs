@@ -172,6 +172,9 @@ pub struct QuestSettings {
     pub only_taken: bool,
     /// Event quests on offer are taken too, so an event's chain goes on without its ids.
     pub take_events: bool,
+    /// NPCs that don't spawn regularly (an event's) are located with the P.E.T.'s Enemy Locator:
+    /// it's taken out for it, the ship flies to its pings.
+    pub pet_locator: bool,
     pub push: PushQuestSettings,
 }
 
@@ -211,6 +214,7 @@ impl Default for QuestSettings {
             take: Vec::new(),
             only_taken: false,
             take_events: false,
+            pet_locator: false,
             push: PushQuestSettings::default(),
         }
     }

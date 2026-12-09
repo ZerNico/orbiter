@@ -8,8 +8,8 @@ use crate::game::geometry::distance;
 use crate::game::world::effect;
 use crate::game::world::{Ms, World, due};
 use gear::{
-    COMBO_GUARD, COMBO_REPAIR, COMBO_REPAIR_COOLDOWN, GUARD, HP_LINK, HP_LINK_COOLDOWN, PASSIVE,
-    REPAIR,
+    COMBO_GUARD, COMBO_REPAIR, COMBO_REPAIR_COOLDOWN, ENEMY_LOCATOR, GUARD, HP_LINK,
+    HP_LINK_COOLDOWN, PASSIVE, REPAIR,
 };
 
 /// The P.E.T.'s gears by id.
@@ -17,6 +17,7 @@ pub mod gear {
     pub const PASSIVE: i16 = 1;
     pub const GUARD: i16 = 2;
     pub const LOOTER: i16 = 4;
+    pub const ENEMY_LOCATOR: i16 = 6;
     /// The Pet Gear Manager's: REPAIR, COMBO_SHIP_REPAIR, HP_LINK.
     pub const REPAIR: i16 = 9;
     pub const COMBO_REPAIR: i16 = 11;
@@ -67,6 +68,8 @@ const MAX_LAUNCHES: u32 = 10;
 const REPAIR_GAP: Ms = 5000;
 const FUEL_GAP: Ms = 10_000;
 const GEAR_GAP: Ms = 1500;
+/// The Enemy Locator's list of what it finds awaited this long once the gears are known.
+const TARGETS_WAIT: Ms = 20_000;
 /// No gears known this long, it's put away and launched again for the server to send them, this
 /// many times at most.
 const GEARS_MISSING: Ms = 5000;
@@ -88,6 +91,8 @@ pub enum PetOrder {
     Repair,
     BuyFuel,
     Gear(i16),
+    /// The Enemy Locator on, finding this NPC (its id).
+    Locate(i16),
 }
 
 #[derive(Default)]
@@ -114,6 +119,13 @@ pub struct PetKeeper {
     pub away: bool,
     /// Kept out whatever the page says (the PvP Helper).
     pub out: bool,
+    /// An NPC (its id) to find with the Enemy Locator, the module's; read ahead of each tick.
+    pub locate: Option<i32>,
+    /// The NPC the locator was set to; those it can't find (no gear, not on its list), and
+    /// since when its list is awaited.
+    locating: Option<i32>,
+    unlocatable: std::collections::BTreeSet<i32>,
+    targets_since: Option<Ms>,
     /// The module has it out (true) or in (false), whatever the page says (Fiesta in its gate,
     /// Plutus outside the open gauntlet).
     pub enabled: Option<bool>,
@@ -126,7 +138,10 @@ impl PetKeeper {
         // The Palladium module has the P.E.T. out or not, on its gear.
         let palladium = profile.module == crate::api::ModuleKind::Palladium;
         let settings = &profile.pet;
-        let (enabled, gear) = if self.away || self.enabled.is_some() {
+        let locate = (self.locate).filter(|t| !self.unlocatable.contains(t));
+        let (enabled, gear) = if locate.is_some() && !self.away {
+            (true, ENEMY_LOCATOR)
+        } else if self.away || self.enabled.is_some() {
             (self.enabled == Some(true) && !self.away, settings.gear)
         } else if palladium {
             (profile.palladium.use_pet, profile.palladium.pet_gear)
@@ -141,6 +156,7 @@ impl PetKeeper {
         }
         if !pet.active {
             self.gear = None;
+            self.locating = None;
         }
         self.was_active = pet.active;
         let since = |at: Option<Ms>| at.map_or(Ms::MAX, |at| now.saturating_sub(at));
@@ -201,6 +217,11 @@ impl PetKeeper {
             return;
         }
         self.missing_since = None;
+        if let Some(target) = locate {
+            self.locate_tick(world, target, now, orders);
+            return;
+        }
+        self.targets_since = None;
         // HP-Link on: nothing replaces it for a while.
         let me = world.hero_id().unwrap_or(0);
         let linked = [me, pet.id].iter().any(|id| {
@@ -237,6 +258,42 @@ impl PetKeeper {
             self.gear_at = Some(now);
             self.gear = Some(want);
             orders.pet.push(PetOrder::Gear(want));
+        }
+    }
+
+    /// The Enemy Locator set to `target`: once its list says it can find it (a while for the list,
+    /// else given up, as without the gear).
+    fn locate_tick(&mut self, world: &World, target: i32, now: Ms, orders: &mut Orders) {
+        let pet = &world.pet;
+        let give_up = |me: &mut Self, why: String| {
+            tracing::info!("pet: can't locate NPC {target}: {why}");
+            me.unlocatable.insert(target);
+            me.targets_since = None;
+        };
+        if !pet.gears.contains_key(&ENEMY_LOCATOR) {
+            return give_up(self, "no Enemy Locator gear".into());
+        }
+        let Some(targets) = pet.locator_targets.get(&ENEMY_LOCATOR) else {
+            let since = *self.targets_since.get_or_insert(now);
+            if now >= since + TARGETS_WAIT {
+                give_up(self, "the locator's list didn't come".into());
+            }
+            return;
+        };
+        if !targets.contains(&target) {
+            return give_up(self, format!("not on the locator's list {targets:?}"));
+        }
+        let on = self.current(world) == Some(ENEMY_LOCATOR) && self.locating == Some(target);
+        let gap = self
+            .gear_at
+            .is_none_or(|at| now.saturating_sub(at) >= GEAR_GAP);
+        if !on
+            && gap
+            && let Ok(param) = i16::try_from(target)
+        {
+            self.gear_at = Some(now);
+            (self.gear, self.locating) = (Some(ENEMY_LOCATOR), Some(target));
+            orders.pet.push(PetOrder::Locate(param));
         }
     }
 
@@ -400,6 +457,74 @@ mod tests {
         assert_eq!(tick(&mut keeper, &world, 3000), [PetOrder::Repair]);
         assert!(tick(&mut keeper, &world, 7000).is_empty());
         assert_eq!(tick(&mut keeper, &world, 8001), [PetOrder::Repair]);
+    }
+
+    #[test]
+    fn a_located_npc_takes_it_out_with_the_enemy_locator_if_on_its_list() {
+        // The P.E.T. off on the page: out for locating all the same.
+        let profile = Profile::default();
+        let mut world = with_hero(ShipInitializationCommand {
+            userId: 7,
+            ..Default::default()
+        });
+        world.apply(
+            &Message::PetInitializationCommand(PetInitializationCommand {
+                hasPet: true,
+                hasFuel: true,
+                petIsAlive: true,
+            }),
+            0,
+        );
+        let mut keeper = PetKeeper {
+            locate: Some(54),
+            ..PetKeeper::default()
+        };
+        let tick = |keeper: &mut PetKeeper, world: &World, now| {
+            let mut orders = Orders::default();
+            keeper.tick(world, &profile, now, &mut orders);
+            orders.pet
+        };
+        assert_eq!(tick(&mut keeper, &world, 0), [PetOrder::Launch]);
+        world.apply(
+            &Message::PetHeroActivationCommand(PetHeroActivationCommand {
+                ownerId: 7,
+                petId: 70,
+                ..Default::default()
+            }),
+            1000,
+        );
+        let locator = || {
+            Some(Box::new(PetGearTypeModule {
+                typeValue: PetGearType::ENEMY_LOCATOR,
+            }))
+        };
+        world.apply(
+            &Message::PetGearAddCommand(PetGearAddCommand {
+                gearType: locator(),
+                ..Default::default()
+            }),
+            1000,
+        );
+        // Its list awaited; then set to the Ice Meteoroid (54), once.
+        assert!(tick(&mut keeper, &world, 1000).is_empty());
+        world.apply(
+            &Message::PetLocatorGearInitializationCommand(PetLocatorGearInitializationCommand {
+                locatorType: locator(),
+                possibleTargetValues: vec![1, 54],
+            }),
+            1500,
+        );
+        assert_eq!(tick(&mut keeper, &world, 2000), [PetOrder::Locate(54)]);
+        world.pet.gear = Some(ENEMY_LOCATOR);
+        assert!(tick(&mut keeper, &world, 5000).is_empty());
+        // One not on its list: given up, the P.E.T. put away (off on the page).
+        keeper.locate = Some(56);
+        assert!(tick(&mut keeper, &world, 10_000).is_empty());
+        assert!(keeper.unlocatable.contains(&56));
+        assert_eq!(
+            tick(&mut keeper, &world, 20_000),
+            [PetOrder::Gear(PASSIVE), PetOrder::PutAway]
+        );
     }
 
     #[test]

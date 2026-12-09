@@ -453,6 +453,8 @@ export const INFO = {
     "Work only the missions ticked to take below (and, with Take event quests, the event missions). Other missions the account holds are left alone.",
   "quest.takeEvents":
     "Take the event missions the quest giver offers, so an event's mission chain goes on by itself, each next mission taken once the last is done or failed.",
+  "quest.petLocator":
+    "Find NPCs that only an event spawns (the Ice Meteoroid, say) with the P.E.T.'s Enemy Locator: the P.E.T. is taken out for it even with the P.E.T. off, and the ship flies to where it points. Needs the Enemy Locator gear.",
   "quest.push.enabled":
     'Work the missions that ask for players to be shot ("push" missions), using the settings below, meant for your own helper account, brought to the map the bot is on. Off leaves those missions alone: without a helper to shoot, one would hold the module on that mission for good.',
   "quest.push.playersTag": PLAYERS_TO_KILL(""),

@@ -57,6 +57,7 @@ export function Quest({
     ["showStatus", "Show quest status on bot window", "quest.showStatus"],
     ["onlyTaken", "Only work the quests to take", "quest.onlyTaken"],
     ["takeEvents", "Take event quests", "quest.takeEvents"],
+    ["petLocator", "Locate event NPCs with P.E.T.", "quest.petLocator"],
   ] as const;
   return (
     <Section title="Quest Module">

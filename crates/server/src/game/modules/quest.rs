@@ -55,6 +55,8 @@ const EXPLORE_STAY: Ms = 90_000;
 /// (an event's few meteoroids may be all shot), the next nearest is gone to.
 const SEARCH_STAY: Ms = 180_000;
 const EMPTY_FOR: Ms = 900_000;
+/// A P.E.T. locator ping this fresh says one is on the map.
+const PING_FRESH: Ms = 15_000;
 
 /// `game.xml`'s NPC names, by the id quests name them by. Bundled: the client ships `game.xml`
 /// in its install (`xml_assets_all.bundle`) and never downloads it at runtime; `pnpm
@@ -1120,7 +1122,8 @@ impl QuestModule {
             return;
         };
         let kill = &self.targets.kill;
-        let seen = (world.ships.values()).any(|s| s.npc && kill.contains(&bare(&s.name)));
+        let pinged = (world.locator).is_some_and(|(_, _, at)| now.saturating_sub(at) < PING_FRESH);
+        let seen = pinged || (world.ships.values()).any(|s| s.npc && kill.contains(&bare(&s.name)));
         match self.unseen {
             _ if kill.is_empty() || seen => self.unseen = Some((here, now)),
             Some((map, since)) if map == here => {
@@ -1560,6 +1563,29 @@ impl Module for QuestModule {
             self.farmed = Some(respect);
         }
         self.farm.tick(world, profile, now, orders);
+        // Located by the P.E.T. and none in sight: to where it points.
+        let ping = (world.locator).filter(|&(_, _, at)| now.saturating_sub(at) < PING_FRESH);
+        if let Some((x, y, _)) = ping.filter(|_| self.pet_locate(world, profile).is_some()) {
+            let kill = &self.targets.kill;
+            let seen = (world.ships.values()).any(|s| s.npc && kill.contains(&bare(&s.name)));
+            if !seen {
+                orders.move_to = Some((x, y));
+            }
+        }
+    }
+
+    /// With "Locate event NPCs with P.E.T." (its own page only), the lead quest's NPC no map
+    /// spawns regularly (an event's): for the Enemy Locator.
+    fn pet_locate(&self, world: &World, profile: &Profile) -> Option<i32> {
+        if self.host.is_some() || !profile.quest.pet_locator {
+            return None;
+        }
+        let q = world.quests.get(&self.quest?)?;
+        (q.conditions.values())
+            .filter(|c| c.open() && shoot_type(c.kind))
+            .flat_map(npc_ids)
+            .filter(|id| NPC_NAMES.get(*id).is_some_and(|n| !regular(n)))
+            .find_map(|id| id.trim().parse().ok())
     }
 
     fn status(&self, profile: &Profile) -> Option<String> {
@@ -2055,6 +2081,39 @@ mod tests {
         world.ships.clear();
         assert_eq!(module.travel(&world, &profile, &atlas, 290_000), Some(3));
         assert_eq!(module.travel(&world, &profile, &atlas, 301_000), Some(4));
+    }
+
+    #[test]
+    fn an_event_npc_is_located_with_the_pet_and_flown_to() {
+        let mut world = world_on(3);
+        let mut c = condition(1, C::DAMAGE_NPCS, &["1", "54", "0"], vec![]);
+        c.goal = 600_000;
+        world.quests = BTreeMap::from([
+            (
+                7,
+                Quest {
+                    id: 7,
+                    ..quest(vec![c])
+                },
+            ),
+            (8, kill(8, "1", None)),
+        ]);
+        let (mut profile, atlas) = (Profile::default(), Atlas::known());
+        let mut module = QuestModule::new(1);
+        module.travel(&world, &profile, &atlas, 0);
+        assert_eq!(module.lead(), Some(7));
+        // Off: not located. On: the Ice Meteoroid (54), no Streuner (a regular NPC).
+        assert_eq!(module.pet_locate(&world, &profile), None);
+        profile.quest.pet_locator = true;
+        assert_eq!(module.pet_locate(&world, &profile), Some(54));
+        module.quest = Some(8);
+        assert_eq!(module.pet_locate(&world, &profile), None);
+        module.quest = Some(7);
+        // A ping, none in sight: there.
+        world.locator = Some((5000, 6000, 900));
+        let mut orders = Orders::default();
+        module.tick(&world, &profile, 1000, &mut orders);
+        assert_eq!(orders.move_to, Some((5000, 6000)));
     }
 
     #[test]

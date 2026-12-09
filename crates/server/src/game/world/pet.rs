@@ -93,6 +93,14 @@ impl World {
                 self.pet.gear = select.gearType.as_ref().map(|g| g.typeValue as i16);
             }
             Message::PetGearLocatorUpdate(ping) => self.locator = Some((ping.x, ping.y, now)),
+            Message::PetLocatorGearInitializationCommand(init) => {
+                if let Some(gear) = &init.locatorType {
+                    let gear = gear.typeValue as i16;
+                    let targets = init.possibleTargetValues.clone();
+                    tracing::info!("pet: locator {gear} can find {targets:?}");
+                    self.pet.locator_targets.insert(gear, targets);
+                }
+            }
             _ => {}
         }
     }
@@ -126,4 +134,7 @@ pub struct Pet {
     pub loot: String,
     /// Where it flies, while out (its moves come like a ship's).
     pub motion: Option<super::Motion>,
+    /// What each locator gear can find (`PetLocatorGearInitializationCommand`): NPC ids for the
+    /// Enemy Locator.
+    pub locator_targets: BTreeMap<i16, Vec<i32>>,
 }
