@@ -3151,6 +3151,13 @@ mod view_tests {
         );
 
         assert_eq!(view.pet_locator, Some(MapPoint { x: 300, y: 400 }));
+        // A negative one: none in range, no ping.
+        let mut none = world.clone();
+        none.apply(
+            &Message::PetGearLocatorUpdate(PetGearLocatorUpdate { x: -1, y: -1 }),
+            0,
+        );
+        assert_eq!(none.locator, None);
         assert_eq!(view.log[0].age_ms, 1000);
 
         // Over, gone.

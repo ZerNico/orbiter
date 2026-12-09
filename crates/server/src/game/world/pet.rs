@@ -92,7 +92,10 @@ impl World {
             Message::PetGearSelectCommand(select) => {
                 self.pet.gear = select.gearType.as_ref().map(|g| g.typeValue as i16);
             }
-            Message::PetGearLocatorUpdate(ping) => self.locator = Some((ping.x, ping.y, now)),
+            // Negative: none of the NPC in the locator's range (no place to go to).
+            Message::PetGearLocatorUpdate(ping) => {
+                self.locator = (ping.x >= 0 && ping.y >= 0).then_some((ping.x, ping.y, now));
+            }
             Message::PetLocatorGearInitializationCommand(init) => {
                 if let Some(gear) = &init.locatorType {
                     let gear = gear.typeValue as i16;

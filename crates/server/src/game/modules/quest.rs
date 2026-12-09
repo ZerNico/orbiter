@@ -1302,7 +1302,9 @@ impl QuestModule {
     /// new ones (at the start, or an event quest over: a minute after the last visit, not 15).
     fn giver_due(&self, world: &World, profile: &Profile, now: Ms) -> Option<Vec<i32>> {
         let p = page(&self.host, profile);
-        let looking = p.take_events && self.revisit;
+        // An event quest held: its chain's next comes once it's over (no look at a start).
+        let chain = (world.quests.values()).any(|q| q.kind == EVENT);
+        let looking = p.take_events && self.revisit && !chain;
         let every = if looking { REVISIT_EVERY } else { VISIT_EVERY };
         if self.only.is_some()
             || world.quest_slots.is_some_and(|n| n <= 0)
@@ -2036,6 +2038,11 @@ mod tests {
         // Still on offer after the visit: not visited for again, 15 min on or later.
         assert!(!visits(&mut module, &world, 1_000_000));
         assert!(!visits(&mut module, &world, 3_000_000));
+        // Started afresh (the offer not known yet) with an event quest held: no look.
+        let mut fresh = QuestModule::new(1);
+        let mut restarted = world_on(1);
+        restarted.quests.insert(506587, trip(506587));
+        assert!(!visits(&mut fresh, &restarted, 3_050_000));
         // A held event quest over: a look again a minute on, the refused one tried there too.
         world.quests.insert(506587, trip(506587));
         assert!(!visits(&mut module, &world, 3_100_000));
