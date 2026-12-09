@@ -1825,9 +1825,22 @@ pub struct AutoLoadout {
     /// the roster's read times), and whether worn. The same read isn't judged (and logged) again
     /// every tick, as on the way to the dock.
     verdict: Option<(Read, bool)>,
+    /// Moves the game refused [`STRIKES`] times (ship, config, row, items): items it won't take
+    /// there. They don't make a fit "not worn" again (a trip to the dock after every jump).
+    refused: BTreeSet<(i64, usize, &'static str, Vec<i64>)>,
 }
 
 impl AutoLoadout {
+    /// The moves still open to `want`, but those refused before.
+    fn open(&self, want: &Want, world: &World, eq: &Equipment) -> Vec<Step> {
+        let mut open = steps(want, world, eq, false);
+        open.retain(|s| {
+            let key = (eq.ship, s.config, s.row, s.items.clone());
+            !self.refused.contains(&key)
+        });
+        open
+    }
+
     /// A new connection: a run on it is over (the fit's asked for again).
     pub fn joined(&mut self) {
         self.relooks = 0;
@@ -1889,7 +1902,7 @@ impl AutoLoadout {
             return Some(worn);
         }
         let (want, _) = plan.resolve(world, eq);
-        let open = steps(&want, world, eq, false);
+        let open = self.open(&want, world, eq);
         self.verdict = Some((read, open.is_empty()));
         if let Some(first) = open.first() {
             tracing::info!(
@@ -1941,7 +1954,7 @@ impl AutoLoadout {
         want.hash(&mut h);
         let fit = h.finish();
         let judged = self.judged.replace(fit) == Some(fit);
-        if !judged && !steps(&want, world, eq, false).is_empty() {
+        if !judged && !self.open(&want, world, eq).is_empty() {
             // Logged every time (the said line drops repeats): each one may cost a trip.
             tracing::info!(
                 "auto loadout: better gear for '{}': applying it again",
@@ -2648,6 +2661,7 @@ impl AutoLoadout {
                 );
                 run.short
                     .push(format!("{:?} ({}, refused: {why})", step.items, step.row));
+                (self.refused).insert((eq.ship, step.config, step.row, step.items.clone()));
                 run.refusals = 0;
                 next(run);
             }
@@ -3562,6 +3576,18 @@ mod tests {
         );
         assert!(l.run.is_none() || l.run.as_ref().unwrap().stage != Stage::Rollback);
         assert!(l.applied.is_some());
+        // On another game server (a jump), the refused lasers don't make the fit "not worn".
+        l.joined();
+        let plan = Plan {
+            template: &t,
+            swap: false,
+            ctx: PVP,
+            others: false,
+        };
+        let eq = world.equipment.clone().unwrap();
+        let (want, _) = plan.resolve(&world, &eq);
+        assert!(!steps(&want, &world, &eq, false).is_empty());
+        assert!(l.open(&want, &world, &eq).is_empty());
     }
 
     #[test]
