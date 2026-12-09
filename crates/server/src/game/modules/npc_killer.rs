@@ -68,6 +68,8 @@ const STUCK: Ms = 3000;
 const STUCK_GIVE_UP: Ms = 10_000;
 /// How long a given up NPC is left alone.
 const SHORT_BLACKLIST: Ms = 5000;
+/// Not looked for a target this long: the ship was away (safety had it).
+const AWAY_GAP: Ms = 2000;
 const LONG_BLACKLIST: Ms = 20_000;
 /// Reachable: the hero can get this near it.
 const REACHABLE: f64 = 500.0;
@@ -268,6 +270,9 @@ pub struct NpcKiller {
     /// The target was within the ignore distance since picked: only then does going beyond it
     /// drop it (it ran), not while flown back to (a lock the game kept through a repair).
     was_near: bool,
+    /// When it last looked for a target: a gap (safety had the ship) and the target is flown
+    /// back to afresh.
+    acquired_at: Option<Ms>,
     /// Since when it's fired at the target in range without the attack ever starting.
     unanswered_since: Option<Ms>,
     /// The attack on the target ran at some point (a fleeing NPC drops it, and it isn't a
@@ -339,6 +344,7 @@ impl NpcKiller {
             provoked: HashMap::new(),
             stuck_since: None,
             was_near: false,
+            acquired_at: None,
             unanswered_since: None,
             ran: false,
             refire: false,
@@ -403,6 +409,12 @@ impl NpcKiller {
     ) -> Option<i32> {
         let hero = world.hero.as_ref()?;
         self.blacklist.retain(|_, until| now < *until);
+        // Back after a while away (a repair, a flight): the target is flown back to, not dropped
+        // for being beyond the ignore distance it was near before.
+        if self.acquired_at.is_some_and(|at| now > at + AWAY_GAP) {
+            self.was_near = false;
+        }
+        self.acquired_at = Some(now);
         for ship in world.ships.values() {
             if ship.npc && ship.fires_at(hero.user_id) {
                 self.provoked.insert(ship.user_id, now);
@@ -2287,8 +2299,15 @@ mod tests {
         profile.npc_killer.ignore_npc_distance = 20_000;
         killer.tick(&world, &profile, 200, &mut Orders::default());
         profile.npc_killer.ignore_npc_distance = 500;
-        killer.tick(&world, &profile, 300, &mut Orders::default());
-        assert_eq!(killer.blacklist.get(&1), Some(&(300 + SHORT_BLACKLIST)));
+        // Away a while first (a repair: no ticks): flown back to, not dropped.
+        killer.tick(&world, &profile, 2_500, &mut Orders::default());
+        assert_eq!((killer.target, killer.blacklist.get(&1)), (Some(1), None));
+        // Near again, then beyond: dropped.
+        profile.npc_killer.ignore_npc_distance = 20_000;
+        killer.tick(&world, &profile, 2_600, &mut Orders::default());
+        profile.npc_killer.ignore_npc_distance = 500;
+        killer.tick(&world, &profile, 2_700, &mut Orders::default());
+        assert_eq!(killer.blacklist.get(&1), Some(&(2_700 + SHORT_BLACKLIST)));
     }
 
     #[test]
