@@ -51,6 +51,10 @@ const VISIT_EVERY: Ms = 900_000;
 const REVISIT_EVERY: Ms = 60_000;
 /// Looking for NPCs no map is known for: this long on each map tried.
 const EXPLORE_STAY: Ms = 90_000;
+/// On a map its NPCs spawn on, none of them seen this long: the map counts as empty for a while
+/// (an event's few meteoroids may be all shot), the next nearest is gone to.
+const SEARCH_STAY: Ms = 180_000;
+const EMPTY_FOR: Ms = 900_000;
 
 /// `game.xml`'s NPC names, by the id quests name them by. Bundled: the client ships `game.xml`
 /// in its install (`xml_assets_all.bundle`) and never downloads it at runtime; `pnpm
@@ -987,8 +991,8 @@ fn page<'a>(host: &'a Option<QuestHost>, profile: &'a Profile) -> Page<'a> {
 /// The quests worked and what each still needs: `2001: Lordakia 3/10`.
 fn line(quests: &[&Quest]) -> String {
     let brief = |c: &QuestCondition| {
-        let what = if shoot_type(c.kind) && !c.matches.is_empty() {
-            let names: Vec<String> = (c.matches.iter())
+        let what = if shoot_type(c.kind) && npc_ids(c).next().is_some() {
+            let names: Vec<String> = npc_ids(c)
                 .map(|m| {
                     NPC_NAMES
                         .get(m)
@@ -1036,6 +1040,9 @@ pub struct QuestModule {
     exploring: Option<(u32, Option<Ms>)>,
     explored: BTreeSet<u32>,
     explored_for: BTreeSet<String>,
+    /// On which map since when none of the NPCs to kill was seen; maps found empty, until when.
+    unseen: Option<(u32, Ms)>,
+    empty: BTreeMap<u32, Ms>,
     visited_at: Option<Ms>,
     /// The event quests held when last looked; one gone (done or failed) has the giver looked at
     /// again (`revisit`) for the chain's next, or to take it anew.
@@ -1075,6 +1082,8 @@ impl QuestModule {
             exploring: None,
             explored: BTreeSet::new(),
             explored_for: BTreeSet::new(),
+            unseen: None,
+            empty: BTreeMap::new(),
             visited_at: None,
             events_held: BTreeSet::new(),
             revisit: true,
@@ -1101,6 +1110,42 @@ impl QuestModule {
     fn retarget(&mut self, t: Targets) {
         if self.targets != t {
             (self.targets, self.farmed) = (t, None);
+        }
+    }
+
+    /// None of the NPCs to kill seen on this map for [`SEARCH_STAY`]: it counts as empty for
+    /// [`EMPTY_FOR`]. One seen starts the wait afresh, as does another map.
+    fn note_unseen(&mut self, world: &World, now: Ms) {
+        let Some(here) = world.map_id else {
+            return;
+        };
+        let kill = &self.targets.kill;
+        let seen = (world.ships.values()).any(|s| s.npc && kill.contains(&bare(&s.name)));
+        match self.unseen {
+            _ if kill.is_empty() || seen => self.unseen = Some((here, now)),
+            Some((map, since)) if map == here => {
+                if now >= since + SEARCH_STAY {
+                    tracing::info!("quest: no {kill:?} seen on {} in 3 min", map_name(here));
+                    self.empty.insert(here, now + EMPTY_FOR);
+                    (self.unseen, self.picked_at) = (Some((here, now)), None);
+                }
+            }
+            _ => self.unseen = Some((here, now)),
+        }
+    }
+
+    /// The maps found empty are left out of a need's spawn maps, while others are left.
+    fn skip_empty(&mut self, all: &mut [Need], now: Ms) {
+        self.empty.retain(|_, until| now < *until);
+        for n in all.iter_mut().filter(|n| !n.named) {
+            if let Places::Maps(maps) = &mut n.places {
+                let left: BTreeSet<u32> = (maps.iter().copied())
+                    .filter(|m| !self.empty.contains_key(m))
+                    .collect();
+                if !left.is_empty() {
+                    *maps = left;
+                }
+            }
         }
     }
 
@@ -1329,6 +1374,7 @@ impl Module for QuestModule {
     /// map is known for, else the working map. With none, a push mission, on its map.
     fn travel(&mut self, world: &World, profile: &Profile, atlas: &Atlas, now: Ms) -> Option<u32> {
         self.note_events(world);
+        self.note_unseen(world, now);
         let settings = page(&self.host, profile);
         let respect_working_map = settings.respect_working_map;
         let base = (respect_working_map)
@@ -1392,9 +1438,10 @@ impl Module for QuestModule {
         };
         let fits = |m: u32| fit_maps.is_empty() || fit_maps.contains(&m);
         let pinned = respect_working_map.then_some(base).flatten();
-        let all: Vec<Need> = (field.iter())
+        let mut all: Vec<Need> = (field.iter())
             .flat_map(|q| needs(q, profile, pinned))
             .collect();
+        self.skip_empty(&mut all, now);
         // NPCs no map is known for.
         let lost: BTreeSet<String> = (all.iter())
             .filter(|n| n.places == Places::Maps(BTreeSet::new()))
@@ -1979,10 +2026,35 @@ mod tests {
         assert_eq!(Vec::from_iter(targets(&q).kill), ["ice meteoroid"]);
         assert!(workable(&q));
         assert_eq!(describe(&c), "Damage Ice Meteoroid");
+        assert_eq!(line(&[&q]), "7: Ice Meteoroid 0/70000");
         // Found on x-3 to x-8 and 4-4, 4-5 (3-3 is 11, 3-8 is 28), and no regular NPC.
         let maps = spawns("ice meteoroid");
         assert!(maps.contains(&11) && maps.contains(&28) && maps.contains(&29));
         assert!(!maps.contains(&10) && !regular("<=< Ice Meteoroid >=>"));
+    }
+
+    #[test]
+    fn a_spawn_map_with_none_of_its_npcs_seen_is_left_for_the_next() {
+        // On 1-3 (an Ice Meteoroid map, x-3 to x-8), a damage quest on them.
+        let mut world = world_on(3);
+        let mut c = condition(1, C::DAMAGE_NPCS, &["1", "54", "0"], vec![]);
+        c.goal = 600_000;
+        world.quests = BTreeMap::from([(
+            7,
+            Quest {
+                id: 7,
+                ..quest(vec![c])
+            },
+        )]);
+        let (profile, atlas) = (Profile::default(), Atlas::known());
+        let mut module = QuestModule::new(1);
+        assert_eq!(module.travel(&world, &profile, &atlas, 0), Some(3));
+        // One seen at 2 min: the wait starts afresh; none for 3 min after: off to 1-4.
+        crate::game::testing::npc(&mut world, 50, "<=< Ice Meteoroid >=>", (1000, 1000));
+        assert_eq!(module.travel(&world, &profile, &atlas, 120_000), Some(3));
+        world.ships.clear();
+        assert_eq!(module.travel(&world, &profile, &atlas, 290_000), Some(3));
+        assert_eq!(module.travel(&world, &profile, &atlas, 301_000), Some(4));
     }
 
     #[test]
