@@ -467,9 +467,17 @@ fn targets_of(q: &Quest, keep: &dyn Fn(&QuestCondition) -> bool) -> Targets {
     t
 }
 
+/// The NPC ids a kill or damage condition names: a damage condition's first match is the damage
+/// type (0 any, 1 lasers, 2 rockets…), and no NPC is 0 (`["1", "54", "0"]`: lasers on the Ice
+/// Meteoroid).
+fn npc_ids(c: &QuestCondition) -> impl Iterator<Item = &String> {
+    let skip = usize::from(npc_damage(c.kind));
+    (c.matches.iter().skip(skip)).filter(|id| id.trim() != "0")
+}
+
 /// The NPCs a kill condition names, bare (none: any).
 pub(super) fn kill_names(c: &QuestCondition) -> impl Iterator<Item = String> {
-    (c.matches.iter())
+    npc_ids(c)
         .filter_map(|id| NPC_NAMES.get(id))
         .map(|n| bare(n))
 }
@@ -768,6 +776,9 @@ pub fn describe(c: &QuestCondition) -> String {
     let names = |f: &dyn Fn(&String) -> String| -> String {
         c.matches.iter().map(f).collect::<Vec<_>>().join(", ")
     };
+    let npcs = |f: &dyn Fn(&String) -> String| -> String {
+        npc_ids(c).map(f).collect::<Vec<_>>().join(", ")
+    };
     let npc = |m: &String| {
         NPC_NAMES
             .get(m)
@@ -789,7 +800,7 @@ pub fn describe(c: &QuestCondition) -> String {
         C::KILL | C::KILL_ANY if c.matches.is_empty() => "Kill any NPC".into(),
         C::KILL | C::KILL_ANY => with("Kill", names(&npc)),
         C::KILL_PLAYER | C::KILL_PLAYERS => "Kill players".into(),
-        C::DAMAGE | C::DEAL_DAMAGE | C::DAMAGE_NPCS => with("Damage", names(&npc)),
+        C::DAMAGE | C::DEAL_DAMAGE | C::DAMAGE_NPCS => with("Damage", npcs(&npc)),
         C::COLLECT => with("Collect", names(&ore_name)),
         C::COLLECT_LOOT => with("Collect", names(&loot)),
         C::COLLECT_BONUS_BOX => "Collect bonus boxes".into(),
@@ -1945,8 +1956,8 @@ mod tests {
 
     #[test]
     fn damage_to_named_npcs_is_done_by_shooting_them() {
-        // Deal damage to the Ice Meteoroid (54).
-        let mut c = condition(1, C::DEAL_DAMAGE, &["54"], vec![]);
+        // Laser damage (1) to the Ice Meteoroid (54), the winter chain's: not to Streuners (1).
+        let mut c = condition(1, C::DAMAGE_NPCS, &["1", "54", "0"], vec![]);
         c.goal = 70_000;
         let q = quest(vec![c.clone()]);
         assert_eq!(Vec::from_iter(targets(&q).kill), ["ice meteoroid"]);
