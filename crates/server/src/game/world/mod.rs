@@ -1514,6 +1514,8 @@ impl World {
         self.drawing_fire.clear();
         self.zones.clear();
         self.locator = None;
+        // The Enemy Locator lists the NPCs of the map it's on: sent again for the new one.
+        self.pet.locator_targets.clear();
         self.route = None;
         // A flight there, or a jump through one of its gates, ends with the map; a stay at the
         // dock goes on to the home map.

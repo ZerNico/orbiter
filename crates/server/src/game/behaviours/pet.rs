@@ -124,7 +124,8 @@ pub struct PetKeeper {
     /// The NPC the locator was set to; those it can't find (no gear, not on its list), and
     /// since when its list is awaited.
     locating: Option<i32>,
-    unlocatable: std::collections::BTreeSet<i32>,
+    /// By map: the locator lists only that map's NPCs.
+    unlocatable: std::collections::BTreeSet<(u32, i32)>,
     targets_since: Option<Ms>,
     /// The module has it out (true) or in (false), whatever the page says (Fiesta in its gate,
     /// Plutus outside the open gauntlet).
@@ -138,7 +139,8 @@ impl PetKeeper {
         // The Palladium module has the P.E.T. out or not, on its gear.
         let palladium = profile.module == crate::api::ModuleKind::Palladium;
         let settings = &profile.pet;
-        let locate = (self.locate).filter(|t| !self.unlocatable.contains(t));
+        let map = world.map_id.unwrap_or(0);
+        let locate = (self.locate).filter(|&t| !self.unlocatable.contains(&(map, t)));
         let (enabled, gear) = if locate.is_some() && !self.away {
             (true, ENEMY_LOCATOR)
         } else if self.away || self.enabled.is_some() {
@@ -267,7 +269,7 @@ impl PetKeeper {
         let pet = &world.pet;
         let give_up = |me: &mut Self, why: String| {
             tracing::info!("pet: can't locate NPC {target}: {why}");
-            me.unlocatable.insert(target);
+            me.unlocatable.insert((world.map_id.unwrap_or(0), target));
             me.targets_since = None;
         };
         if !pet.gears.contains_key(&ENEMY_LOCATOR) {
@@ -520,7 +522,7 @@ mod tests {
         // One not on its list: given up, the P.E.T. put away (off on the page).
         keeper.locate = Some(56);
         assert!(tick(&mut keeper, &world, 10_000).is_empty());
-        assert!(keeper.unlocatable.contains(&56));
+        assert!(keeper.unlocatable.contains(&(0, 56)));
         assert_eq!(
             tick(&mut keeper, &world, 20_000),
             [PetOrder::Gear(PASSIVE), PetOrder::PutAway]
