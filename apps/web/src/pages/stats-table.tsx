@@ -53,9 +53,9 @@ function useFavourites(account: AccountView): [string[], (next: string[]) => voi
     if (!profile) return;
     void attempt("Couldn't save the favorites", () =>
       call({
-        type: "UpdateProfile",
+        type: "PatchProfile",
         name: account.profile,
-        profile: { ...profile, favouriteStatItems: next },
+        set: [{ path: ["favouriteStatItems"], value: next }],
       }),
     );
   };

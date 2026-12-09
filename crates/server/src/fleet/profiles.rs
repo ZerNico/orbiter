@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::{Fleet, HoldWhy, PROFILES_FILE, ProfilesFile, State, taken, valid_name};
-use crate::api::{ApiError, FleetEvent, ParsedCondition, Profile, Reply};
+use crate::api::{ApiError, FleetEvent, ParsedCondition, Profile, ProfileSet, Reply};
 use crate::game;
 
 impl Fleet {
@@ -259,6 +259,24 @@ impl Fleet {
         Ok(Reply::UpdateProfile {})
     }
 
+    /// Only `set` changed on the profile as it is now, then saved as UpdateProfile does.
+    pub(super) fn patch_profile(
+        self: &Arc<Self>,
+        state: &mut State,
+        name: String,
+        set: Vec<ProfileSet>,
+    ) -> Result<Reply, ApiError> {
+        let mut value = serde_json::to_value(state.profile(&name)?)
+            .map_err(|e| ApiError::new(format!("Couldn't read profile '{name}': {e}")))?;
+        for s in &set {
+            put(&mut value, &s.path, s.value.clone())?;
+        }
+        let profile: Profile = serde_json::from_value(value)
+            .map_err(|e| ApiError::new(format!("Not a valid change of '{name}': {e}")))?;
+        self.update_profile(state, name, Box::new(profile))?;
+        Ok(Reply::PatchProfile {})
+    }
+
     /// Writes `profiles` to disk, then makes them current and tells the UIs.
     pub(super) fn save_profiles(
         &self,
@@ -267,12 +285,53 @@ impl Fleet {
     ) -> Result<(), ApiError> {
         let file = ProfilesFile { profiles };
         self.write(PROFILES_FILE, "profiles", &file)?;
+        // A changed or new profile's revision up; a removed one's forgotten.
+        for (name, profile) in &file.profiles {
+            if state.profiles.get(name) != Some(profile) {
+                *state.profile_revisions.entry(name.clone()).or_default() += 1;
+            }
+        }
+        (state.profile_revisions).retain(|name, _| file.profiles.contains_key(name));
         state.profiles = file.profiles;
         let _ = self.emit(FleetEvent::Profiles {
             profiles: state.named_profiles(),
         });
         Ok(())
     }
+}
+
+/// `value` put at `path` in `into`: object keys (a missing one added), list indexes.
+fn put(
+    into: &mut serde_json::Value,
+    path: &[String],
+    value: serde_json::Value,
+) -> Result<(), ApiError> {
+    let bad = || ApiError::new(format!("No setting at {}", path.join(".")));
+    let Some((last, parents)) = path.split_last() else {
+        return Err(bad());
+    };
+    let mut at = into;
+    for key in parents {
+        at = match at {
+            serde_json::Value::Object(map) => map.get_mut(key).ok_or_else(bad)?,
+            serde_json::Value::Array(list) => {
+                let i: usize = key.parse().map_err(|_| bad())?;
+                list.get_mut(i).ok_or_else(bad)?
+            }
+            _ => return Err(bad()),
+        };
+    }
+    match at {
+        serde_json::Value::Object(map) => {
+            map.insert(last.clone(), value);
+        }
+        serde_json::Value::Array(list) => {
+            let i: usize = last.parse().map_err(|_| bad())?;
+            *list.get_mut(i).ok_or_else(bad)? = value;
+        }
+        _ => return Err(bad()),
+    }
+    Ok(())
 }
 
 /// `name` trimmed, if it's fit for a new profile: not empty, not too long, not taken.

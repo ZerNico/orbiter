@@ -159,6 +159,8 @@ struct State {
     /// The account groups, in their order.
     groups: Vec<AccountGroup>,
     profiles: BTreeMap<String, Profile>,
+    /// Each profile's revision (see `NamedProfile::revision`).
+    profile_revisions: BTreeMap<String, u64>,
     /// Where the jump gates lead, learned by every account's jumps.
     atlas: Arc<game::atlas::Atlas>,
     /// The quests seen, by id: what they ask for, as far as known; their titles.
@@ -596,6 +598,7 @@ impl Fleet {
                 accounts: file.accounts,
                 groups,
                 profiles,
+                profile_revisions: BTreeMap::new(),
                 atlas: Arc::new(atlas),
                 quests,
                 quest_text,
@@ -1062,7 +1065,20 @@ impl Fleet {
             Call::EventAction { id, event, action } => {
                 self.event_action(&mut state, id, event, action)
             }
-            Call::UpdateProfile { name, profile } => self.update_profile(&mut state, name, profile),
+            Call::UpdateProfile {
+                name,
+                profile,
+                revision,
+            } => {
+                let now = state.profile_revisions.get(&name).copied().unwrap_or(0);
+                if revision.is_some_and(|r| r != now) {
+                    return Err(ApiError::new(format!(
+                        "Profile '{name}' was changed elsewhere meanwhile: reload it"
+                    )));
+                }
+                self.update_profile(&mut state, name, profile)
+            }
+            Call::PatchProfile { name, set } => self.patch_profile(&mut state, name, set),
         }
     }
 
@@ -2229,7 +2245,9 @@ impl State {
     }
 
     fn named_profiles(&self) -> Vec<NamedProfile> {
+        let revision = |name: &str| self.profile_revisions.get(name).copied().unwrap_or(0);
         named(&self.profiles, |name, profile| NamedProfile {
+            revision: revision(&name),
             name,
             profile,
         })
@@ -3434,6 +3452,7 @@ mod tests {
         call(Call::UpdateProfile {
             name: DEFAULT_PROFILE.into(),
             profile: Box::new(wide.clone()),
+            revision: None,
         })
         .unwrap();
         call(Call::CreateProfile {
@@ -3511,6 +3530,7 @@ mod tests {
         call(Call::UpdateProfile {
             name: "main".into(),
             profile: Box::new(wide.clone()),
+            revision: None,
         })
         .unwrap();
         let boxes = fleet.state.lock().unwrap().profiles["main"]
@@ -3596,6 +3616,7 @@ mod tests {
             fleet.call(Call::UpdateProfile {
                 name: DEFAULT_PROFILE.into(),
                 profile: Box::new(profile.clone()),
+                revision: None,
             })
         };
         update(&profile).unwrap();
@@ -3642,6 +3663,7 @@ mod tests {
                 .call(Call::UpdateProfile {
                     name: DEFAULT_PROFILE.into(),
                     profile: Box::new(profile.clone()),
+                    revision: None,
                 })
                 .unwrap();
         };
@@ -4357,6 +4379,69 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_patch_changes_only_its_settings_and_a_stale_full_save_is_refused() {
+        let dir = TestDir::new();
+        let fleet = fleet_at(&dir).await;
+        let named = |fleet: &Fleet| {
+            let state = fleet.state.lock().unwrap();
+            let p = (state.named_profiles().into_iter())
+                .find(|p| p.name == DEFAULT_PROFILE)
+                .unwrap();
+            (p.profile, p.revision)
+        };
+        let (old, rev) = named(&fleet);
+        // A patch (one setting, and an NPC row whose name has dots) leaves the rest.
+        let set = |path: &[&str], value: serde_json::Value| crate::api::ProfileSet {
+            path: path.iter().map(|s| s.to_string()).collect(),
+            value,
+        };
+        fleet
+            .call(Call::PatchProfile {
+                name: DEFAULT_PROFILE.into(),
+                set: vec![
+                    set(&["autoCpu", "enabled"], serde_json::json!(true)),
+                    set(
+                        &["npcKiller", "npcs", "..::{ Boss Sibelon }::.."],
+                        serde_json::to_value(crate::api::NpcRow {
+                            radius: 570,
+                            ..crate::api::NpcRow::default()
+                        })
+                        .unwrap(),
+                    ),
+                ],
+            })
+            .unwrap();
+        let (now, after) = named(&fleet);
+        assert!(now.auto_cpu.enabled && after > rev);
+        assert_eq!(now.npc_killer.npcs["..::{ Boss Sibelon }::.."].radius, 570);
+        assert_eq!(now.roaming, old.roaming);
+        // A full save based on the old revision: refused, the patch kept.
+        let stale = fleet.call(Call::UpdateProfile {
+            name: DEFAULT_PROFILE.into(),
+            profile: Box::new(old.clone()),
+            revision: Some(rev),
+        });
+        assert!(stale.is_err_and(|e| e.message.contains("changed elsewhere")));
+        assert!(named(&fleet).0.auto_cpu.enabled);
+        // On the current one: saved. A setting that isn't there: refused.
+        fleet
+            .call(Call::UpdateProfile {
+                name: DEFAULT_PROFILE.into(),
+                profile: Box::new(old),
+                revision: Some(after),
+            })
+            .unwrap();
+        assert!(
+            fleet
+                .call(Call::PatchProfile {
+                    name: DEFAULT_PROFILE.into(),
+                    set: vec![set(&["noSuch", "thing"], serde_json::json!(1))],
+                })
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
     async fn a_failed_login_says_why() {
         let dir = TestDir::new();
         let fleet = fleet_at(&dir).await;
@@ -4917,6 +5002,7 @@ mod tests {
             .call(Call::UpdateProfile {
                 name: DEFAULT_PROFILE.into(),
                 profile: Box::new(profile),
+                revision: None,
             })
             .unwrap();
         let modules = shown(&mut events);
@@ -4943,6 +5029,7 @@ mod tests {
             .call(Call::UpdateProfile {
                 name: DEFAULT_PROFILE.into(),
                 profile: Box::new(profile),
+                revision: None,
             })
             .unwrap();
         let scheduled = || fleet.state.lock().unwrap().scheduled.contains_key(&id);

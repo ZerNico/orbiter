@@ -14,6 +14,20 @@ use crate::api::{
 pub struct NamedProfile {
     pub name: String,
     pub profile: Profile,
+    /// Bumped on every change (since the server started): an UpdateProfile based on an older
+    /// one is refused, so a stale copy doesn't undo newer changes.
+    #[ts(type = "number")]
+    pub revision: u64,
+}
+
+/// One setting of a profile changed by PatchProfile: its path (object keys, list indexes as
+/// numbers in text) and its new value.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[ts(export)]
+pub struct ProfileSet {
+    pub path: Vec<String>,
+    #[ts(type = "unknown")]
+    pub value: serde_json::Value,
 }
 
 /// An account as the UI sees it, in summary: the game and the stats only as the fleet's list

@@ -33,6 +33,8 @@ import { dataSource } from "./data-source";
 import { useKeptScroll } from "./side-list";
 import type { AccountView } from "../generated/AccountView";
 import type { Profile } from "../generated/Profile";
+import type { ProfileSet } from "../generated/ProfileSet";
+import { profileChanges } from "./profile-changes";
 import { Button, buttonClass } from "../ui/button";
 import {
   backdrop,
@@ -142,14 +144,20 @@ function Body({ accountId }: { accountId: string | undefined }) {
     setSaves({ saving: 0, failed: null });
   }
 
-  // The last profile sent and how many saves are still under way: a change made meanwhile builds
-  // on it, not on the server's older copy, so quick edits don't undo each other.
-  const sent = useRef<{ name: string; profile: Profile; pending: number } | null>(null);
+  // The last profile sent (and its changes) and how many saves are still under way: a change made
+  // meanwhile builds on it, not on the server's older copy, so quick edits don't undo each other.
+  const sent = useRef<{
+    name: string;
+    profile: Profile;
+    set: ProfileSet[];
+    pending: number;
+  } | null>(null);
 
-  /** Sends the newest profile; a failure stays in the header until a later save gets through. */
-  function send(to: string, next: Profile) {
+  /** Sends only the settings changed, so this window's copy doesn't undo changes made elsewhere;
+   * a failure stays in the header until a later save gets through. */
+  function send(to: string, next: Profile, set: ProfileSet[]) {
     setSaves((s) => ({ ...s, saving: s.saving + 1 }));
-    call({ type: "UpdateProfile", name: to, profile: next }).then(
+    call({ type: "PatchProfile", name: to, set }).then(
       () => {
         if (sent.current?.name === to) sent.current.pending -= 1;
         setSaves((s) => ({
@@ -171,17 +179,20 @@ function Body({ accountId }: { accountId: string | undefined }) {
   function save(change: (profile: Profile) => Profile) {
     if (!name || !profile) return;
     const inFlight = sent.current?.name === name && sent.current.pending > 0;
-    const next = change(inFlight && sent.current ? sent.current.profile : profile);
+    const base = inFlight && sent.current ? sent.current.profile : profile;
+    const next = change(base);
+    const set = profileChanges(base, next);
+    if (set.length === 0) return;
     const pending = (inFlight && sent.current ? sent.current.pending : 0) + 1;
-    sent.current = { name, profile: next, pending };
-    send(name, next);
+    sent.current = { name, profile: next, set, pending };
+    send(name, next, set);
   }
 
   function retry() {
     const last = sent.current;
     if (!last) return;
     last.pending += 1;
-    send(last.name, last.profile);
+    send(last.name, last.profile, last.set);
   }
 
   const users = accounts.filter((a) => a.profile === name);

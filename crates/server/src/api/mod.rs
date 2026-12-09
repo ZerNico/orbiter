@@ -322,10 +322,19 @@ pub enum Call {
         id: String,
         kind: RuleKind,
     },
-    /// Saves a profile's settings; running bots use them from their next tick.
+    /// Saves a profile's settings; running bots use them from their next tick. With `revision`,
+    /// refused when the profile changed since (a stale copy).
     UpdateProfile {
         name: String,
         profile: Box<Profile>,
+        #[serde(default)]
+        #[ts(optional, type = "number")]
+        revision: Option<u64>,
+    },
+    /// Changes only these settings of a profile, the rest as they are now.
+    PatchProfile {
+        name: String,
+        set: Vec<ProfileSet>,
     },
     /// A new loadout template; its name not taken.
     CreateLoadout {
@@ -485,6 +494,7 @@ pub enum Reply {
     RenameProfile {},
     DeleteProfile {},
     UpdateProfile {},
+    PatchProfile {},
     SaveSchedule {},
     RenameSchedule {},
     DeleteSchedule {},
