@@ -1355,7 +1355,8 @@ impl QuestModule {
     fn giver_due(&self, world: &World, profile: &Profile, now: Ms) -> Option<Vec<i32>> {
         let p = page(&self.host, profile);
         // An event quest held: its chain's next comes once it's over (no look at a start).
-        let chain = (world.quests.values()).any(|q| q.kind == EVENT);
+        // (One it can't work, on a gate's maps, is no chain: its timer may never run.)
+        let chain = (world.quests.values()).any(|q| q.kind == EVENT && travelable(q));
         let looking = p.take_events && self.revisit && !chain;
         // None held and nothing to work: a look every 15 min for the chain's next (one may come
         // on offer later, or the list came too late on the last visit).
@@ -2102,7 +2103,21 @@ mod tests {
         chain.conditions.retain(|&id, _| id == 3);
         world.quest_infos.insert(516597, chain);
         assert_eq!(Vec::from_iter(events_to_take(&world)), [516597]);
-        // Held anyway (taken before): left alone, not led with.
+        // Held anyway (taken before): no chain going on, so the giver is still looked at.
+        let mut held = world.clone();
+        held.quests.insert(506950, {
+            let mut q = world.quest_infos[&506950].clone();
+            q.kind = EVENT;
+            q
+        });
+        held.quest_list.clear();
+        let mut looks = QuestModule::new(1);
+        let mut on = Profile::default();
+        on.quest.take_events = true;
+        let mut orders = Orders::default();
+        looks.tick(&held, &on, 0, &mut orders);
+        assert!(orders.visit_quest_giver);
+        // …and it's left alone, not led with.
         let mut profile = Profile::default();
         (profile.quest.take_events, profile.quest.only_taken) = (true, true);
         let mut birthday = world.quest_infos[&506950].clone();
