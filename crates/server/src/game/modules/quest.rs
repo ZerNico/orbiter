@@ -428,8 +428,9 @@ fn summoner(name: &str) -> Option<(&'static str, i32)> {
         .map(|&(_, s, id)| (s, id))
 }
 
-/// A row's priority added for a summoner: those wanted themselves first.
-const SUMMONER_PRIORITY: i32 = 10;
+/// A row's priority added for a summoner: those wanted themselves first, even with the
+/// summoner the current target (its bonus is 20 at most, see the NPC killer's `best`).
+const SUMMONER_PRIORITY: i32 = 30;
 
 impl Targets {
     /// Something to go for.
@@ -2159,7 +2160,9 @@ mod tests {
             rows(&profile, ship, None)
         };
         let (icy, meteoroid) = (row("<=< Icy >=>"), row("<=< Ice Meteoroid >=>"));
-        assert!(icy.kill && meteoroid.kill && meteoroid.priority > icy.priority);
+        // More apart than the NPC killer's bonus for its current target (20 at most), so a
+        // wounded meteoroid being shot doesn't keep it from the Icy.
+        assert!(icy.kill && meteoroid.kill && meteoroid.priority - icy.priority > 20);
         // A damage quest on the meteoroid too: it's wanted for itself, no summoner.
         let mut d = condition(1, C::DAMAGE_NPCS, &["1", "54", "0"], vec![]);
         d.goal = 600_000;
