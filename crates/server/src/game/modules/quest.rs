@@ -49,6 +49,8 @@ const ENEMY_MAP: usize = 1000;
 const VISIT_EVERY: Ms = 900_000;
 /// Looking for an event chain's next quest: at most this often.
 const REVISIT_EVERY: Ms = 60_000;
+/// An event quest it can't work asked to be cancelled again after this long.
+const CANCEL_AGAIN: Ms = 60_000;
 /// Looking for NPCs no map is known for: this long on each map tried.
 const EXPLORE_STAY: Ms = 90_000;
 /// On a map its NPCs spawn on, none of them seen this long: the map counts as empty for a while
@@ -1105,6 +1107,9 @@ pub struct QuestModule {
     /// Event quests on offer a visit was made for: one still on offer after (the server didn't
     /// hand it out) is no reason for another visit, only taken on the next look.
     events_tried: BTreeSet<i32>,
+    /// Event quests held it can't work, cancelled (when last asked): the game holds one event
+    /// quest at a time, so such a one keeps the chain's next from being taken.
+    cancelled: BTreeMap<i32, Ms>,
     /// Only these quests (the Urgent quest, a Train Builder step): no other worked, none selected
     /// in the HUD, none taken at the giver.
     pub only: Option<BTreeSet<i32>>,
@@ -1142,6 +1147,7 @@ impl QuestModule {
             events_held: BTreeSet::new(),
             revisit: true,
             events_tried: BTreeSet::new(),
+            cancelled: BTreeMap::new(),
             only: None,
             killer: NpcKiller::new(seed.rotate_left(3)),
             push_map: None,
@@ -1567,6 +1573,21 @@ impl Module for QuestModule {
     }
 
     fn tick(&mut self, world: &World, profile: &Profile, now: Ms, orders: &mut Orders) {
+        // An event quest held that can't be worked (on a gate's maps): given up, as the game
+        // holds one event quest at a time and the chain's next can't be taken meanwhile.
+        if page(&self.host, profile).take_events && self.only.is_none() {
+            let stuck = (world.quests.values()).find(|q| q.kind == EVENT && !travelable(q));
+            if let Some(q) = stuck
+                && due(self.cancelled.get(&q.id).copied(), CANCEL_AGAIN, now)
+            {
+                tracing::info!(
+                    "quest: cancelling event quest {}: its maps can't be reached",
+                    q.id
+                );
+                self.cancelled.insert(q.id, now);
+                orders.request(requests::cancel_quest(q.id));
+            }
+        }
         // Quests to take that may be on offer, and room for them: to the quest giver.
         self.note_events(world);
         if let Some(wanted) = self.giver_due(world, profile, now) {
@@ -2117,6 +2138,16 @@ mod tests {
         let mut orders = Orders::default();
         looks.tick(&held, &on, 0, &mut orders);
         assert!(orders.visit_quest_giver);
+        // …and it's cancelled (the game holds one event quest at a time), once a minute at most.
+        let cancels = |orders: &Orders| {
+            (orders.requests.iter())
+                .filter(|m| matches!(m, orbiter_protocol::Message::QuestCancelRequest(r) if r.questId == 506950))
+                .count()
+        };
+        assert_eq!(cancels(&orders), 1);
+        let mut orders = Orders::default();
+        looks.tick(&held, &on, 30_000, &mut orders);
+        assert_eq!(cancels(&orders), 0);
         // …and it's left alone, not led with.
         let mut profile = Profile::default();
         (profile.quest.take_events, profile.quest.only_taken) = (true, true);
