@@ -657,12 +657,21 @@ impl Safety {
         let hero = world.hero.as_ref()?;
         if world.map_id == Some(far.from) {
             if far.back {
+                self.far_side = None;
+                self.reset();
+                // Already up (repaired over there): done, not off to the repair place again
+                // (through the same portal, over and over).
+                let safety = &profile.safety;
+                let up = hero.hull_share() >= fraction(safety.repair_hp_until_percent)
+                    && hero.shield_share() >= fraction(safety.refill_shield_to_percent);
+                if up {
+                    tracing::info!("safety: Returned to map {} - repaired", map_name(far.from));
+                    return None;
+                }
                 tracing::info!(
                     "safety: Returned to map {} - finishing the repair",
                     map_name(far.from)
                 );
-                self.far_side = None;
-                self.reset();
                 self.escape = Escaping::Repair;
                 self.last_tick = Some(now);
                 return None;
@@ -2097,12 +2106,10 @@ mod tests {
         assert!(!safety.tick(&world, &profile, 9000, &mut Orders::default()));
         assert_eq!(safety.returning(), Some(900));
         assert_eq!(safety.mode(&profile), Some(profile.configs.run));
-        // Back, it finishes at a place there and settles 3 s before letting go.
+        // Back, repaired over there: done at once (a place there would be the portal again).
         world.map_id = Some(900);
-        assert!(!safety.tick(&world, &profile, 9500, &mut Orders::default()));
+        assert!(safety.tick(&world, &profile, 9500, &mut Orders::default()));
         assert_eq!(safety.returning(), None);
-        assert!(!safety.tick(&world, &profile, 12_499, &mut Orders::default()));
-        assert!(safety.tick(&world, &profile, 12_500, &mut Orders::default()));
     }
 
     #[test]
@@ -2186,6 +2193,40 @@ mod tests {
         set_hp(&mut world, 900, 3000);
         assert!(!safety.tick(&world, &profile, 3000, &mut Orders::default()));
         assert_eq!(safety.returning(), Some(900));
+    }
+
+    #[test]
+    fn back_from_a_repair_on_the_far_side_it_isnt_sent_over_again() {
+        // Low hull, the place a portal to repair on its far side.
+        let mut world = world(300);
+        world.map_id = Some(900);
+        world.hero.as_mut().unwrap().motion = Motion::still(2000, 1000);
+        let mut profile = Profile::default();
+        profile.safety_places.insert(
+            900,
+            vec![SafetyPlace {
+                kind: PlaceKind::Portal,
+                x: 2000,
+                y: 1000,
+                run_mode: RunMode::Always,
+                jump_mode: JumpMode::AlwaysOtherSide,
+            }],
+        );
+        let mut safety = Safety::new(1);
+        let mut orders = Orders::default();
+        safety.tick(&world, &profile, 0, &mut orders);
+        assert!(orders.jump);
+        // Repaired over there: back.
+        world.map_id = Some(901);
+        set_hp(&mut world, 1000, 1000);
+        safety.tick(&world, &profile, 2000, &mut Orders::default());
+        assert_eq!(safety.returning(), Some(900));
+        // Back, already up: done, not through the portal again.
+        world.map_id = Some(900);
+        let mut orders = Orders::default();
+        assert!(safety.tick(&world, &profile, 3000, &mut orders));
+        assert!(!orders.jump);
+        assert_eq!(safety.escaping(), Escaping::None);
     }
 
     #[test]
