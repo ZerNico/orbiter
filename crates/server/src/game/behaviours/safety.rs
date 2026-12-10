@@ -583,6 +583,11 @@ impl Safety {
                 hero.hitpoints_max,
                 now.saturating_sub(self.stall.since) / 60_000
             );
+            // Only the shield not filling (the hull up already): no hold on a hull repair later,
+            // which would otherwise keep any hull from being repaired for 30 min.
+            if hero.hull_share() >= fraction(profile.safety.repair_hp_until_percent) {
+                self.stall.stalled = None;
+            }
             self.reset();
             return true;
         }
@@ -660,10 +665,9 @@ impl Safety {
                 self.far_side = None;
                 self.reset();
                 // Already up (repaired over there): done, not off to the repair place again
-                // (through the same portal, over and over).
-                let safety = &profile.safety;
-                let up = hero.hull_share() >= fraction(safety.repair_hp_until_percent)
-                    && hero.shield_share() >= fraction(safety.refill_shield_to_percent);
+                // (through the same portal, over and over). By the hull: back in the run config,
+                // the shield is that config's, maybe never filled.
+                let up = hero.hull_share() >= fraction(profile.safety.repair_hp_until_percent);
                 if up {
                     tracing::info!("safety: Returned to map {} - repaired", map_name(far.from));
                     return None;
@@ -1555,6 +1559,32 @@ mod tests {
         set_hp(&mut world, 460, 303_000);
         assert!(!tick(&mut safety, &world, &profile, 303_000).0);
         assert_eq!(safety.escaping(), Escaping::Waiting);
+    }
+
+    #[test]
+    fn a_shield_only_stall_doesnt_keep_a_low_hull_from_repairing() {
+        // Repairing (as after coming back from a far side) with the hull full, the shield at 0
+        // and never filling: let go after 5 min…
+        let profile = Profile::default();
+        let mut safety = Safety::new(1);
+        let mut world = world(1000);
+        world.hero.as_mut().unwrap().shield = 0;
+        world.hero.as_mut().unwrap().motion = Motion::still(2000, 1000);
+        safety.escape = Escaping::Repair;
+        // Each return from the far side starts "finishing the repair" again.
+        let mut released = false;
+        for now in (100..300_350).step_by(2000) {
+            if safety.escaping() == Escaping::None {
+                safety.escape = Escaping::Repair;
+            }
+            tick(&mut safety, &world, &profile, now);
+            released |= safety.stall.since > 0 && safety.escaping() == Escaping::None;
+        }
+        assert!(released);
+        // …but a hull hit hard later is repaired, not held off for 30 min.
+        set_hp(&mut world, 300, 310_000);
+        assert!(!tick(&mut safety, &world, &profile, 310_000).0);
+        assert_ne!(safety.escaping(), Escaping::None);
     }
 
     #[test]
