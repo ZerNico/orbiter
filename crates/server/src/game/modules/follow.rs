@@ -368,9 +368,10 @@ impl Follow {
                     &format!("Can't travel to master's map ({to})"),
                 );
             }
-            let dead = !m.active && !m.logged_out;
+            // Not "active" by the panel isn't taken as dead: it's so around every map jump, while
+            // the panel still has the old map. Its place is gone to; a revive moves it anyway.
             let at = seen.unwrap_or(m.at);
-            if m_map == map && !dead && at != (0, 0) {
+            if m_map == map && at != (0, 0) {
                 (self.park, self.parked_why) = (None, None);
                 if distance(here, at) > MASTER_REACH && distance(hero.motion.to, at) > MASTER_REACH
                 {
@@ -404,9 +405,7 @@ impl Follow {
                 }
                 return;
             }
-            why_not = Some(if dead {
-                "the panel has it dead".to_owned()
-            } else if m_map != map {
+            why_not = Some(if m_map != map {
                 format!("the panel has it on {}", map_name(m_map))
             } else {
                 "the panel gives no position".to_owned()
@@ -871,18 +870,16 @@ mod tests {
         follow.tick(&world, &profile, 100, &mut Orders::default());
         let said = follow.status.get().unwrap_or_default().to_owned();
         assert!(said.contains("the panel gives no position"), "{said}");
-        // Dead by the panel: said so.
-        world
-            .group
-            .as_mut()
-            .unwrap()
-            .members
-            .get_mut(&2)
-            .unwrap()
-            .active = false;
-        follow.tick(&world, &profile, 200, &mut Orders::default());
-        let said = follow.status.get().unwrap_or_default().to_owned();
-        assert!(said.contains("the panel has it dead"), "{said}");
+        // Not "active" by the panel (it's so around a map jump) with a place: gone to, not parked.
+        let m = world.group.as_mut().unwrap().members.get_mut(&2).unwrap();
+        (m.active, m.at, m.at_since) = (false, (5000, 5000), 150);
+        let mut orders = Orders::default();
+        follow.tick(&world, &profile, 200, &mut orders);
+        assert_eq!(orders.move_to, Some((5000, 5000)));
+        assert_eq!(
+            follow.status.get(),
+            Some("Moving to master's reported position")
+        );
     }
 
     #[test]
