@@ -30,6 +30,9 @@ const STAY: Ms = 120_000;
 const INFO_GAP: Ms = 1000;
 const ACCEPT_GAP: Ms = 2000;
 const SETTLE: Ms = 5000;
+/// The giver's list not come this long after opening it: opened again; at most this long waited.
+const LIST_AGAIN: Ms = 10_000;
+const LIST_WAIT: Ms = 30_000;
 
 #[derive(Default)]
 pub struct QuestGiver {
@@ -50,6 +53,8 @@ pub struct QuestGiver {
     map: Option<u32>,
     /// The quest the visit is to take (another module's): held already, it's over.
     quest: Option<i32>,
+    /// Opened again, its list not having come.
+    reopened: bool,
 }
 
 impl QuestGiver {
@@ -109,7 +114,7 @@ impl QuestGiver {
     }
 
     fn done(&mut self) {
-        (self.since, self.there, self.manual) = (None, None, false);
+        (self.since, self.there, self.manual, self.reopened) = (None, None, false, false);
         self.said.forget();
         (self.map, self.quest) = (None, None);
         self.asked.clear();
@@ -189,6 +194,16 @@ impl QuestGiver {
         });
         self.say("there: opened it");
         if now < there + SETTLE {
+            return false;
+        }
+        // Its list (the offers) not come since it was opened: waited for, the giver opened again.
+        if world.quest_list_at.is_none_or(|at| at < there) && now < there + LIST_WAIT {
+            if now >= there + LIST_AGAIN && !self.reopened {
+                self.reopened = true;
+                orders.quest_giver = Some(id);
+                tracing::info!("quest giver: its list didn't come, opening it again");
+            }
+            self.say("there: waiting for its list");
             return false;
         }
         // The Quest module's quests to take (with "Take event quests" the event quests on offer
@@ -413,6 +428,8 @@ mod tests {
             };
             world.quest_list.insert(id, slim);
         }
+        // Its list come (after every opening here).
+        world.quest_list_at = Some(1_000_000);
         let atlas = Atlas::known();
         let asks = |orders: &Orders| {
             (orders.requests.iter())
@@ -445,6 +462,41 @@ mod tests {
         tick_on(&mut giver, &world, &quest, &atlas, 20_000);
         let (free, orders) = tick_on(&mut giver, &world, &quest, &atlas, 20_000 + SETTLE);
         assert!(!free && asks(&orders) == 1);
+    }
+
+    #[test]
+    fn a_visit_waits_for_the_givers_list_and_opens_it_again() {
+        use crate::game::world::Station;
+        let mut world = world();
+        let giver = Station {
+            kind: "questgiver".into(),
+            available: true,
+            instant_repairs: None,
+            name: String::new(),
+            faction: 2,
+            clan_id: 0,
+            clan_friend: None,
+            x: 20080,
+            y: 2000,
+        };
+        world.stations.insert(9, giver);
+        let atlas = Atlas::known();
+        let mut giver = QuestGiver::default();
+        giver.visit(1000, false);
+        let (_, orders) = tick(&mut giver, &world, &atlas, 1000);
+        assert_eq!(orders.quest_giver, Some(9));
+        // No list yet: waited for, not done after the 5 s.
+        let (free, _) = tick(&mut giver, &world, &atlas, 1000 + SETTLE);
+        assert!(!free && giver.visiting());
+        // Still none at 10 s: opened again, once.
+        let (_, orders) = tick(&mut giver, &world, &atlas, 1000 + LIST_AGAIN);
+        assert_eq!(orders.quest_giver, Some(9));
+        let (_, orders) = tick(&mut giver, &world, &atlas, 2000 + LIST_AGAIN);
+        assert_eq!(orders.quest_giver, None);
+        // The list comes: done (nothing to take).
+        world.quest_list_at = Some(12_000);
+        let (free, _) = tick(&mut giver, &world, &atlas, 13_000);
+        assert!(free && !giver.visiting());
     }
 
     #[test]

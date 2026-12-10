@@ -266,6 +266,8 @@ pub struct World {
     /// The quest list (`QuestListCommand` and its updates): by id, what can be taken; the
     /// details of those asked about (`QuestInfoCommand`).
     pub quest_list: BTreeMap<i32, QuestSlim>,
+    /// When the last whole list came (`QuestListCommand`): at a giver, its offers.
+    pub quest_list_at: Option<Ms>,
     pub quest_infos: BTreeMap<i32, Quest>,
     /// The quest givers in range (`QuestGiversAvailableCommand`), by asset id; visits to one
     /// asked for by hand.

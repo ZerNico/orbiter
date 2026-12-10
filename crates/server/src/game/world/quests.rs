@@ -109,6 +109,7 @@ impl World {
                     self.quest_list.insert(q.questId, QuestSlim::of(q));
                 }
                 self.quest_slots = Some(list.maxQuests);
+                self.quest_list_at = Some(now);
                 tracing::debug!(
                     "quest list: {} (only starter {}, at most {})",
                     self.quest_list.len(),
