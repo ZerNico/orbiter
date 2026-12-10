@@ -29,6 +29,8 @@ const STAY: Ms = 120_000;
 /// Asking about a quest, and taking one, this often at most; the list awaited this long.
 const INFO_GAP: Ms = 1000;
 const ACCEPT_GAP: Ms = 2000;
+/// A quest asked about, its answer awaited this long at most.
+const INFO_WAIT: Ms = 5000;
 const SETTLE: Ms = 5000;
 /// The giver's list not come this long after opening it: opened again; at most this long waited.
 const LIST_AGAIN: Ms = 10_000;
@@ -253,7 +255,10 @@ impl QuestGiver {
             orders.request(requests::quest_info(id));
             self.last = now;
         }
-        let busy = take.is_some() || info.is_some();
+        // Asked about and not answered yet: waited for (a quest to take may be among them).
+        let awaited = (self.asked.iter()).any(|id| !world.quest_infos.contains_key(id))
+            && now < self.last + INFO_WAIT;
+        let busy = take.is_some() || info.is_some() || awaited;
         let stay = if self.manual { STAY } else { 0 };
         if !busy && now >= there + stay.max(SETTLE) {
             if quest_module {
@@ -568,7 +573,7 @@ mod tests {
             ]
             .into(),
         };
-        world.quest_infos.insert(516597, legion);
+        let read = legion;
         world.quest_list.insert(
             516597,
             QuestSlim {
@@ -606,7 +611,17 @@ mod tests {
         let mut giver = QuestGiver::default();
         giver.visit(1000, false);
         tick_on(&mut giver, &world, &profile, &atlas, 1000);
+        // What it asks not known yet: asked about, and waited for (not done at once).
         let (_, orders) = tick_on(&mut giver, &world, &profile, &atlas, 1000 + SETTLE);
+        assert!(
+            (orders.requests.iter())
+                .any(|m| matches!(m, Message::QuestInfoRequest(r) if r.questId == 516597))
+        );
+        let (free, _) = tick_on(&mut giver, &world, &profile, &atlas, 1100 + SETTLE);
+        assert!(!free && giver.visiting());
+        // The answer comes: taken.
+        world.quest_infos.insert(516597, read);
+        let (_, orders) = tick_on(&mut giver, &world, &profile, &atlas, 3000 + SETTLE);
         let took = orders
             .requests
             .iter()
