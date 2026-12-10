@@ -33,6 +33,8 @@ const SETTLE: Ms = 5000;
 /// The giver's list not come this long after opening it: opened again; at most this long waited.
 const LIST_AGAIN: Ms = 10_000;
 const LIST_WAIT: Ms = 30_000;
+/// After the list came, this long for the rest of it (the offers can come after the running ones).
+const LIST_SETTLE: Ms = 3000;
 
 #[derive(Default)]
 pub struct QuestGiver {
@@ -208,6 +210,9 @@ impl QuestGiver {
             return false;
         }
         self.say("there: reading its offers");
+        if world.quest_list_at.is_some_and(|at| now < at + LIST_SETTLE) {
+            return false;
+        }
         // The Quest module's quests to take (with "Take event quests" the event quests on offer
         // too), available, while there are slots: the best fit.
         // Event quests taken once what they ask is known (one on a gate's map is left), so every
@@ -251,6 +256,21 @@ impl QuestGiver {
         let busy = take.is_some() || info.is_some();
         let stay = if self.manual { STAY } else { 0 };
         if !busy && now >= there + stay.max(SETTLE) {
+            if quest_module {
+                let offered = (world.quest_list.values())
+                    .filter(|q| q.status == 1)
+                    .count();
+                let events: Vec<i32> = super::modules::quest::events_on_offer(world).collect();
+                let unknown: Vec<i32> = (events.iter().copied())
+                    .filter(|id| !world.quest_infos.contains_key(id))
+                    .collect();
+                tracing::info!(
+                    "quest giver: done: {offered} on offer, events {events:?} (not read {unknown:?}), \
+                     to take {ticked:?}, taken {:?}, slots {:?}",
+                    self.taken,
+                    world.quest_slots
+                );
+            }
             self.say("done");
             self.done();
             return true;
@@ -430,8 +450,8 @@ mod tests {
             };
             world.quest_list.insert(id, slim);
         }
-        // Its list come (after every opening here).
-        world.quest_list_at = Some(1_000_000);
+        // Its list come right after each opening here.
+        world.quest_list_at = Some(1001);
         let atlas = Atlas::known();
         let asks = |orders: &Orders| {
             (orders.requests.iter())
@@ -455,12 +475,14 @@ mod tests {
             ..Profile::default()
         };
         giver.visit(10_000, false);
+        world.quest_list_at = Some(10_001);
         tick_on(&mut giver, &world, &train, &atlas, 10_000);
         let (free, orders) = tick_on(&mut giver, &world, &train, &atlas, 10_000 + SETTLE);
         assert!(!free && asks(&orders) == 1);
         // By hand: every quest on offer is asked about.
         let mut giver = QuestGiver::default();
         giver.visit(20_000, true);
+        world.quest_list_at = Some(20_001);
         tick_on(&mut giver, &world, &quest, &atlas, 20_000);
         let (free, orders) = tick_on(&mut giver, &world, &quest, &atlas, 20_000 + SETTLE);
         assert!(!free && asks(&orders) == 1);
@@ -502,9 +524,94 @@ mod tests {
         let (_, orders) = tick(&mut giver, &world, &atlas, 2000 + LIST_AGAIN);
         assert_eq!(orders.quest_giver, None);
         // The list comes: done (nothing to take).
+        // The list comes: a while for the rest of it, then done (nothing to take).
         world.quest_list_at = Some(12_000);
         let (free, _) = tick(&mut giver, &world, &atlas, 13_000);
+        assert!(!free && giver.visiting());
+        let (free, _) = tick(&mut giver, &world, &atlas, 12_000 + LIST_SETTLE);
         assert!(free && !giver.visiting());
+    }
+
+    #[test]
+    fn an_event_chain_step_on_offer_is_taken_with_an_unworkable_event_held() {
+        use crate::game::world::{QuestCondition, QuestSlim, Station};
+        use orbiter_protocol::ConditionType as C;
+        let mut world = world();
+        let giver = Station {
+            kind: "questgiver".into(),
+            available: true,
+            instant_repairs: None,
+            name: String::new(),
+            faction: 2,
+            clan_id: 0,
+            clan_friend: None,
+            x: 20080,
+            y: 2000,
+        };
+        world.stations.insert(9, giver);
+        let cond = |id, kind, m: &[&str], goal| QuestCondition {
+            id,
+            kind,
+            matches: m.iter().map(|s| s.to_string()).collect(),
+            goal,
+            progress: 0,
+            active: true,
+            completed: false,
+            children: vec![],
+        };
+        let legion = Quest {
+            id: 516597,
+            kind: 5,
+            conditions: [
+                (1, cond(1, C::KILL_NPC, &["14"], 25)),
+                (2, cond(2, C::KILL_NPC, &["15"], 3)),
+            ]
+            .into(),
+        };
+        world.quest_infos.insert(516597, legion);
+        world.quest_list.insert(
+            516597,
+            QuestSlim {
+                kind: 5,
+                min_level: 6,
+                status: 1,
+            },
+        );
+        world.quests.insert(
+            117050,
+            Quest {
+                id: 117050,
+                kind: 2,
+                ..Quest::default()
+            },
+        );
+        let mut birthday = Quest {
+            id: 506950,
+            kind: 5,
+            ..Quest::default()
+        };
+        birthday
+            .conditions
+            .insert(1, cond(1, C::ON_MAP, &["495"], 1));
+        world.quests.insert(506950, birthday);
+        world.quest_slots = Some(4);
+        world.quest_list_at = Some(1001);
+        let profile = Profile {
+            module: crate::api::ModuleKind::Quest,
+            ..Profile::default()
+        };
+        let mut profile = profile;
+        profile.quest.take_events = true;
+        let atlas = Atlas::known();
+        let mut giver = QuestGiver::default();
+        giver.visit(1000, false);
+        tick_on(&mut giver, &world, &profile, &atlas, 1000);
+        let (_, orders) = tick_on(&mut giver, &world, &profile, &atlas, 1000 + SETTLE);
+        let took = orders
+            .requests
+            .iter()
+            .any(|m| matches!(m, Message::QuestAcceptRequest(r) if r.questId == 516597));
+        assert!(took, "{:?}", orders.requests);
     }
 
     #[test]
