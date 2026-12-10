@@ -203,12 +203,14 @@ impl QuestGiver {
         let take = pick(world, &ticked, &self.taken);
         let slots = world.quest_slots.is_none_or(|n| n > 0);
         let take = take.filter(|_| slots);
-        // What a quest asks for: by hand every one on offer (for the Quests tab); for the Quest
-        // module only the ticked ones, so it's off again in seconds (a timed quest just taken runs).
+        // What a quest asks for: for the Quest module only the ticked ones, so it's off again in
+        // seconds (a timed quest just taken runs); else every one on offer (the Quests tab, Train
+        // Builder picking its kill quests by what they ask).
+        let quest_module = profile.module == crate::api::ModuleKind::Quest;
         let info = (world.quest_list.iter())
             .find(|(id, q)| {
                 q.status == 1
-                    && (self.manual || ticked.contains(id))
+                    && (self.manual || !quest_module || ticked.contains(id))
                     && !world.quest_infos.contains_key(id)
                     && !self.asked.contains(id)
             })
@@ -289,16 +291,19 @@ mod tests {
     }
 
     fn tick(giver: &mut QuestGiver, world: &World, atlas: &Atlas, now: Ms) -> (bool, Orders) {
+        tick_on(giver, world, &Profile::default(), atlas, now)
+    }
+
+    fn tick_on(
+        giver: &mut QuestGiver,
+        world: &World,
+        profile: &Profile,
+        atlas: &Atlas,
+        now: Ms,
+    ) -> (bool, Orders) {
         let mut orders = Orders::default();
         let mut travel = Travel::new(1);
-        let free = giver.tick(
-            &mut travel,
-            world,
-            &Profile::default(),
-            atlas,
-            now,
-            &mut orders,
-        );
+        let free = giver.tick(&mut travel, world, profile, atlas, now, &mut orders);
         (free, orders)
     }
 
@@ -381,7 +386,7 @@ mod tests {
     }
 
     #[test]
-    fn the_quest_modules_visit_asks_about_no_quest_it_wont_take_but_one_by_hand_does() {
+    fn the_quest_modules_visit_asks_about_no_quest_it_wont_take_but_others_and_by_hand_do() {
         use crate::game::world::{QuestSlim, Station};
         let mut world = world();
         let giver = Station {
@@ -411,16 +416,30 @@ mod tests {
                 .count()
         };
         // The Quest module's (nothing ticked here): opened, then off once settled.
+        let quest = Profile {
+            module: crate::api::ModuleKind::Quest,
+            ..Profile::default()
+        };
         let mut giver = QuestGiver::default();
         giver.visit(1000, false);
-        let (free, orders) = tick(&mut giver, &world, &atlas, 1000);
+        let (free, orders) = tick_on(&mut giver, &world, &quest, &atlas, 1000);
         assert!(!free && orders.quest_giver == Some(9));
-        let (free, orders) = tick(&mut giver, &world, &atlas, 1000 + SETTLE);
+        let (free, orders) = tick_on(&mut giver, &world, &quest, &atlas, 1000 + SETTLE);
         assert!(free && asks(&orders) == 0 && !giver.visiting());
+        // Another module's (Train Builder picks its kill quests by what they ask): asked about.
+        let train = Profile {
+            module: crate::api::ModuleKind::TrainBuilder,
+            ..Profile::default()
+        };
+        giver.visit(10_000, false);
+        tick_on(&mut giver, &world, &train, &atlas, 10_000);
+        let (free, orders) = tick_on(&mut giver, &world, &train, &atlas, 10_000 + SETTLE);
+        assert!(!free && asks(&orders) == 1);
         // By hand: every quest on offer is asked about.
+        let mut giver = QuestGiver::default();
         giver.visit(20_000, true);
-        tick(&mut giver, &world, &atlas, 20_000);
-        let (free, orders) = tick(&mut giver, &world, &atlas, 20_000 + SETTLE);
+        tick_on(&mut giver, &world, &quest, &atlas, 20_000);
+        let (free, orders) = tick_on(&mut giver, &world, &quest, &atlas, 20_000 + SETTLE);
         assert!(!free && asks(&orders) == 1);
     }
 
