@@ -192,8 +192,8 @@ impl QuestGiver {
             orders.quest_giver = Some(id);
             now
         });
-        self.say("there: opened it");
         if now < there + SETTLE {
+            self.say("there: opened it");
             return false;
         }
         // Its list (the offers) not come since it was opened: waited for, the giver opened again.
@@ -201,11 +201,13 @@ impl QuestGiver {
             if now >= there + LIST_AGAIN && !self.reopened {
                 self.reopened = true;
                 orders.quest_giver = Some(id);
+                orders.request(requests::quest_list());
                 tracing::info!("quest giver: its list didn't come, opening it again");
             }
             self.say("there: waiting for its list");
             return false;
         }
+        self.say("there: reading its offers");
         // The Quest module's quests to take (with "Take event quests" the event quests on offer
         // too), available, while there are slots: the best fit.
         // Event quests taken once what they ask is known (one on a gate's map is left), so every
@@ -491,6 +493,12 @@ mod tests {
         // Still none at 10 s: opened again, once.
         let (_, orders) = tick(&mut giver, &world, &atlas, 1000 + LIST_AGAIN);
         assert_eq!(orders.quest_giver, Some(9));
+        assert!(
+            orders
+                .requests
+                .iter()
+                .any(|m| matches!(m, Message::QuestListRequest(_)))
+        );
         let (_, orders) = tick(&mut giver, &world, &atlas, 2000 + LIST_AGAIN);
         assert_eq!(orders.quest_giver, None);
         // The list comes: done (nothing to take).

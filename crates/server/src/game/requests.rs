@@ -47,6 +47,11 @@ pub fn accept_urgent(id: i32) -> Message {
 }
 
 /// What a quest asks for.
+/// The quest list asked for (at a giver: its offers too).
+pub fn quest_list() -> Message {
+    Message::QuestListRequest(QuestListRequest {})
+}
+
 pub fn quest_info(id: i32) -> Message {
     Message::QuestInfoRequest(QuestInfoRequest { questId: id })
 }
