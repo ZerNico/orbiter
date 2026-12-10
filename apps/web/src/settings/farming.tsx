@@ -66,6 +66,14 @@ export function Quest({
           {label}
         </Checkbox>
       ))}
+      <Toggles
+        label="Maps to work on"
+        info="quest.maps"
+        options={MAPS}
+        name={mapName}
+        value={q.maps}
+        onToggle={(m, on) => set((now) => ({ maps: withItem(now.maps, m, on) }))}
+      />
       <SubLabel group>Push quests</SubLabel>
       <Checkbox
         checked={push.enabled}

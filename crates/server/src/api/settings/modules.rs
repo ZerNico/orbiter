@@ -175,6 +175,8 @@ pub struct QuestSettings {
     /// NPCs that don't spawn regularly (an event's) are located with the P.E.T.'s Enemy Locator:
     /// it's taken out for it, the ship flies to its pings.
     pub pet_locator: bool,
+    /// The maps quests are worked on (none: any); a quest naming its map is worked there anyway.
+    pub maps: Vec<u32>,
     pub push: PushQuestSettings,
 }
 
@@ -215,6 +217,7 @@ impl Default for QuestSettings {
             only_taken: false,
             take_events: false,
             pet_locator: false,
+            maps: Vec::new(),
             push: PushQuestSettings::default(),
         }
     }

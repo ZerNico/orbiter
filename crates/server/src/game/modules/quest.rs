@@ -982,7 +982,7 @@ fn page<'a>(host: &'a Option<QuestHost>, profile: &'a Profile) -> Page<'a> {
             push: &profile.quest.push,
             respect_working_map: profile.quest.respect_working_map,
             working_map: profile.working_map,
-            maps: &[],
+            maps: &profile.quest.maps,
             take: &profile.quest.take,
             only_taken: profile.quest.only_taken,
             take_events: profile.quest.take_events,
@@ -2098,6 +2098,27 @@ mod tests {
         world.ships.clear();
         assert_eq!(module.travel(&world, &profile, &atlas, 290_000), Some(3));
         assert_eq!(module.travel(&world, &profile, &atlas, 301_000), Some(4));
+    }
+
+    #[test]
+    fn quests_are_worked_only_on_the_maps_to_work_on() {
+        // On 1-3, an Ice Meteoroid map; only 1-4 ticked: there.
+        let mut world = world_on(3);
+        let mut c = condition(1, C::DAMAGE_NPCS, &["1", "54", "0"], vec![]);
+        c.goal = 600_000;
+        world.quests = BTreeMap::from([(
+            7,
+            Quest {
+                id: 7,
+                ..quest(vec![c])
+            },
+        )]);
+        let (mut profile, atlas) = (Profile::default(), Atlas::known());
+        let mut module = QuestModule::new(1);
+        assert_eq!(module.travel(&world, &profile, &atlas, 0), Some(3));
+        profile.quest.maps = vec![4];
+        let mut module = QuestModule::new(1);
+        assert_eq!(module.travel(&world, &profile, &atlas, 0), Some(4));
     }
 
     #[test]

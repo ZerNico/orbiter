@@ -455,6 +455,8 @@ export const INFO = {
     "Take the event missions the quest giver offers, so an event's mission chain goes on by itself, each next mission taken once the last is done or failed.",
   "quest.petLocator":
     "Find NPCs that only an event spawns (the Ice Meteoroid, say) with the P.E.T.'s Enemy Locator: the P.E.T. is taken out for it even with the P.E.T. off, and the ship flies to where it points. Needs the Enemy Locator gear.",
+  "quest.maps":
+    "The maps the Quest Module may work quests on, the nearest with what a quest needs first. None ticked: any map. A quest that names its map is worked there anyway. Keep event NPC hunts to safer maps (your company's x-3 and x-4, say) instead of the PvP-heavy x-5 to x-8.",
   "quest.push.enabled":
     'Work the missions that ask for players to be shot ("push" missions), using the settings below, meant for your own helper account, brought to the map the bot is on. Off leaves those missions alone: without a helper to shoot, one would hold the module on that mission for good.',
   "quest.push.playersTag": PLAYERS_TO_KILL(""),

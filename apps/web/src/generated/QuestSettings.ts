@@ -22,4 +22,8 @@ takeEvents: boolean,
  * NPCs that don't spawn regularly (an event's) are located with the P.E.T.'s Enemy Locator:
  * it's taken out for it, the ship flies to its pings.
  */
-petLocator: boolean, push: PushQuestSettings, };
+petLocator: boolean, 
+/**
+ * The maps quests are worked on (none: any); a quest naming its map is worked there anyway.
+ */
+maps: Array<number>, push: PushQuestSettings, };

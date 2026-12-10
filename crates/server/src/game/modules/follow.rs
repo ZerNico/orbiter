@@ -103,6 +103,8 @@ pub struct Follow {
     jumped_at: Option<Ms>,
     /// What it's at.
     status: Said,
+    /// Why it last waited at a portal, logged once.
+    parked_why: Option<String>,
 }
 
 /// The master in sight: the set id, else the group leader (followed), only them while either is
@@ -178,6 +180,7 @@ impl Follow {
             portal: None,
             jumped_at: None,
             status: Said::default(),
+            parked_why: None,
         }
     }
 
@@ -340,6 +343,8 @@ impl Follow {
         let here = hero.motion.at(now);
         let panel = panel_master(world, s, me);
         let map = world.map_id.unwrap_or(0);
+        // Why the panel's word didn't lead to the master, for the status.
+        let mut why_not = None;
         if let Some((_, m)) = panel {
             // Seen here since the panel last said where it is: there instead, no reload.
             let seen = self.seen_here(m, now);
@@ -366,7 +371,7 @@ impl Follow {
             let dead = !m.active && !m.logged_out;
             let at = seen.unwrap_or(m.at);
             if m_map == map && !dead && at != (0, 0) {
-                self.park = None;
+                (self.park, self.parked_why) = (None, None);
                 if distance(here, at) > MASTER_REACH && distance(hero.motion.to, at) > MASTER_REACH
                 {
                     orders.move_to = Some(at);
@@ -399,6 +404,13 @@ impl Follow {
                 }
                 return;
             }
+            why_not = Some(if dead {
+                "the panel has it dead".to_owned()
+            } else if m_map != map {
+                format!("the panel has it on {}", map_name(m_map))
+            } else {
+                "the panel gives no position".to_owned()
+            });
         }
         self.missing_since = None;
         if s.keep_at_dead_location
@@ -415,12 +427,16 @@ impl Follow {
                 return;
             }
         }
-        let why = if panel.is_some() {
-            "Master not visible"
-        } else {
-            "No master found"
+        let why = match (panel, &why_not) {
+            (Some(_), Some(reason)) => format!("Master not visible ({reason})"),
+            (Some(_), None) => "Master not visible".to_owned(),
+            (None, _) => "No master found".to_owned(),
         };
-        self.park(world, now, orders, why);
+        if self.parked_why.as_deref() != Some(why.as_str()) {
+            tracing::info!("follow: {why}, waiting at a portal");
+            self.parked_why = Some(why.clone());
+        }
+        self.park(world, now, orders, &why);
     }
 
     /// Waits at the nearest portal (`park`), saying why.
@@ -829,6 +845,44 @@ mod tests {
                 && status.ends_with("), waiting (no portal on this map)"),
             "{status}"
         );
+    }
+
+    #[test]
+    fn waiting_at_a_portal_says_what_the_panel_gave() {
+        // The set master on this map, alive, but the panel gives no place for it.
+        let on = Member {
+            map: 1,
+            active: true,
+            ..Member::default()
+        };
+        let mut world = grouped(1, &[(2, on)]);
+        world.portals.insert(
+            5,
+            crate::game::world::Portal {
+                x: 1500,
+                y: 1500,
+                design: 1,
+            },
+        );
+        let mut profile = Profile::default();
+        profile.follow.master_id = 2;
+        profile.follow.keep_at_dead_location = false;
+        let mut follow = Follow::new(1);
+        follow.tick(&world, &profile, 100, &mut Orders::default());
+        let said = follow.status.get().unwrap_or_default().to_owned();
+        assert!(said.contains("the panel gives no position"), "{said}");
+        // Dead by the panel: said so.
+        world
+            .group
+            .as_mut()
+            .unwrap()
+            .members
+            .get_mut(&2)
+            .unwrap()
+            .active = false;
+        follow.tick(&world, &profile, 200, &mut Orders::default());
+        let said = follow.status.get().unwrap_or_default().to_owned();
+        assert!(said.contains("the panel has it dead"), "{said}");
     }
 
     #[test]
