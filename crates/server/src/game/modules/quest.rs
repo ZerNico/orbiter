@@ -412,7 +412,24 @@ pub struct Targets {
     pub from_table: bool,
     /// Condition types it can't work.
     pub unmapped: Vec<String>,
+    /// NPCs shot only to bring out the ones wanted (an Ice Meteoroid for Icy): in `kill` too,
+    /// gone for after them.
+    pub summoners: BTreeSet<String>,
 }
+
+/// NPCs that come only out of another (bare names) as it's shot, and its `game.xml` id: the Ice
+/// Meteoroid summons Icy.
+const SUMMONED: [(&str, &str, i32); 1] = [("icy", "ice meteoroid", 54)];
+
+/// The NPC `name` (bare) comes out of, and its id.
+fn summoner(name: &str) -> Option<(&'static str, i32)> {
+    (SUMMONED.iter())
+        .find(|(n, _, _)| *n == name)
+        .map(|&(_, s, id)| (s, id))
+}
+
+/// A row's priority added for a summoner: those wanted themselves first.
+const SUMMONER_PRIORITY: i32 = 10;
 
 impl Targets {
     /// Something to go for.
@@ -422,12 +439,19 @@ impl Targets {
 
     /// Another quest's too.
     fn merge(&mut self, t: Targets) {
-        self.kill.extend(t.kill);
+        let wanted = |t: &Targets| -> BTreeSet<String> {
+            t.kill.difference(&t.summoners).cloned().collect()
+        };
+        let direct: BTreeSet<String> = wanted(self).union(&wanted(&t)).cloned().collect();
+        self.kill.extend(t.kill.iter().cloned());
         self.kill_any |= t.kill_any;
         self.boxes.extend(t.boxes);
         self.fields.extend(t.fields);
         self.from_table |= t.from_table;
         self.unmapped.extend(t.unmapped);
+        // A summoner only while neither wants it for itself.
+        self.summoners.extend(t.summoners);
+        self.summoners.retain(|s| !direct.contains(s));
     }
 }
 
@@ -439,6 +463,7 @@ pub fn targets(q: &Quest) -> Targets {
 fn targets_of(q: &Quest, keep: &dyn Fn(&QuestCondition) -> bool) -> Targets {
     let mut t = Targets::default();
     let (mut has_kill, mut ship_loot) = (false, false);
+    let mut direct: BTreeSet<String> = BTreeSet::new();
     for c in q.conditions.values().filter(|c| c.open() && keep(c)) {
         if c.kind == C::FINISH_STARTER_GATE {
             (t.kill_any, has_kill) = (true, true);
@@ -448,6 +473,10 @@ fn targets_of(q: &Quest, keep: &dyn Fn(&QuestCondition) -> bool) -> Targets {
             if names.is_empty() {
                 t.kill_any = true;
             }
+            for (s, _) in names.iter().filter_map(|n| summoner(n)) {
+                t.summoners.insert(s.to_owned());
+            }
+            direct.extend(names.iter().cloned());
             t.kill.extend(names);
         } else if collect_type(c.kind) {
             match (c.kind, ore_of(c)) {
@@ -485,6 +514,9 @@ fn targets_of(q: &Quest, keep: &dyn Fn(&QuestCondition) -> bool) -> Targets {
             t.boxes.insert(name);
         }
     }
+    // Summoners shot too, unless wanted for themselves anyway.
+    t.summoners.retain(|s| !direct.contains(s));
+    t.kill.extend(t.summoners.iter().cloned());
     t.from_table = ship_loot && t.kill.is_empty() && !t.kill_any;
     t
 }
@@ -766,6 +798,10 @@ fn quest_rows(t: Targets, respect_npc_table: bool) -> RowFn {
                 }
                 None => ship.npc && (t.kill_any || t.kill.contains(&bare(&ship.name))),
             };
+        }
+        // A summoner after what it brings out (Icy before their Ice Meteoroid).
+        if t.summoners.contains(&bare(&ship.name)) {
+            row.priority += SUMMONER_PRIORITY;
         }
         row
     })
@@ -1587,11 +1623,16 @@ impl Module for QuestModule {
             return None;
         }
         let q = world.quests.get(&self.quest?)?;
+        // One only a summoner brings out (Icy): that summoner (the Ice Meteoroid) found instead.
         (q.conditions.values())
             .filter(|c| c.open() && shoot_type(c.kind))
             .flat_map(npc_ids)
-            .filter(|id| NPC_NAMES.get(*id).is_some_and(|n| !regular(n)))
-            .find_map(|id| id.trim().parse().ok())
+            .filter_map(|id| Some((id, NPC_NAMES.get(id)?)))
+            .filter(|(_, name)| !regular(name))
+            .find_map(|(id, name)| match summoner(&bare(name)) {
+                Some((_, by)) => Some(by),
+                None => id.trim().parse().ok(),
+            })
     }
 
     fn status(&self, profile: &Profile) -> Option<String> {
@@ -2098,6 +2139,44 @@ mod tests {
         world.ships.clear();
         assert_eq!(module.travel(&world, &profile, &atlas, 290_000), Some(3));
         assert_eq!(module.travel(&world, &profile, &atlas, 301_000), Some(4));
+    }
+
+    #[test]
+    fn icy_are_brought_out_of_ice_meteoroids_and_shot_first() {
+        // Kill Icy (56): only an Ice Meteoroid (54) shot brings them out.
+        let q = kill(7, "56", None);
+        let t = targets(&q);
+        assert_eq!(Vec::from_iter(t.kill.clone()), ["ice meteoroid", "icy"]);
+        assert_eq!(Vec::from_iter(t.summoners.clone()), ["ice meteoroid"]);
+        // The meteoroid after the Icy, by priority.
+        let rows = quest_rows(t, false);
+        let profile = Profile::default();
+        let mut seen = world_on(3);
+        crate::game::testing::npc(&mut seen, 1, "<=< Icy >=>", (100, 100));
+        crate::game::testing::npc(&mut seen, 2, "<=< Ice Meteoroid >=>", (200, 200));
+        let row = |name: &str| {
+            let ship = (seen.ships.values()).find(|s| s.name == name).unwrap();
+            rows(&profile, ship, None)
+        };
+        let (icy, meteoroid) = (row("<=< Icy >=>"), row("<=< Ice Meteoroid >=>"));
+        assert!(icy.kill && meteoroid.kill && meteoroid.priority > icy.priority);
+        // A damage quest on the meteoroid too: it's wanted for itself, no summoner.
+        let mut d = condition(1, C::DAMAGE_NPCS, &["1", "54", "0"], vec![]);
+        d.goal = 600_000;
+        let mut both = targets(&q);
+        both.merge(targets(&Quest {
+            id: 8,
+            ..quest(vec![d])
+        }));
+        assert!(both.summoners.is_empty() && both.kill.contains("ice meteoroid"));
+        // The P.E.T. looks for the meteoroid.
+        let mut world = world_on(3);
+        world.quests = BTreeMap::from([(7, q)]);
+        let mut profile = Profile::default();
+        profile.quest.pet_locator = true;
+        let mut module = QuestModule::new(1);
+        module.quest = Some(7);
+        assert_eq!(module.pet_locate(&world, &profile), Some(54));
     }
 
     #[test]
