@@ -193,11 +193,15 @@ impl QuestGiver {
         }
         // The Quest module's quests to take (with "Take event quests" the event quests on offer
         // too), available, while there are slots: the best fit.
+        // Event quests taken once what they ask is known (one on a gate's map is left), so every
+        // one on offer is asked about.
         let mut ticked = Vec::new();
+        let mut asking = Vec::new();
         if profile.module == crate::api::ModuleKind::Quest {
             ticked.extend_from_slice(&profile.quest.take);
             if profile.quest.take_events {
-                ticked.extend(super::modules::quest::events_on_offer(world));
+                ticked.extend(super::modules::quest::events_to_take(world));
+                asking.extend(super::modules::quest::events_on_offer(world));
             }
         }
         let take = pick(world, &ticked, &self.taken);
@@ -210,7 +214,7 @@ impl QuestGiver {
         let info = (world.quest_list.iter())
             .find(|(id, q)| {
                 q.status == 1
-                    && (self.manual || !quest_module || ticked.contains(id))
+                    && (self.manual || !quest_module || ticked.contains(id) || asking.contains(id))
                     && !world.quest_infos.contains_key(id)
                     && !self.asked.contains(id)
             })

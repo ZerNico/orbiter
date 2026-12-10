@@ -585,6 +585,21 @@ pub fn events_on_offer(world: &World) -> impl Iterator<Item = i32> + '_ {
         .map(|(&id, _)| id)
 }
 
+/// The event quests on offer worth taking: what they ask known, and every map they name one travel
+/// reaches (not a gate's, as the Birthday Gate's Fiesta maps).
+pub fn events_to_take(world: &World) -> impl Iterator<Item = i32> + '_ {
+    events_on_offer(world).filter(|id| world.quest_infos.get(id).is_some_and(travelable))
+}
+
+/// Every map a quest names (to be on, to visit) is one of the maps worked on.
+fn travelable(q: &Quest) -> bool {
+    (q.conditions.values())
+        .filter(|c| matches!(c.kind, C::ON_MAP | C::MAP | C::MAP_DIVERSE | C::VISIT_MAP))
+        .flat_map(|c| c.matches.iter())
+        .filter_map(|m| m.trim().parse::<u32>().ok())
+        .all(|m| candidates().any(|c| c == m))
+}
+
 /// The map an open kill or collect condition names (its "on map" child), lowest condition first.
 pub fn mission_map(q: &Quest) -> Option<u32> {
     (q.conditions.values())
@@ -1366,7 +1381,7 @@ impl QuestModule {
             .copied()
             .collect();
         if p.take_events {
-            let events: Vec<i32> = events_on_offer(world)
+            let events: Vec<i32> = events_to_take(world)
                 .filter(|id| !wanted.contains(id) && !self.events_tried.contains(id))
                 .collect();
             wanted.extend(events);
@@ -1378,7 +1393,9 @@ impl QuestModule {
     /// "Take event quests") an event's.
     fn kept(profile: &Profile, host: &Option<QuestHost>, q: &Quest) -> bool {
         let p = page(host, profile);
-        !p.only_taken || p.take.contains(&q.id) || (p.take_events && q.kind == EVENT)
+        !p.only_taken
+            || p.take.contains(&q.id)
+            || (p.take_events && q.kind == EVENT && travelable(q))
     }
 
     /// The quest to lead with, of `ids`: the HUD's, else the one led with, else the lowest; one
@@ -2063,6 +2080,39 @@ mod tests {
         let mut orders = Orders::default();
         module.tick(&world, &profile, 960_001, &mut orders);
         assert!(orders.visit_quest_giver);
+    }
+
+    #[test]
+    fn only_event_quests_on_maps_travel_reaches_are_taken() {
+        use crate::game::world::QuestSlim;
+        let mut world = world_on(1);
+        let slim = QuestSlim {
+            kind: EVENT,
+            min_level: 6,
+            status: 1,
+        };
+        world.quest_list = BTreeMap::from([(506950, slim.clone()), (516597, slim)]);
+        // Not known yet what they ask: none taken.
+        assert_eq!(events_to_take(&world).count(), 0);
+        // The Birthday Gate's: Streuners on Fiesta II (495), a gate's map. The chain's: x-4.
+        world
+            .quest_infos
+            .insert(506950, kill(506950, "1", Some("495")));
+        let mut chain = trip(516597);
+        chain.conditions.retain(|&id, _| id == 3);
+        world.quest_infos.insert(516597, chain);
+        assert_eq!(Vec::from_iter(events_to_take(&world)), [516597]);
+        // Held anyway (taken before): left alone, not led with.
+        let mut profile = Profile::default();
+        (profile.quest.take_events, profile.quest.only_taken) = (true, true);
+        let mut birthday = world.quest_infos[&506950].clone();
+        birthday.kind = EVENT;
+        assert!(!QuestModule::kept(&profile, &None, &birthday));
+        assert!(QuestModule::kept(
+            &profile,
+            &None,
+            &world.quest_infos[&516597]
+        ));
     }
 
     #[test]
