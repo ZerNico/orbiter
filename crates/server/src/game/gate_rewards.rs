@@ -24,12 +24,11 @@ pub fn gate_of(map: u32) -> Option<(&'static str, Option<&'static str>)> {
         51 => ("ABG", Some("Alpha")),
         52 => ("ABG", Some("Beta")),
         53 => ("ABG", Some("Gamma")),
-        // A tier a map, as the Fiesta Gate module has them.
-        494 => ("Fiesta", Some("Tranquil")),
-        495 => ("Fiesta", Some("Standard")),
-        496 => ("Fiesta", Some("Fierce")),
-        497 => ("Fiesta", Some("Savage")),
-        498 => ("Fiesta", Some("Mythic")),
+        494 => ("Fiesta Gate", Some("Tranquil")),
+        495 => ("Fiesta Gate", Some("Standard")),
+        496 => ("Fiesta Gate", Some("Fierce")),
+        497 => ("Fiesta Gate", Some("Savage")),
+        498 => ("Fiesta Gate", Some("Mythic")),
         460..=465 => ("EBG", None),
         55 => ("Delta", None),
         70 => ("Epsilon", None),
@@ -187,7 +186,7 @@ mod tests {
         assert_eq!(
             runs,
             [
-                ("Fiesta", Some("Fierce"), vec![("Uridium".into(), 500)]),
+                ("Fiesta Gate", Some("Fierce"), vec![("Uridium".into(), 500)]),
                 ("EBG", None, vec![("Uridium".into(), 20)]),
             ]
         );
@@ -202,6 +201,7 @@ mod tests {
         log.map_loaded(52, 300);
         log.map_loaded(503, 400);
         log.map_loaded(504, 500);
+        log.map_loaded(496, 600);
         let runs: Vec<_> = (log.runs.iter())
             .map(|r| (r.gate.as_str(), r.part.as_deref(), r.ended, r.completed))
             .collect();
@@ -212,7 +212,8 @@ mod tests {
                 ("ABG", Some("Beta"), Some(300), true),
                 ("ABG", Some("Beta"), Some(400), false),
                 ("Trinity", Some("Hellfire"), Some(500), false),
-                ("Trinity", Some("Genome"), None, false),
+                ("Trinity", Some("Genome"), Some(600), false),
+                ("Fiesta Gate", Some("Fierce"), None, false),
             ]
         );
     }

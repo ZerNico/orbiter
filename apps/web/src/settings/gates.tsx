@@ -459,7 +459,14 @@ export function KristallonApotheosis({
 }
 
 /** The Fiesta Gate's tiers, 0 the hardest unlocked. */
-const TIERS = ["Hardest available", "Tranquil", "Standard", "Fierce", "Savage", "Mythic"];
+const TIERS = [
+  "Hardest difficulty available",
+  "Tranquil",
+  "Standard",
+  "Fierce",
+  "Savage",
+  "Mythic",
+];
 
 export function FiestaGate({ v, set }: { v: FiestaGateSettings; set: Setter<FiestaGateSettings> }) {
   return (
@@ -467,7 +474,7 @@ export function FiestaGate({ v, set }: { v: FiestaGateSettings; set: Setter<Fies
       <Choice
         label="Difficulty"
         info="fiestaGate.difficulty"
-        width="w-44"
+        width="w-56"
         value={v.difficulty}
         options={TIERS.map((_, i) => i)}
         name={(o) => TIERS[o] ?? String(o)}
