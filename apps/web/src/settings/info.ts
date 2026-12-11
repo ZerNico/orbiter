@@ -96,8 +96,6 @@ export const INFO = {
     "Leave the map once this many Invoke respawns are queued on it and none is due soon",
   "blacklight.invoke.minToNextSpawnS":
     "Stay put when the next queued Invoke on this map is closer than this",
-  "blacklight.invoke.huntRoamRadius":
-    "With map switching off or one map listed, the bot hunts like the NPC killer: it fights the nearest Invoke and what attacks it, follows the pet locator, collects its boxes, and with nothing to do roams up to this far from the Invoke spawn spot (or over the preferred zone painted round it)",
   "blacklight.behemoth.waitInRoamConfig":
     "Wait out the respawn, and fly to a sighted Behemoth, in the roam configuration instead of the attack one. Off by default: Behemoth's cycle is long and its field busy, so sitting ready is usually worth more than the speed. On for Invoke, whose five-minute rotation is mostly waiting.",
   "blacklight.behemoth.maxAttendInField":

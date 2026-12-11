@@ -7,8 +7,4 @@
  * many Impulse crowd the ship), and when to move on (by respawns queued here, from a home map,
  * by the round trip's time). Behemoth's Impulse go by the same hold and crowd lap.
  */
-export type BlInvokeSettings = { waitInRoamConfig: boolean, respawnS: number, maxImpulseInField: number, impulseClearTarget: number, impulseDropBuffer: number, impulseRepickS: number, gatherCircleRadius: number, gatherS: number, kiteWholeStint: boolean, kiteImpulse: boolean, kiteImpulseCrowd: number, playersToShareClearing: number, playersToLeaveBehind: number, arrivalMarginS: number, fallbackTravelS: number, useHomeMap: boolean, homeMapFromCompany: boolean, homeMap: number, engageBudgetS: number, killsBeforeMapChange: number, minToNextSpawnS: number, 
-/**
- * With one map to visit: how far from the spot it roams hunting.
- */
-huntRoamRadius: number, };
+export type BlInvokeSettings = { waitInRoamConfig: boolean, respawnS: number, maxImpulseInField: number, impulseClearTarget: number, impulseDropBuffer: number, impulseRepickS: number, gatherCircleRadius: number, gatherS: number, kiteWholeStint: boolean, kiteImpulse: boolean, kiteImpulseCrowd: number, playersToShareClearing: number, playersToLeaveBehind: number, arrivalMarginS: number, fallbackTravelS: number, useHomeMap: boolean, homeMapFromCompany: boolean, homeMap: number, engageBudgetS: number, killsBeforeMapChange: number, minToNextSpawnS: number, };

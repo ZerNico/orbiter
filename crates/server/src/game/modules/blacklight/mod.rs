@@ -72,6 +72,8 @@ const RESPAWN: Ms = 900_000;
 const CENTRE: (i32, i32) = (10_400, 6_400);
 /// No new add is taken on until this long after the boss is due.
 const AFTER_SPAWN: Ms = 25_000;
+/// Invoke waits this near its waiting point.
+const INVOKE_WAIT: f64 = 150.0;
 /// A new place on the spot every 1 to 2 s.
 const ROAM_EVERY: Ms = 1000;
 /// At a portal within this.
@@ -892,7 +894,7 @@ impl Blacklight {
     /// Nothing to fight or collect: after a jump, wait; the boss dead, hold for the map change;
     /// else to the spot: at the nearest portal with "Wait on portal" while the spawn is further off
     /// than "Start waiting before spawn", else a place within the radius of the spot, a new one
-    /// every 1 to 2 s with "Roam on spot".
+    /// every 1 to 2 s with "Roam on spot"; Invoke still in the middle of its zone.
     fn idle(&mut self, world: &World, profile: &Profile, map: u32, now: Ms, orders: &mut Orders) {
         let s = &profile.blacklight;
         let Some(hero) = &world.hero else { return };
@@ -961,13 +963,19 @@ impl Blacklight {
             self.status = format!("Waiting for {boss} in the preferred zone{spawn}");
             return;
         }
-        let hunting = self.hunting(s);
-        let radius = f64::from(if hunting {
-            s.invoke.hunt_roam_radius
-        } else {
-            s.map.npc_radius
-        });
-        let roam_on_spot = s.wait.roam_on_spot || hunting;
+        // Invoke roams the map: it waits in the middle of its zone, the preferred zone painted
+        // on this map or else the spot, still.
+        if self.boss == Boss::Invoke {
+            self.roam = None;
+            let at = zone.and_then(|z| z.middle(world.size())).unwrap_or(spot);
+            if distance(here, at) > INVOKE_WAIT {
+                orders.move_to = Some(at);
+            }
+            self.status = format!("Waiting for {boss} on {}{spawn}", map_name(map));
+            return;
+        }
+        let radius = f64::from(s.map.npc_radius);
+        let roam_on_spot = s.wait.roam_on_spot;
         let inside = distance(here, spot) <= radius;
         let stale = self.roam.is_none_or(|(_, until)| now >= until);
         if (!inside && self.roam.is_none()) || (roam_on_spot && stale) {
