@@ -225,7 +225,7 @@ export const INFO = {
 
   // Fiesta Gate
   "fiestaGate.difficulty":
-    "Difficulty to enter with (Tranquil, Standard, Fierce, Savage, Mythic, or hardest available), capped to what the server has unlocked and to what the held Galaxy Coupons can pay for",
+    "Difficulty to enter with (1=Tranquil, 2=Standard, 3=Fierce, 4=Savage, 5=Mythic, or hardest available), capped to what the server has unlocked and to what the held Galaxy Coupons can pay for",
   "fiestaGate.couponReserve": "Never spend below this many Galaxy Coupons (0 = spend freely)",
   "fiestaGate.autoClaimRewards":
     "Claim reached activity-level rewards automatically while outside the gate",

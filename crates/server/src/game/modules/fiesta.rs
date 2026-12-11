@@ -1,25 +1,27 @@
 //! The Fiesta Gate module (`Birthday2025*` on the wire) on the gate engine (see [`super::gate`]).
-//! Outside, the gate's info (its activity rewards) is asked for every minute until it comes,
-//! reached activity rewards are claimed (Auto-claim rewards), and the ship goes to its company's
-//! X-1 and jumps the Fiesta portal, opening its window there (the portal activated as a map asset);
-//! the window held 1.5 s, the module enters the tier set (the hardest unlocked by default), at most
-//! the hardest unlocked and the hardest the Galaxy Coupons pay for above the reserve. With none
-//! paid for: "Not enough Galaxy Coupons", looked at again after 5 minutes. Inside, the engine
-//! fights each wave, collecting nothing, idling in the middle of the map, the P.E.T. out; the
-//! server ejects the ship once it's done.
 //!
-//! No daily key, no "no attempts" action, no Auto Rotation rule. The gate's maps are 494–498
-//! ("Fiesta I"–"V"), taken to be the tiers in order (a guess), entered through design 303 on the
-//! X-1 maps. NPCs are fought as the NPC table has them.
+//! Outside, each tick: back from a run, everything's reset and the gate's info asked for; while no
+//! activity rewards have come, they're asked for every minute; reached ones are claimed every 10 s
+//! (Auto-claim rewards). Too few Galaxy Coupons: nothing for 5 minutes. An enter request sent: the
+//! instance waited for 15 s. The gate's window open: held 1.5 s, then the tier entered (the one
+//! set, the hardest by default, at most the hardest unlocked and the coupons above the reserve pay
+//! for). Else, with the Fiesta portal in sight (one the atlas says leads into the gate, or design
+//! 303), the ship goes to it and jumps it, activating it as a map asset every 2.5 s, which opens the
+//! window; for 10 s after, the window's waited for, still going for the portal. With no portal in
+//! sight, to the company's X-1.
+//!
+//! Inside (maps 494 to 498, Tranquil to Mythic), the engine fights each wave, DarkBot style,
+//! collecting nothing and roaming the middle with nothing to fight, the P.E.T. out; the wave is the
+//! highest an NPC's name gives after its `⦓`. The server ejects the ship once the run's done. No
+//! daily, no "no attempts" action, no Auto Rotation rule.
 
 use super::gate::{
-    ENTER_WAIT, Entry, FightSetup, Floor, Gate, GateKind, GateRun, Outside, WindowEntry, at_portal,
-    wave_no,
+    Entry, FightSetup, Floor, Gate, GateKind, GateRun, Outside, WindowEntry, wave_no,
 };
 use crate::api::Profile;
 use crate::game::bot::{FiestaOrder, Orders};
 use crate::game::company::home_map;
-use crate::game::world::{FiestaWindow, Ms, World, due};
+use crate::game::world::{FiestaWindow, Ms, Portal, World, due};
 
 /// The Fiesta Gate module.
 pub type FiestaGate = GateRun<Fiesta>;
@@ -30,8 +32,8 @@ impl FiestaGate {
     }
 }
 
-/// The gate's maps, a tier each, Tranquil to Mythic (the order a guess).
-const MAPS: [u32; 5] = [494, 495, 496, 497, 498];
+/// The gate's maps, a tier each, Tranquil to Mythic.
+pub const MAPS: [u32; 5] = [494, 495, 496, 497, 498];
 
 /// The gate: the Fiesta portal (design 303, on X-1) opens its window.
 static GATE: Gate = Gate {
@@ -40,14 +42,22 @@ static GATE: Gate = Gate {
     entry: Entry::Window(303),
 };
 
-/// The gate's info asked for at most this often while none came.
+/// After a jump at the portal, the window's waited for this long.
+const JUMP_WAIT: Ms = 10_000;
+/// The window's answered once it's been open this long.
+const ENTER_DELAY: Ms = 1500;
+/// The gate's info asked for at most this often while no activity rewards came.
 const INFO_GAP: Ms = 60_000;
+/// After an enter request, the instance waited for this long.
+const ENTER_WAIT: Ms = 15_000;
+/// With too few coupons, nothing tried for this long.
+const NO_COUPONS: Ms = 300_000;
+/// The portal activated (its window asked for) at most this often.
+const ACTIVATION_GAP: Ms = 2500;
 /// Rewards claimed at most this often.
 const CLAIM_GAP: Ms = 10_000;
-/// At the portal, it's activated at most this often.
-const OPEN_GAP: Ms = 2500;
-/// With too few coupons, looked at again after this long.
-const NO_COUPONS: Ms = 300_000;
+/// An NPC's wave follows this in its name.
+const WAVE_MARKER: char = '\u{2993}';
 
 /// A tier's name.
 pub fn tier_name(tier: i32) -> String {
@@ -68,10 +78,9 @@ fn tier_of_map(map: u32) -> i32 {
         .map_or(0, |i| i as i32 + 1)
 }
 
-/// The wave an NPC's name says it's from: the number after its last `⦓` (the names themselves a
-/// guess).
+/// The wave an NPC's name says it's from: the number after its last `⦓`.
 fn wave_of(name: &str) -> Option<u32> {
-    let (_, rest) = name.rsplit_once('\u{2993}')?;
+    let (_, rest) = name.rsplit_once(WAVE_MARKER)?;
     rest.trim().parse().ok()
 }
 
@@ -87,112 +96,137 @@ fn pick(profile: &Profile, w: &FiestaWindow) -> i32 {
     if tier <= 0 {
         return 0;
     }
-    let budget = w.coupons - i32::try_from(s.coupon_reserve).unwrap_or(i32::MAX);
+    let reserve = i32::try_from(s.coupon_reserve).unwrap_or(i32::MAX);
+    if reserve == 0 {
+        return tier;
+    }
+    let budget = w.coupons - reserve;
     while tier >= 1 && w.cost(tier) > budget {
         tier -= 1;
     }
     tier.max(0)
 }
 
-/// The gate, with the ship on one of its maps.
-fn gate_of(world: &World) -> Option<&'static Gate> {
-    world.map_id.filter(|&m| tier_of_map(m) > 0).map(|_| &GATE)
+/// The Fiesta portal in sight: one the atlas says leads into the gate, else one of its design.
+fn portal<'w>(world: &'w World, floor: &Floor) -> Option<(i32, &'w Portal)> {
+    let into = (floor.leads.iter()).find(|(_, to)| tier_of_map(**to) > 0);
+    let id = into.map(|(&id, _)| id).or_else(|| {
+        (world.portals.iter())
+            .find(|(_, p)| Entry::Window(p.design) == GATE.entry)
+            .map(|(&id, _)| id)
+    })?;
+    world.portals.get(&id).map(|p| (id, p))
 }
 
-/// The Fiesta Gate kind: the info and claims asked for, the window answered, the run's tier.
+/// Where the entry stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum State {
+    #[default]
+    Idle,
+    /// Going for the portal and jumping it.
+    Jumping,
+    /// The window's waited for (after a jump), or held before it's answered.
+    WaitingWindow,
+    /// The enter request sent.
+    Entering,
+}
+
+/// The Fiesta Gate kind: the entry, the run's tier and wave, what it says.
 #[derive(Default)]
 pub struct Fiesta {
+    state: State,
+    /// What it says now.
+    status: String,
+    /// When the portal was first seen on this try.
+    jump_at: Option<Ms>,
+    /// The window answered, and since when it's been open.
+    window: WindowEntry,
     info_asked: Option<Ms>,
     claimed_at: Option<Ms>,
-    /// At the portal since (the window waited for), and when last activated.
-    /// The portal jumped, the window answered.
-    window: WindowEntry,
-    opened_at: Option<Ms>,
-    /// The enter request, when.
-    entering: Option<Ms>,
-    /// Too few coupons: looked at again then.
+    /// In the gate last tick.
+    inside: bool,
+    /// Too few coupons: nothing tried until then.
     no_coupons_until: Option<Ms>,
+    activated_at: Option<Ms>,
     tier: i32,
     wave: u32,
     started: Option<Ms>,
-    was_inside: bool,
-    /// What it says (logged by the engine with Log status).
-    status: Option<String>,
+    enter_sent: Option<Ms>,
+    /// The coupons, once the window's come.
+    coupons: Option<i32>,
+    now: Ms,
 }
 
 impl Fiesta {
-    /// The window, if one came within 30 s that's not been answered.
-    fn ready<'w>(&self, world: &'w World, now: Ms) -> Option<&'w FiestaWindow> {
-        (world.fiesta.as_ref()).filter(|w| self.window.fresh(w.at, now))
-    }
-
-    /// The status, not logged (the engine logs it with "Log status").
     fn show(&mut self, what: impl Into<String>) {
-        self.status = Some(what.into());
+        self.status = what.into();
     }
 
-    /// After a run: ready for the next.
+    /// Back from a run: ready for the next.
     fn reset(&mut self) {
-        self.entering = None;
-        self.window.reset();
-        (self.tier, self.wave, self.started) = (0, 0, None);
+        (self.tier, self.wave, self.started, self.enter_sent) = (0, 0, None, None);
+        self.state = State::Idle;
+    }
+
+    /// The portal gone for and jumped, and activated every 2.5 s.
+    fn activate(&mut self, id: i32, now: Ms, orders: &mut Orders) {
+        if due(self.activated_at, ACTIVATION_GAP, now) {
+            self.activated_at = Some(now);
+            orders.fiesta.push(FiestaOrder::Open(id));
+        }
+    }
+
+    /// Outside: the rewards' info asked for and the reached ones claimed.
+    fn rewards(&mut self, world: &World, profile: &Profile, now: Ms, orders: &mut Orders) {
+        if self.inside {
+            // Out again: everything reset, the info asked for.
+            self.inside = false;
+            self.reset();
+            self.info_asked = None;
+            orders.fiesta.push(FiestaOrder::Info);
+        }
+        if world.fiesta_points.is_none() && due(self.info_asked, INFO_GAP, now) {
+            self.info_asked = Some(now);
+            orders.fiesta.push(FiestaOrder::Info);
+        }
+        if profile.fiesta_gate.auto_claim_rewards
+            && world.fiesta_points.as_ref().is_some_and(|p| p.claimable())
+            && due(self.claimed_at, CLAIM_GAP, now)
+        {
+            self.claimed_at = Some(now);
+            orders.fiesta.push(FiestaOrder::Claim);
+            self.show("Claiming activity rewards");
+        }
     }
 }
 
 impl GateKind for Fiesta {
-    /// The P.E.T. out in the gate.
-    fn pet_enabled(&self, world: &World) -> Option<bool> {
-        gate_of(world).is_some().then_some(true)
-    }
-
     const NAME: &'static str = "fiesta gate";
 
     fn inside(&self, world: &World) -> Option<&'static Gate> {
-        gate_of(world)
+        world.map_id.filter(|&m| tier_of_map(m) > 0).map(|_| &GATE)
     }
 
     fn pre_tick(&mut self, world: &World, profile: &Profile, now: Ms, orders: &mut Orders) -> bool {
-        self.status = None;
-        let inside = self.inside(world).is_some();
-        if inside {
-            self.entering = None;
-            let tier = world.map_id.map_or(0, tier_of_map);
-            if tier > 0 {
-                self.tier = tier;
-            }
-            self.started.get_or_insert(now);
-            let npcs: Vec<_> = world.ships.values().filter(|n| n.npc).collect();
-            self.wave = (npcs.iter())
-                .filter_map(|n| wave_of(&n.name))
-                .fold(self.wave, u32::max);
-            let mut line = tier_name(self.tier);
-            if self.wave > 0 {
-                line += &format!(", wave {}", self.wave);
-            }
-            self.show(format!("{line}: Clearing, {} NPCs left", npcs.len()));
-        } else {
-            if self.was_inside {
-                // Out again: the info asked for anew.
-                let secs = self.started.map_or(0, |at| now.saturating_sub(at) / 1000);
-                tracing::info!("{}: run finished after {secs}s", Self::NAME);
-                self.reset();
-                self.info_asked = Some(now);
-                orders.fiesta.push(FiestaOrder::Info);
-            }
-            if world.fiesta_points.is_none() && due(self.info_asked, INFO_GAP, now) {
-                self.info_asked = Some(now);
-                orders.fiesta.push(FiestaOrder::Info);
-            }
-            if profile.fiesta_gate.auto_claim_rewards
-                && world.fiesta_points.as_ref().is_some_and(|p| p.claimable())
-                && due(self.claimed_at, CLAIM_GAP, now)
-            {
-                self.claimed_at = Some(now);
-                orders.fiesta.push(FiestaOrder::Claim);
-                self.show("Claiming activity rewards");
-            }
+        self.now = now;
+        self.coupons = world.fiesta.as_ref().map(|w| w.coupons);
+        if self.inside(world).is_none() {
+            self.rewards(world, profile, now, orders);
+            return false;
         }
-        self.was_inside = inside;
+        self.inside = true;
+        let tier = world.map_id.map_or(0, tier_of_map);
+        if tier > 0 {
+            self.tier = tier;
+        }
+        self.started.get_or_insert(now);
+        let npcs = world.ships.values().filter(|n| n.npc);
+        self.wave = npcs
+            .clone()
+            .filter_map(|n| wave_of(&n.name))
+            .fold(self.wave, u32::max);
+        // Until the engine's step says more.
+        self.show(format!("Clearing, {} NPCs left", npcs.count()));
         false
     }
 
@@ -204,24 +238,22 @@ impl GateKind for Fiesta {
         _floor: &Floor,
         _orders: &mut Orders,
     ) -> Outside {
-        if let Some(until) = self.no_coupons_until {
-            if now < until {
-                let secs = (until - now) / 1000;
-                return Outside::Wait(format!("Not enough Galaxy Coupons, retrying in {secs}s"));
-            }
-            self.no_coupons_until = None;
+        if let Some(until) = self.no_coupons_until.filter(|&u| now < u) {
+            let secs = (until - now) / 1000;
+            self.show(format!("Not enough Galaxy Coupons, retrying in {secs}s"));
+            return Outside::Took;
         }
-        if let Some(at) = self.entering {
-            if now < at + ENTER_WAIT {
-                return Outside::Wait("Entering - waiting for the instance".into());
+        if self.state == State::Entering
+            && let Some(at) = self.enter_sent
+        {
+            if now.saturating_sub(at) < ENTER_WAIT {
+                self.show("Entering - waiting for the instance");
+                return Outside::Took;
             }
-            tracing::info!("{}: no instance after the enter request", Self::NAME);
+            // No instance: the entry starts over.
             self.reset();
         }
-        // On the way (said unless something else is).
-        if self.status.is_none() {
-            self.show("Traveling to entry map");
-        }
+        self.show("Traveling to entry map");
         Outside::Go(&GATE)
     }
 
@@ -230,63 +262,88 @@ impl GateKind for Fiesta {
         world: &World,
         profile: &Profile,
         _gate: &'static Gate,
-        _floor: &Floor,
+        floor: &Floor,
         now: Ms,
         orders: &mut Orders,
     ) -> bool {
         // The window's open: held 1.5 s, then the tier asked for.
-        if let Some(w) = self.ready(world, now) {
-            if !self.window.held(now) {
+        if let Some(w) = (world.fiesta.as_ref()).filter(|w| self.window.fresh(w.at, now)) {
+            let since = *self.window.ready_at.get_or_insert(now);
+            if now.saturating_sub(since) < ENTER_DELAY {
+                self.state = State::WaitingWindow;
                 self.show("Gate ready, entering...");
                 return true;
             }
-            self.window.answer(w.at);
+            self.window.ready_at = None;
             let tier = pick(profile, w);
             if tier <= 0 {
                 self.no_coupons_until = Some(now + NO_COUPONS);
-                tracing::info!("{}: Not enough Galaxy Coupons", Self::NAME);
+                self.state = State::Idle;
                 self.show("Not enough Galaxy Coupons");
                 return true;
             }
-            // As the server refuses.
+            // As the server refuses: the window's tried again while it's open.
             if tier > w.max_open_tier() || !w.can_afford(tier) {
-                tracing::info!("{}: Cannot enter gate", Self::NAME);
+                self.state = State::Idle;
                 self.show("Cannot enter gate");
                 return true;
             }
             orders.fiesta.push(FiestaOrder::Enter(tier));
-            self.reset();
-            (self.entering, self.tier, self.started) = (Some(now), tier, Some(now));
-            let what = format!("Entering {} ({} coupons)", tier_name(tier), w.cost(tier));
-            tracing::info!("{}: {what}", Self::NAME);
-            self.show(what);
+            self.window.answer(w.at);
+            self.state = State::Entering;
+            self.show(format!(
+                "Entering {} ({} coupons)",
+                tier_name(tier),
+                w.cost(tier)
+            ));
+            (self.tier, self.started, self.enter_sent) = (tier, Some(now), Some(now));
             return true;
         }
         self.window.ready_at = None;
-        let (Some((&id, portal)), Some(_)) = (
-            (world.portals.iter()).find(|(_, p)| Entry::Window(p.design) == GATE.entry),
-            world.hero.as_ref(),
-        ) else {
-            self.show("Traveling to entry map");
+        let portal = portal(world, floor).filter(|_| world.hero.is_some());
+        if matches!(self.state, State::WaitingWindow | State::Jumping) {
+            if self
+                .jump_at
+                .is_some_and(|at| now.saturating_sub(at) < JUMP_WAIT)
+            {
+                self.show("Waiting for gate window...");
+                return match portal {
+                    // Still gone for and jumped (the engine).
+                    Some((id, _)) => {
+                        self.activate(id, now, orders);
+                        false
+                    }
+                    None => true,
+                };
+            }
+            self.state = State::Idle;
+        }
+        if let Some((id, _)) = portal {
+            self.state = State::Jumping;
+            self.show("Jumping into Fiesta gate");
+            self.jump_at = Some(now);
+            self.activate(id, now, orders);
             return false;
-        };
-        let there = at_portal(world, portal, now);
-        // At the portal, its window opened now and then: activated as a map asset by the portal's
-        // id, as well as jumped.
-        if there && due(self.opened_at, OPEN_GAP, now) {
-            self.opened_at = Some(now);
-            orders.fiesta.push(FiestaOrder::Open(id));
         }
-        if let Some(why) = self.window.approach(world, Some(portal), now) {
-            self.show(why);
-            return true;
-        }
-        self.show("Jumping into Fiesta gate");
+        self.show("Traveling to entry map");
         false
     }
 
-    /// The company's X-1; none in the gate.
+    /// The portal [`portal`] finds.
+    fn entry_portal<'w>(
+        &mut self,
+        world: &'w World,
+        _gate: &Gate,
+        floor: &Floor,
+    ) -> Option<&'w Portal> {
+        portal(world, floor).map(|(_, p)| p)
+    }
+
+    /// The company's X-1; none in the gate, nor while there are too few coupons.
     fn entry_map(&self, world: &World, _profile: &Profile) -> Option<u32> {
+        if self.no_coupons_until.is_some_and(|u| self.now < u) {
+            return None;
+        }
         home_map(world.hero.as_ref()?.faction)
     }
 
@@ -302,8 +359,51 @@ impl GateKind for Fiesta {
         FightSetup::darkbot(profile.fiesta_gate.corner_rule)
     }
 
+    /// The P.E.T. out in the gate.
+    fn pet_enabled(&self, world: &World) -> Option<bool> {
+        self.inside(world).is_some().then_some(true)
+    }
+
+    /// Fighting: the target (or "acquiring") and the NPCs; otherwise the NPCs left.
+    fn after_inside(
+        &mut self,
+        world: &World,
+        _profile: &Profile,
+        _gate: &Gate,
+        repairing: bool,
+        _now: Ms,
+        _orders: &mut Orders,
+    ) {
+        let npcs = world.ships.values().filter(|n| n.npc).count();
+        if repairing || npcs == 0 {
+            return self.show(format!("Clearing, {npcs} NPCs left"));
+        }
+        let target = (world.selected.or(world.attacking))
+            .and_then(|id| world.ships.get(&id))
+            .filter(|n| n.npc)
+            .map_or("acquiring", |n| n.name.as_str());
+        self.show(format!("{target} | {npcs} NPCs"));
+    }
+
+    /// The wave (`W3`), the tier, the coupons, then what it's at.
     fn status(&self) -> Option<String> {
-        self.status.clone()
+        let mut head = Vec::new();
+        if self.wave > 0 {
+            head.push(format!("W{}", self.wave));
+        }
+        if self.tier > 0 {
+            head.push(format!("[{}]", tier_name(self.tier)));
+        }
+        if let Some(coupons) = self.coupons {
+            head.push(format!("\u{29c9}{coupons}"));
+        }
+        let head = head.join(" ");
+        match (head.is_empty(), self.status.is_empty()) {
+            (_, true) if head.is_empty() => None,
+            (_, true) => Some(head),
+            (true, false) => Some(self.status.clone()),
+            (false, false) => Some(format!("{head}: {}", self.status)),
+        }
     }
 }
 
@@ -315,7 +415,7 @@ mod tests {
     use crate::game::bot::Module;
     use crate::game::modules::npc_killer::GateCombat;
     use crate::game::testing::{spawn, with_hero};
-    use crate::game::world::{FiestaPoints, Portal};
+    use crate::game::world::FiestaPoints;
     use orbiter_protocol::{
         Birthday2025GateRewardCommand, Birthday2025GateWindowCommand, Message, ShipCreateCommand,
         ShipInitializationCommand,
@@ -365,15 +465,28 @@ mod tests {
         orders
     }
 
-    fn portal(world: &mut World) {
+    fn status(gate: &FiestaGate, profile: &Profile) -> String {
+        gate.status(profile).unwrap_or_default()
+    }
+
+    /// The Fiesta portal, a way from the hero.
+    fn portal_at(world: &mut World, x: i32) {
         world.portals.insert(
             7,
             Portal {
-                x: 1100,
+                x,
                 y: 1000,
                 design: 303,
             },
         );
+    }
+
+    /// Outside with the rewards' info in: on the X-1, at the portal.
+    fn at_portal() -> World {
+        let mut world = world(1);
+        world.fiesta_points = Some(FiestaPoints::default());
+        portal_at(&mut world, 1100);
+        world
     }
 
     #[test]
@@ -402,6 +515,7 @@ mod tests {
         assert_eq!(tier_of_map(498), 5);
         assert_eq!(tier_of_map(1), 0);
         assert_eq!(wave_of("-=[ Piñata ]=- \u{2993}12"), Some(12));
+        assert_eq!(wave_of("-=[ Piñata ]=- \u{2993} 3 "), Some(3));
         assert_eq!(wave_of("-=[ Piñata ]=-"), None);
     }
 
@@ -432,91 +546,141 @@ mod tests {
     }
 
     #[test]
-    fn asks_for_its_info_jumps_and_opens_the_portal_then_enters_the_tier() {
+    fn asks_for_its_info_every_minute_until_it_comes_and_goes_to_its_x1() {
         let profile = profile();
-        let mut world = world(1);
+        let mut world = world(2);
         let mut gate = FiestaGate::new(1);
-        // No info yet: asked for, once a minute; the X-1 is where it goes.
-        let orders = tick(&mut gate, &world, &profile, 1000);
-        assert_eq!(orders.fiesta, vec![FiestaOrder::Info]);
-        assert_eq!(tick(&mut gate, &world, &profile, 2000).fiesta, vec![]);
         assert_eq!(
-            tick(&mut gate, &world, &profile, 61_000).fiesta,
+            tick(&mut gate, &world, &profile, 1000).fiesta,
             vec![FiestaOrder::Info]
         );
-        world.fiesta_points = Some(FiestaPoints::default());
+        assert_eq!(tick(&mut gate, &world, &profile, 2000).fiesta, vec![]);
+        assert_eq!(
+            tick(&mut gate, &world, &profile, 61_001).fiesta,
+            vec![FiestaOrder::Info]
+        );
+        assert_eq!(status(&gate, &profile), "Traveling to entry map");
         let atlas = crate::game::atlas::Atlas::default();
         assert_eq!(gate.travel(&world, &profile, &atlas, 0), Some(1));
-        assert_eq!(
-            gate.status(&profile).as_deref(),
-            Some("Traveling to entry map")
-        );
-        // At the portal: jumped and activated, then the window waited for.
-        portal(&mut world);
-        let orders = tick(&mut gate, &world, &profile, 70_000);
-        assert!(orders.jump);
+        world.fiesta_points = Some(FiestaPoints::default());
+        assert_eq!(tick(&mut gate, &world, &profile, 200_000).fiesta, vec![]);
+    }
+
+    #[test]
+    fn goes_for_the_portal_activating_it_then_waits_10_s_for_the_window_still_jumping() {
+        let profile = profile();
+        let mut world = at_portal();
+        portal_at(&mut world, 3000);
+        let mut gate = FiestaGate::new(1);
+        // In sight, far: gone for, activated already.
+        let orders = tick(&mut gate, &world, &profile, 0);
         assert_eq!(orders.fiesta, vec![FiestaOrder::Open(7)]);
-        let orders = tick(&mut gate, &world, &profile, 71_000);
-        assert!(!orders.jump);
+        assert!(orders.move_to.is_some());
+        assert_eq!(status(&gate, &profile), "Jumping into Fiesta gate");
+        // The window waited for, still going for it; activated every 2.5 s.
+        let orders = tick(&mut gate, &world, &profile, 1000);
         assert_eq!(orders.fiesta, vec![]);
+        assert!(orders.move_to.is_some());
+        assert_eq!(status(&gate, &profile), "Waiting for gate window...");
         assert_eq!(
-            gate.status(&profile).as_deref(),
-            Some("Waiting for gate window...")
-        );
-        assert_eq!(
-            tick(&mut gate, &world, &profile, 72_500).fiesta,
+            tick(&mut gate, &world, &profile, 2500).fiesta,
             vec![FiestaOrder::Open(7)]
         );
-        // The window: held 1.5 s, then the hardest tier paid for.
-        window(&mut world, 35, 31, &[10, 20, 30, 40, 50], 73_000);
-        assert_eq!(tick(&mut gate, &world, &profile, 73_000).fiesta, vec![]);
-        assert_eq!(
-            gate.status(&profile).as_deref(),
-            Some("Gate ready, entering...")
+        // At it: jumped.
+        portal_at(&mut world, 1100);
+        assert!(tick(&mut gate, &world, &profile, 4000).jump);
+        // 10 s over: a new try.
+        tick(&mut gate, &world, &profile, 10_000);
+        assert_eq!(status(&gate, &profile), "Jumping into Fiesta gate");
+    }
+
+    #[test]
+    fn a_portal_the_atlas_says_leads_into_the_gate_is_its_whatever_its_design() {
+        let mut world = at_portal();
+        world.portals.clear();
+        world.portals.insert(
+            8,
+            Portal {
+                x: 1100,
+                y: 1000,
+                design: 1,
+            },
         );
-        let orders = tick(&mut gate, &world, &profile, 74_500);
-        assert_eq!(orders.fiesta, vec![FiestaOrder::Enter(3)]);
-        assert_eq!(
-            gate.status(&profile).as_deref(),
-            Some("Entering Fierce (30 coupons)")
-        );
-        // Then waiting for the instance, no jump, the window not answered again.
-        let orders = tick(&mut gate, &world, &profile, 76_000);
+        let floor = Floor {
+            leads: [(8, 496)].into(),
+            ..Floor::default()
+        };
+        assert_eq!(portal(&world, &floor).map(|(id, _)| id), Some(8));
+        assert_eq!(portal(&world, &Floor::default()).map(|(id, _)| id), None);
+        // Design 303: the portal, whatever the atlas knows.
+        portal_at(&mut world, 1100);
+        assert_eq!(portal(&world, &Floor::default()).map(|(id, _)| id), Some(7));
+    }
+
+    #[test]
+    fn the_window_held_1_5_s_then_the_tier_entered_and_the_instance_waited_for_15_s() {
+        let profile = profile();
+        let mut world = at_portal();
+        let mut gate = FiestaGate::new(1);
+        tick(&mut gate, &world, &profile, 0);
+        window(&mut world, 35, 31, &[10, 20, 30, 40, 50], 1000);
+        let orders = tick(&mut gate, &world, &profile, 1000);
         assert!(!orders.jump);
         assert_eq!(orders.fiesta, vec![]);
         assert_eq!(
-            gate.status(&profile).as_deref(),
-            Some("Entering - waiting for the instance")
+            status(&gate, &profile),
+            "\u{29c9}35: Gate ready, entering..."
+        );
+        let orders = tick(&mut gate, &world, &profile, 2500);
+        assert_eq!(orders.fiesta, vec![FiestaOrder::Enter(3)]);
+        assert_eq!(
+            status(&gate, &profile),
+            "[Fierce] \u{29c9}35: Entering Fierce (30 coupons)"
+        );
+        // Waiting for the instance: no jump, the window not answered again.
+        let orders = tick(&mut gate, &world, &profile, 10_000);
+        assert!(!orders.jump);
+        assert_eq!(orders.fiesta, vec![]);
+        assert_eq!(
+            status(&gate, &profile),
+            "[Fierce] \u{29c9}35: Entering - waiting for the instance"
+        );
+        // None after 15 s: the portal again.
+        let orders = tick(&mut gate, &world, &profile, 17_500);
+        assert!(orders.jump);
+        assert_eq!(
+            status(&gate, &profile),
+            "\u{29c9}35: Jumping into Fiesta gate"
         );
     }
 
     #[test]
-    fn too_few_coupons_waits_5_minutes() {
+    fn too_few_coupons_nothing_for_5_minutes_not_even_travel() {
         let profile = profile();
-        let mut world = world(1);
-        world.fiesta_points = Some(FiestaPoints::default());
-        portal(&mut world);
+        let mut world = at_portal();
         window(&mut world, 5, 31, &[10, 20, 30, 40, 50], 0);
         let mut gate = FiestaGate::new(1);
         tick(&mut gate, &world, &profile, 0);
         let orders = tick(&mut gate, &world, &profile, 1500);
         assert_eq!(orders.fiesta, vec![]);
         assert_eq!(
-            gate.status(&profile).as_deref(),
-            Some("Not enough Galaxy Coupons")
+            status(&gate, &profile),
+            "\u{29c9}5: Not enough Galaxy Coupons"
         );
         let orders = tick(&mut gate, &world, &profile, 61_500);
         assert!(!orders.jump);
         assert_eq!(
-            gate.status(&profile).as_deref(),
-            Some("Not enough Galaxy Coupons, retrying in 240s")
+            status(&gate, &profile),
+            "\u{29c9}5: Not enough Galaxy Coupons, retrying in 240s"
         );
+        let atlas = crate::game::atlas::Atlas::default();
+        assert_eq!(gate.travel(&world, &profile, &atlas, 61_500), None);
         // The 5 minutes over: to the portal again.
         assert!(tick(&mut gate, &world, &profile, 301_500).jump);
     }
 
     #[test]
-    fn inside_its_tier_and_wave_are_shown_and_out_again_the_info_is_asked_for() {
+    fn inside_its_tier_wave_and_fight_are_shown_and_out_again_all_starts_over() {
         let profile = profile();
         let mut gate = FiestaGate::new(1);
         let mut inside = world(496);
@@ -539,16 +703,20 @@ mod tests {
             gate.travel(&inside, &profile, &Default::default(), 1000),
             None
         );
+        assert!(status(&gate, &profile).starts_with("W3 [Fierce]: "));
+        inside.selected = Some(9);
+        tick(&mut gate, &inside, &profile, 2000);
         assert_eq!(
-            gate.status(&profile).as_deref(),
-            Some("Fierce, wave 3: Clearing, 1 NPCs left")
+            status(&gate, &profile),
+            "W3 [Fierce]: -=[ Piñata ]=- \u{2993}3 | 1 NPCs"
         );
-        // Out: the info asked for again.
+        // Out: the info asked for again, the tier and wave gone.
         let mut out = world(1);
         out.fiesta_points = Some(FiestaPoints::default());
         assert_eq!(gate.pet_enabled(&out), None);
         let orders = tick(&mut gate, &out, &profile, 600_000);
         assert_eq!(orders.fiesta, vec![FiestaOrder::Info]);
+        assert_eq!(status(&gate, &profile), "Traveling to entry map");
         assert!(gate.daily(&out).is_none());
     }
 
@@ -567,7 +735,7 @@ mod tests {
         );
         assert_eq!(tick(&mut gate, &world, &profile, 5000).fiesta, vec![]);
         assert_eq!(
-            tick(&mut gate, &world, &profile, 10_000).fiesta,
+            tick(&mut gate, &world, &profile, 10_001).fiesta,
             vec![FiestaOrder::Claim]
         );
         // All claimed, or claiming off: none.
