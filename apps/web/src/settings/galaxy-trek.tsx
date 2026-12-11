@@ -14,7 +14,6 @@ import {
   Cell,
   Checkbox,
   Choice,
-  NumberField,
   Section,
   type Setter,
   sub,
@@ -24,7 +23,8 @@ import {
   cellSmall,
 } from "./fields";
 import { capitalize } from "../ui/names";
-import { GateCombatFields, NoAttemptsFields } from "./gates";
+import type { GameDetails } from "../generated/GameDetails";
+import { GateCombatFields, GateSpinFields, NoAttemptsFields } from "./gates";
 
 /** The daily missions, by their table's label. */
 const TREK_QUESTS: [TrekQuest, string][] = [
@@ -102,13 +102,14 @@ const recipeName = (id: string) => id.replace(/^recipe_(blueprint-)?/, "") || "(
 
 export function GalaxyTrekDailies({
   g,
-  recipes,
+  details,
   set,
 }: {
   g: GalaxyTrekDailiesSettings;
-  recipes: string[] | undefined;
+  details: GameDetails | undefined;
   set: Setter<GalaxyTrekDailiesSettings>;
 }) {
+  const recipes = details?.recipes;
   const row = (q: TrekQuest) => g.quests[q] ?? trekDefault(q);
   const setRow = (q: TrekQuest, change: Partial<TrekQuestSetting>) =>
     set((now) => ({
@@ -219,13 +220,13 @@ export function GalaxyTrekDailies({
       >
         Run chores in the background
       </Checkbox>
-      <Checkbox
-        checked={g.spinGates}
-        info="galaxyTrekDailies.spinGates"
-        onChange={(spinGates) => set({ spinGates })}
-      >
-        Spin gates
-      </Checkbox>
+      <GateSpinFields
+        s={g.spin}
+        set={sub(set, "spin")}
+        info="galaxyTrekDailies.spin"
+        details={details}
+        abg
+      />
       <Checkbox
         checked={g.buildGgeuAssembly}
         info="galaxyTrekDailies.buildGgeuAssembly"
@@ -233,22 +234,6 @@ export function GalaxyTrekDailies({
       >
         Build GGEU in assembly
       </Checkbox>
-      <Checkbox
-        checked={g.spinFreeEnergyOnly}
-        info="galaxyTrekDailies.spinFreeEnergyOnly"
-        onChange={(spinFreeEnergyOnly) => set({ spinFreeEnergyOnly })}
-      >
-        Spin with free energy only
-      </Checkbox>
-      <NumberField
-        label="Spin uridium reserve"
-        info="galaxyTrekDailies.spinUridiumReserve"
-        value={g.spinUridiumReserve}
-        min={0}
-        max={100000000}
-        step={10000}
-        onCommit={(spinUridiumReserve) => set({ spinUridiumReserve })}
-      />
       <GateCombatFields v={g} set={set} info="galaxyTrekDailies.cornerRule" />
       <NoAttemptsFields
         title="Action when nothing left to do"

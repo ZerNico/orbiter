@@ -615,7 +615,7 @@ export function Hades({
 
 /** A gate module's own spinning: on, free energy only, the uridium kept, then its advanced
  * settings; the gate builder's state as last read. */
-function GateSpinFields({
+export function GateSpinFields({
   s,
   set,
   info,

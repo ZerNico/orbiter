@@ -396,14 +396,10 @@ export const INFO = {
   "galaxyTrekDailies.noAttempts.recheckS": RECHECK,
   "galaxyTrekDailies.backgroundDailies":
     "Keep dropping mines, crafting, dispatching and spinning gates while another module flies. Off by default: it spends uridium and consumables without Galaxy Trek being the selected module",
-  "galaxyTrekDailies.spinGates":
+  "galaxyTrekDailies.spin":
     "Build the gates the ABG, DZK and GGEU dailies need by spinning the gate builder. One daily spins at a time, in quest-table priority order; off, gates already built still run and unbuilt ones wait",
   "galaxyTrekDailies.buildGgeuAssembly":
     "Craft a GGEU in the assembly when the GGEU daily needs one and none is in the hangar",
-  "galaxyTrekDailies.spinFreeEnergyOnly":
-    "Refuse to spin unless free energy covers it. Off by default: uridium is spent down to the reserve",
-  "galaxyTrekDailies.spinUridiumReserve":
-    "Stop paying for spins once uridium would drop below this",
   "galaxyTrekDailies.cornerRule": `${CORNER_RULE}. Only inside gate and Vortex of Greed maps`,
 
   // Voyager's Ascent

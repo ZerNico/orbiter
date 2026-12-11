@@ -34,8 +34,8 @@ use super::gate::{
     any_on, design_portal, on_or_out,
 };
 use crate::api::{
-    AbgGate, BoxSettings, DzkGate, GalaxyTrekDailiesSettings, GgeuGate, ModuleKind, NoAttempts,
-    NpcRow, Profile, TrekQuest,
+    AbgGate, BoxSettings, DzkGate, GalaxyTrekDailiesSettings, GateSpinSettings, GgeuGate,
+    ModuleKind, NoAttempts, NpcRow, Profile, TrekQuest, fraction,
 };
 use crate::game::behaviours::assembly::AssemblyOrder;
 use crate::game::behaviours::dispatch::DispatchOrder;
@@ -106,11 +106,11 @@ const QUERY_WARN: Ms = 300_000;
 const STALL: Ms = 300_000;
 /// Not ticked outside this long: away (travelling, fleeing, in a gate).
 const AWAY: Ms = 5000;
-/// Between two mines, two assembly actions, two dispatch actions, two spins, two placings.
+/// Between two mines, two assembly actions, two dispatch actions, two placings (two spins: the
+/// spin settings' wait).
 const MINE_GAP: Ms = 30_000;
 const ASSEMBLY_GAP: Ms = 15_000;
 const DISPATCH_GAP: Ms = 5000;
-const SPIN_GAP: Ms = 1000;
 const PLACE_GAP: Ms = 5000;
 /// The gate builder's info asked again when older than this.
 const INFO_STALE: Ms = 20_000;
@@ -401,10 +401,12 @@ impl Day<'_> {
         (!open.is_empty()).then(|| open.join(", "))
     }
 
-    /// A gate mission's gate is being spun: open, its gate known to the builder.
+    /// A gate mission's gate is being spun: spinning on, the mission open, its gate known to the
+    /// builder.
     fn spinning(&self, world: &World) -> bool {
-        (SPINNING.into_iter())
-            .any(|q| self.open(q) && world.gg.gates.contains_key(spin_target(self.s, q)))
+        self.s.spin.enabled
+            && (SPINNING.into_iter())
+                .any(|q| self.open(q) && world.gg.gates.contains_key(spin_target(self.s, q)))
     }
 
     /// "NPC_DAMAGE (12/50) [3/9 done]", with a gate's wave or parts.
@@ -1278,16 +1280,20 @@ impl TrekChores {
                 None => false,
             };
         }
-        if spin_owner(world, day) != Some(TrekQuest::Ggeu) || self.spin_pending(world, now) {
+        if !day.s.spin.enabled
+            || spin_owner(world, day) != Some(TrekQuest::Ggeu)
+            || self.spin_pending(world, now)
+        {
             return false;
         }
         self.spin_gate(world, day.s, gate, &[gate], " for the GGEU daily", now, o)
     }
 
     /// The mission gates spun, one spin a second: the α/β/γ or δ/ζ/κ mission that comes first by
-    /// priority and has no gate to run, its gate built part by part ("Spin gates").
+    /// priority and has no gate to run, its gate built part by part (its Spinning settings).
     fn spin(&mut self, world: &World, day: &Day, now: Ms, o: &mut Orders) {
-        if !day.s.spin_gates || !due(self.spin_at, SPIN_GAP, now) {
+        let wait = Ms::from(day.s.spin.wait_ms);
+        if !day.s.spin.enabled || !due(self.spin_at, wait, now) {
             return;
         }
         self.spin_at = Some(now);
@@ -1310,15 +1316,19 @@ impl TrekChores {
             return;
         }
         let list = ordered(world, day.s, q);
-        if let Some(done) = list.iter().find(|g| built(world, g) && on_map(world, g)) {
+        // A 2/2 sibling throws the shared rolls away, unless spinning past it.
+        if let Some(done) = (list.iter())
+            .filter(|_| !day.s.spin.spin_past_full_sibling)
+            .find(|g| built(world, g) && on_map(world, g))
+        {
             self.refuse(target, "", &format!("{done} is complete and on the map"));
             return;
         }
         self.spin_gate(world, day.s, target, &list, "", now, o);
     }
 
-    /// Spins `gate` in a batch by how far the most built of `pool` is (100 under 30 %, 10 under 50
-    /// %, 5 under 90 %, else 1), unless it costs too much.
+    /// Spins `gate` in a batch by how far the most built of `pool` is (x100, x10, x5 under the
+    /// spin settings' shares, else 1), unless it costs too much.
     #[allow(clippy::too_many_arguments)]
     fn spin_gate(
         &mut self,
@@ -1333,26 +1343,28 @@ impl TrekChores {
         if o.gg.is_some() {
             return false;
         }
+        let spin = &s.spin;
         let most = pool.iter().map(|g| share(world, g)).fold(0.0, f64::max);
-        let mut n = if most < 0.3 {
+        let mut n = if most < fraction(spin.x100_until_percent) {
             100
-        } else if most < 0.5 {
+        } else if most < fraction(spin.x10_until_percent) {
             10
-        } else if most < 0.9 {
+        } else if most < fraction(spin.x5_until_percent) {
             5
         } else {
             1
         };
-        if s.spin_free_energy_only {
+        if spin.energy_only {
             n = n.min(world.gg.free);
         }
         let n = gate_spinner::amount(world, n.max(1));
-        if let Some(why) = too_dear(world, s, n) {
+        if let Some(why) = too_dear(world, spin, n) {
             self.refuse(gate, what, &why);
             return false;
         }
         self.refusal.forget();
-        let multiplier = world.gg.gates.get(gate).is_some_and(|g| g.multiplier >= 1);
+        let multiplier =
+            spin.use_multiplier && world.gg.gates.get(gate).is_some_and(|g| g.multiplier >= 1);
         o.gg = Some(GgOrder::Spin {
             gate: gg_gate(gate).0,
             amount: n,
@@ -1423,23 +1435,29 @@ fn spin_owner(world: &World, day: &Day) -> Option<TrekQuest> {
         .min_by_key(|&q| day.s.quest(q).priority)
 }
 
-/// Why `n` spins can't be paid now: not all free energy with "Spin with free energy only", or
-/// uridium under the reserve.
-fn too_dear(world: &World, s: &GalaxyTrekDailiesSettings, n: i64) -> Option<String> {
+/// Why `n` spins can't be paid now: not all free energy with "Free energy only", the price over
+/// the cap, or uridium under the reserve.
+fn too_dear(world: &World, s: &GateSpinSettings, n: i64) -> Option<String> {
     let cost = (n - world.gg.free).max(0) * world.gg.spin_cost;
     if cost <= 0 {
         return None;
     }
-    if s.spin_free_energy_only {
+    if s.energy_only {
         return Some(format!(
             "x{n} is not covered by free energy (costs {cost} uridium)"
         ));
     }
+    if world.gg.spin_cost > i64::from(s.max_spin_cost) {
+        return Some(format!(
+            "spin cost {} > cap {}",
+            world.gg.spin_cost, s.max_spin_cost
+        ));
+    }
     let uridium = world.uridium();
-    (uridium - cost < i64::from(s.spin_uridium_reserve)).then(|| {
+    (uridium - cost < i64::from(s.min_uri)).then(|| {
         format!(
             "x{n} costs {cost}, which would drop below the {} uridium reserve",
-            s.spin_uridium_reserve
+            s.min_uri
         )
     })
 }
@@ -1853,7 +1871,7 @@ mod tests {
         world.gg.info_at = Some(1000);
         world.gg.free = 0;
         world.gg.spin_cost = 100;
-        world.hero.as_mut().unwrap().uridium = 1_000_000;
+        world.hero.as_mut().unwrap().uridium = 2_000_000;
         world.gg.gates.insert("kappa".into(), GgGate::default());
         let mut chores = TrekChores::default();
         let mut orders = Orders::default();
@@ -1867,10 +1885,22 @@ mod tests {
             })
         );
         // Under the reserve: not spun.
-        world.hero.as_mut().unwrap().uridium = 105_000;
+        world.hero.as_mut().unwrap().uridium = 1_005_000;
         let mut chores = TrekChores::default();
         let mut orders = Orders::default();
         chores.tick(&world, &profile, None, 10 * H, 2000, &mut orders);
+        assert_eq!(orders.gg, None);
+        // Enough uridium, but a price over the cap, or spinning off: not spun either.
+        world.hero.as_mut().unwrap().uridium = 2_000_000;
+        world.gg.spin_cost = 150;
+        let mut orders = Orders::default();
+        TrekChores::default().tick(&world, &profile, None, 10 * H, 2000, &mut orders);
+        assert_eq!(orders.gg, None);
+        world.gg.spin_cost = 100;
+        let mut profile = profile.clone();
+        profile.galaxy_trek_dailies.spin.enabled = false;
+        let mut orders = Orders::default();
+        TrekChores::default().tick(&world, &profile, None, 10 * H, 2000, &mut orders);
         assert_eq!(orders.gg, None);
     }
 
@@ -1947,7 +1977,7 @@ mod tests {
         )];
         let mut world = world(3, list);
         (world.gg.info_at, world.gg.free, world.gg.spin_cost) = (Some(1000), 0, 100);
-        world.hero.as_mut().unwrap().uridium = 1_000_000;
+        world.hero.as_mut().unwrap().uridium = 2_000_000;
         world.gg.gates.insert("kappa".into(), GgGate::default());
         // Given up by the module: not spun.
         let given_up = BTreeSet::from([TrekQuest::DzkGates]);
