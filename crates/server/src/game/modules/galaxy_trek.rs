@@ -8,8 +8,8 @@
 //! Space Echoes module (its settings, "DSE: …"), as it is on that gate's maps, which leaves the
 //! hall once the mission's over; an α/β/γ or δ/ζ/κ gate that's on the map (or built, then placed);
 //! then flying and fighting on the working map (NPC damage, laser ammo, rockets, staying online,
-//! cargo boxes on the home map with the cargo collected, distance); then mines, roaming the working
-//! map (its X-2 if that's the home map). A mission that hasn't moved for 5 minutes is given up for
+//! cargo boxes on the home map, any NPC fought and the cargo collected, distance); then mines,
+//! roaming the company's X-2. A mission that hasn't moved for 5 minutes is given up for
 //! the day ("Stalled 5m"). Inside a gate (or the Vortex of Greed) the engine fights; once every
 //! mission is done, out ("All done - escaping gate").
 //!
@@ -35,20 +35,20 @@ use super::gate::{
 };
 use crate::api::{
     AbgGate, BoxSettings, DzkGate, GalaxyTrekDailiesSettings, GgeuGate, ModuleKind, NoAttempts,
-    Profile, TrekQuest,
+    NpcRow, Profile, TrekQuest,
 };
 use crate::game::behaviours::assembly::AssemblyOrder;
 use crate::game::behaviours::dispatch::DispatchOrder;
 use crate::game::behaviours::gate_dispatch::{self, GateOrder};
 use crate::game::behaviours::gg_spinner::{self, GgOrder};
 use crate::game::bot::{Module, Orders};
-use crate::game::company::{HOME_MAPS, home_map};
+use crate::game::company::home_map;
 use crate::game::geometry::distance;
 use crate::game::items::GGEU;
 use crate::game::requests;
 use crate::game::rng::Rng;
 use crate::game::said::Said;
-use crate::game::world::{Ms, Portal, Recipe, TrekMission, World, due, gg_gate, map_name};
+use crate::game::world::{Ms, Portal, Recipe, Ship, TrekMission, World, due, gg_gate, map_name};
 use orbiter_protocol::{ConditionType as C, DispatchGateModuleStatusType};
 
 /// The Galaxy Trek Dailies module.
@@ -608,7 +608,8 @@ impl Trek {
             {
                 self.status = Some("Cargo full - cargo boxes cannot be collected".into());
             }
-            self.farm.host(None, Some(Box::new(cargo_boxes)));
+            self.farm
+                .host(Some(Box::new(cargo_npcs)), Some(Box::new(cargo_boxes)));
         } else {
             self.farm.host(None, None);
         }
@@ -647,6 +648,14 @@ fn vog_open(world: &World, asked: Option<Ms>) -> bool {
     world.vog.is_some_and(|v| {
         asked.is_none_or(|a| v.at >= a) && (v.in_session || v.next_open_s <= VOG_SOON_S)
     })
+}
+
+/// The NPC killer's rows for the cargo boxes mission: every NPC fought, for the cargo it drops.
+fn cargo_npcs(_: &Profile, ship: &Ship, table: Option<&NpcRow>) -> NpcRow {
+    NpcRow {
+        kill: ship.npc,
+        ..table.cloned().unwrap_or_default()
+    }
 }
 
 /// The collector's rows for the cargo boxes mission: the cargo of destroyed ships collected too.
@@ -831,8 +840,7 @@ impl GateKind for Trek {
     }
 
     /// Where the mission worked is: the company's X-1 for the gates, the Vortex of Greed and the
-    /// cargo boxes, the working map (its X-2 if that's the X-1) for the mines, the working map
-    /// otherwise; nowhere in a gate.
+    /// cargo boxes, its X-2 for the mines, the working map otherwise; nowhere in a gate.
     fn entry_map(&self, world: &World, profile: &Profile) -> Option<u32> {
         if self.on_dse(world) {
             return None;
@@ -844,14 +852,7 @@ impl GateKind for Trek {
             | TrekQuest::DzkGates
             | TrekQuest::VogDamage
             | TrekQuest::CargoBoxes => Some(home),
-            TrekQuest::Mines => {
-                let map = profile.working_map?;
-                Some(if HOME_MAPS.contains(&map) {
-                    second(map)
-                } else {
-                    map
-                })
-            }
+            TrekQuest::Mines => Some(second(home)),
             _ => profile.working_map,
         }
     }
@@ -1634,6 +1635,44 @@ mod tests {
         // Time away doesn't count.
         tick(&mut trek, &world, &profile, now + STALL + 60_000);
         assert_eq!(trek.kind().task, Some(TrekQuest::Mines));
+    }
+
+    #[test]
+    fn mines_are_on_the_companys_x2_and_cargo_boxes_fight_any_npc() {
+        let profile = profile();
+        let list = vec![mission(
+            2,
+            Some(condition(12, C::AMMUNITION, &["3"], 30, 0)),
+            &[],
+        )];
+        let mut world = world(3, list);
+        let mut trek = GalaxyTrekDailies::new(1);
+        tick(&mut trek, &world, &profile, 1000);
+        assert_eq!(trek.kind().task, Some(TrekQuest::Mines));
+        assert_eq!(trek.kind().entry_map(&world, &profile), Some(2));
+        for (id, npc) in [(7, true), (8, false)] {
+            let ship = orbiter_protocol::ShipCreateCommand {
+                userId: id,
+                npc,
+                ..Default::default()
+            };
+            crate::game::testing::spawn(&mut world, ship);
+        }
+        let npc = |npc| {
+            if npc {
+                &world.ships[&7]
+            } else {
+                &world.ships[&8]
+            }
+        };
+        let skipped = NpcRow {
+            kill: false,
+            priority: 7,
+            ..NpcRow::default()
+        };
+        let row = cargo_npcs(&profile, npc(true), Some(&skipped));
+        assert_eq!((row.kill, row.priority), (true, 7));
+        assert!(!cargo_npcs(&profile, npc(false), None).kill);
     }
 
     #[test]
