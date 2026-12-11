@@ -219,7 +219,9 @@ const ENTRIES: {
   {
     kind: "hades",
     group: "Gates",
-    render: ({ profile, save }) => <Hades h={profile.hades} set={section(save, "hades")} />,
+    render: ({ profile, details, save }) => (
+      <Hades h={profile.hades} set={section(save, "hades")} details={details} />
+    ),
   },
   {
     kind: "lowGate",

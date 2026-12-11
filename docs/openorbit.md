@@ -111,7 +111,7 @@ what lands into the speed slot. OpenOrbit answers `skylab_history_transfer_ship_
   Stuck Detector then reconnects and finally flies into the radiation. Use the live map's Repair
   (`MapAction` `repair`), or a script that does it now and then.
 - **Galaxy gate builder**: with a gate built and nothing changed, a `GalaxyGateBuilderInfoRequest`
-  goes unanswered (OpenOrbit's `info_request`), so the GG Spinner waits for fresh info and never
+  goes unanswered (OpenOrbit's `info_request`), so a gate module's spinning waits for fresh info and never
   places it. Place it once from the In-Game Galaxy Gates window; after that the answers come.
 - **A gate's way home** isn't in the atlas: a Follow ship in a galaxy gate finds no way to its
   master's map.

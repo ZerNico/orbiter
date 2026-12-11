@@ -2,8 +2,8 @@
 //! gate with the lowest priority that's on the map with more lives than it keeps is run. Outside,
 //! the ship goes home (travel takes it there) and jumps through the gate's portal; inside, the
 //! engine runs it wave by wave, until it's left at the exit once done (or at a wave). With no gate
-//! to run, nothing: no travel, no build. No post-gate cooldown: the next gate's info is always on
-//! the map when picked.
+//! to run, no travel. The enabled gates are spun and placed meanwhile (its Spinning settings). No
+//! post-gate cooldown: the next gate's info is always on the map when picked.
 
 use super::gate::{
     Entry, FightSetup, Floor, Gate, GateKind, GateRun, Outside, Tuning, WayOn, any_on, on_or_out,
@@ -11,9 +11,9 @@ use super::gate::{
 };
 use super::gate_combat::GateTuning;
 use crate::api::{GateRow, Profile};
-use crate::game::behaviours::gg_spinner::GgOrder;
 use crate::game::bot::Orders;
 use crate::game::company::home_map;
+use crate::game::modules::gate_spinner::{GateSpinner, GgOrder};
 use crate::game::world::{Ms, Portal, World, due, secs};
 use std::collections::BTreeMap;
 
@@ -165,13 +165,26 @@ fn jumped_out(world: &World, gate: &Abg, row: &GateRow) -> bool {
             .is_some_and(|i| i32::from(i.wave) >= row.jump_out_wave)
 }
 
-/// The α–Kuiper gates' kind: the gate builder asked for lives and waves on each new map.
+/// The enabled gates the spinner builds, highest priority first (Kronos can't be spun).
+fn to_spin(profile: &Profile) -> Vec<&'static str> {
+    let mut gates: Vec<_> = (GATES.iter())
+        .filter(|g| g.gate.key != "kronos")
+        .map(|g| (g, row(profile, g)))
+        .filter(|(_, r)| r.enabled)
+        .collect();
+    gates.sort_by_key(|(g, r)| (r.priority, g.gate.key));
+    gates.into_iter().map(|(g, _)| g.mode).collect()
+}
+
+/// The α–Kuiper gates' kind: the gate builder asked for lives and waves on each new map; the
+/// enabled gates spun.
 #[derive(Default)]
 pub struct GalaxyGates {
     map: Option<u32>,
     info_asked: Option<Ms>,
     /// Outside with no gate to run.
     idle: bool,
+    spinner: GateSpinner,
 }
 
 impl GalaxyGates {
@@ -218,7 +231,7 @@ impl GateKind for GalaxyGates {
         up_left(world)
     }
 
-    /// The gate builder asked; outside with no gate to run, nothing else.
+    /// The gate builder asked, the gates spun; outside with no gate to run, nothing else.
     fn pre_tick(&mut self, world: &World, profile: &Profile, now: Ms, orders: &mut Orders) -> bool {
         // The gate builder asked again on each new map, and while nothing is known of it (a new
         // connection): lives and wave as they are now.
@@ -228,12 +241,17 @@ impl GateKind for GalaxyGates {
             self.info_asked = Some(now);
             orders.gg = Some(GgOrder::Info);
         }
+        let spin = to_spin(profile);
+        (self.spinner).tick(world, &profile.galaxy_gate.spin, &spin, now, orders);
         self.idle = gate_of(world.map_id).is_none() && pick(world, profile).is_none();
         self.idle
     }
 
     fn status(&self) -> Option<String> {
-        self.idle.then(|| "No gate enabled".into())
+        self.idle.then(|| match self.spinner.status() {
+            Some(spinning) => format!("No gate ready, spinning: {spinning}"),
+            None => "No gate enabled".into(),
+        })
     }
 
     fn outside(
@@ -274,8 +292,7 @@ impl GateKind for GalaxyGates {
         let abg = abg_of(gate);
         let row = row(profile, abg);
         let lives = world.gg.gates.get(abg.mode).map(|i| i.lives);
-        profile.galaxy_gate.auto_exit
-            && (lives.is_some_and(|l| l <= row.min_lives) || jumped_out(world, abg, &row))
+        lives.is_some_and(|l| l <= row.min_lives) || jumped_out(world, abg, &row)
     }
 
     fn way_on<'w>(
@@ -386,10 +403,9 @@ mod tests {
     #[test]
     fn with_no_gate_to_run_it_stays_put_and_after_a_gate_goes_on_at_once() {
         let mut profile = profile();
-        assert!(profile.galaxy_gate.auto_build);
         let mut world = world(1);
         world.gg.gates.get_mut("alpha").unwrap().lives = 0;
-        // None to run: no travel home (whatever "Build gates automatically" says), nothing done.
+        // None to run: no travel home, nothing done.
         assert_eq!(travel_target(&world, &profile), None);
         let mut gate = GalaxyGate::new(1);
         let mut orders = Orders::default();
@@ -416,6 +432,51 @@ mod tests {
         // Outside on the way in: the P.E.T. put away; inside, the page's again.
         assert!(gate.pet_away(&world));
         assert!(!gate.pet_away(&super::tests::world(51)));
+    }
+
+    #[test]
+    fn with_no_gate_to_run_it_spins_the_enabled_gates_by_priority() {
+        let mut profile = profile();
+        let kappa = GateRow {
+            enabled: true,
+            priority: 50,
+            ..GateRow::default()
+        };
+        profile.galaxy_gate.gates.insert("kappa".into(), kappa);
+        let kronos = GateRow {
+            enabled: true,
+            priority: 10,
+            ..GateRow::default()
+        };
+        profile.galaxy_gate.gates.insert("kronos".into(), kronos);
+        assert_eq!(to_spin(&profile), ["kappa", "alpha"]);
+        let mut world = world(1);
+        world.hero.as_mut().unwrap().uridium = 2_000_000;
+        world.gg.gates.get_mut("alpha").unwrap().lives = 0;
+        let kappa = GgGate {
+            id: 7,
+            ..GgGate::default()
+        };
+        world.gg.gates.insert("kappa".into(), kappa);
+        world.gg.info_at = Some(1000);
+        let mut gate = GalaxyGate::new(1);
+        // The builder asked on the new map first, then Kappa spun.
+        let mut orders = Orders::default();
+        gate.tick(&world, &profile, 1000, &mut orders);
+        assert_eq!(orders.gg, Some(GgOrder::Info));
+        let mut orders = Orders::default();
+        gate.tick(&world, &profile, 2000, &mut orders);
+        assert!(matches!(orders.gg, Some(GgOrder::Spin { gate: 7, .. })));
+        assert!(
+            gate.status(&profile)
+                .unwrap()
+                .starts_with("No gate ready, spinning: spun kappa")
+        );
+        // Spinning off: nothing.
+        profile.galaxy_gate.spin.enabled = false;
+        let mut orders = Orders::default();
+        gate.tick(&world, &profile, 9000, &mut orders);
+        assert_eq!(orders.gg, None);
     }
 
     #[test]

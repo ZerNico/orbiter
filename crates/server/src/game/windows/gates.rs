@@ -10,9 +10,9 @@ use crate::api::Look;
 use crate::api::{Cell, GatesAction, Item, Kpi, Section, Timer, Tone, WindowPage};
 use crate::game::behaviours::dispatch::DispatchOrder;
 use crate::game::behaviours::gate_dispatch::GateOrder;
-use crate::game::behaviours::gg_spinner::GgOrder;
 use crate::game::bot::Orders;
 use crate::game::fmt::{capital, icon, item_name, thousands};
+use crate::game::modules::gate_spinner::GgOrder;
 use crate::game::world::{self, Ms, World, secs_left};
 
 pub(super) fn dispatch(page: &mut WindowPage, world: &World, now: Ms) {

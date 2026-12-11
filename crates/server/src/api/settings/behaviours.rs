@@ -35,7 +35,6 @@ pub struct BehaviourSettings {
     pub group_manager: GroupManagerSettings,
     pub dispatch: DispatchSettings,
     pub gate_dispatch: GateDispatchSettings,
-    pub gg_spinner: GgSpinnerSettings,
     pub auction: AuctionSettings,
     pub event_config: EventConfigSettings,
     pub custom_events: CustomEventsSettings,
@@ -509,71 +508,6 @@ impl Default for AuctionLot {
             group: String::new(),
         }
     }
-}
-
-/// GG Spinner: galaxy gates spun in the background, in priority order, each while
-/// those above are built and on the map.
-#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase", default)]
-#[ts(export)]
-pub struct GgSpinnerSettings {
-    pub enabled: bool,
-    /// Only spin with free energy, never uridium.
-    pub energy_only: bool,
-    pub gate: GgGateKind,
-    pub gate_2: Option<GgGateKind>,
-    pub gate_3: Option<GgGateKind>,
-    pub gate_4: Option<GgGateKind>,
-    /// Pause while a spin costs more uridium than this.
-    pub max_spin_cost: u32,
-    /// Uridium kept.
-    pub min_uri: u32,
-    /// Batches of 100, 10 and 5 while the gate is built less than these percents; single
-    /// spins after.
-    pub x100_until_percent: u32,
-    pub x10_until_percent: u32,
-    pub x5_until_percent: u32,
-    pub use_multiplier: bool,
-    pub auto_place: bool,
-    pub wait_ms: u32,
-    pub log_status: bool,
-}
-
-impl Default for GgSpinnerSettings {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            energy_only: false,
-            gate: GgGateKind::Alpha,
-            gate_2: None,
-            gate_3: None,
-            gate_4: None,
-            max_spin_cost: 100,
-            min_uri: 10_000,
-            x100_until_percent: 30,
-            x10_until_percent: 50,
-            x5_until_percent: 90,
-            use_multiplier: true,
-            auto_place: true,
-            wait_ms: 1000,
-            log_status: false,
-        }
-    }
-}
-
-/// A galaxy gate the spinner builds (Alpha stands for Alpha, Beta and Gamma, one parts pool).
-#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub enum GgGateKind {
-    Alpha,
-    Delta,
-    Epsilon,
-    Zeta,
-    Kappa,
-    Lambda,
-    Hades,
-    Kuiper,
 }
 
 /// Gate Dispatch: galaxy gates dispatched with GGEU, and collected.
@@ -1192,7 +1126,6 @@ impl Default for BehaviourSettings {
             group_manager: GroupManagerSettings::default(),
             dispatch: DispatchSettings::default(),
             gate_dispatch: GateDispatchSettings::default(),
-            gg_spinner: GgSpinnerSettings::default(),
             auction: AuctionSettings::default(),
             event_config: EventConfigSettings::default(),
             custom_events: CustomEventsSettings::default(),

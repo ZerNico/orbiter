@@ -49,8 +49,6 @@ use super::behaviours::dispatch::{Dispatch, DispatchOrder};
 use super::behaviours::dock_switch::DockSwitch;
 use super::behaviours::event_config::{EventConfigChanger, RotationHold};
 use super::behaviours::gate_dispatch::{GateDispatch, GateOrder};
-use super::behaviours::gg_spinner::GgOrder;
-use super::behaviours::gg_spinner::GgSpinner;
 use super::behaviours::group::{GroupKeeper, GroupOrder};
 use super::behaviours::logout::Logout;
 use super::behaviours::nova::NovaRotation;
@@ -73,6 +71,7 @@ use super::human::Human;
 use super::loadout::Loadout;
 use super::manual::Manual;
 use super::modules::galaxy_trek::TrekChores;
+use super::modules::gate_spinner::GgOrder;
 use super::modules::{
     Blacklight, Boss, Collect, Cubikon, DeepSpaceEchoes, EternalBlacklight, FiestaGate, Follow,
     GalaxyGate, GalaxyTrekDailies, GauntletOfPlutus, HadesGate, Hitac, KillCollect,
@@ -580,7 +579,6 @@ pub struct Crew {
     pub nova: NovaRotation,
     pub dispatch: Dispatch,
     pub gate_dispatch: GateDispatch,
-    pub gg_spinner: GgSpinner,
     pub trek: TrekChores,
     pub auction: AutoAuction,
     pub event_config: EventConfigChanger,
@@ -619,7 +617,6 @@ impl Crew {
         self.nova = NovaRotation::default();
         self.dispatch = Dispatch::default();
         self.gate_dispatch = GateDispatch::default();
-        self.gg_spinner = GgSpinner::default();
         self.auction = AutoAuction::default();
         self.event_config.joined();
         self.rotation.joined();
@@ -659,7 +656,6 @@ impl Crew {
             nova: NovaRotation::default(),
             dispatch: Dispatch::default(),
             gate_dispatch: GateDispatch::default(),
-            gg_spinner: GgSpinner::default(),
             trek: TrekChores::default(),
             auction: AutoAuction::default(),
             event_config: EventConfigChanger::default(),
@@ -768,7 +764,6 @@ pub fn tick(
     crew.nova.tick(world, profile, now, &mut orders);
     crew.dispatch.tick(world, profile, now, &mut orders);
     crew.gate_dispatch.tick(world, profile, now, &mut orders);
-    crew.gg_spinner.tick(world, profile, now, &mut orders);
     let given_up = module.trek_given_up();
     (crew.trek).tick(world, profile, given_up, rotation.wall, now, &mut orders);
     crew.auction.tick(world, profile, now, &mut orders);

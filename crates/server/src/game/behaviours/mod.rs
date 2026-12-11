@@ -19,7 +19,6 @@ pub mod dock_switch;
 pub mod equipment_rank;
 pub mod event_config;
 pub mod gate_dispatch;
-pub mod gg_spinner;
 pub mod group;
 pub mod logout;
 pub mod nova;

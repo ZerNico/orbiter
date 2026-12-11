@@ -1,9 +1,9 @@
-//! GG Spinner: galaxy gates spun in the
-//! background, the first of the priority gates that isn't "2/2" (built and on the map): in
-//! batches of 100, 10, 5 or 1 by how far it's built, within the uridium price cap and reserve
-//! (or free energy only); a built gate is placed on the map.
+//! Gate spinning, a gate module's own (Galaxy Gate, Hades): while it runs, the first of its gates
+//! that isn't "2/2" (built and on the map) is spun in batches of 100, 10, 5 or 1 by how far it's
+//! built, within the uridium price cap and reserve (or free energy only); a built gate is placed
+//! on the map.
 
-use crate::api::{GgGateKind, GgSpinnerSettings, Profile, fraction};
+use crate::api::{GateSpinSettings, fraction};
 use crate::game::bot::Orders;
 use crate::game::said::Said;
 use crate::game::world::{Ms, World, due, gg_gate};
@@ -38,21 +38,8 @@ pub enum GgOrder {
     Place(i8),
 }
 
-fn wire(kind: GgGateKind) -> &'static str {
-    match kind {
-        GgGateKind::Alpha => "alpha",
-        GgGateKind::Delta => "delta",
-        GgGateKind::Epsilon => "epsilon",
-        GgGateKind::Zeta => "zeta",
-        GgGateKind::Kappa => "kappa",
-        GgGateKind::Lambda => "lambda",
-        GgGateKind::Hades => "hades",
-        GgGateKind::Kuiper => "streuner",
-    }
-}
-
 #[derive(Default)]
-pub struct GgSpinner {
+pub struct GateSpinner {
     paused_until: Ms,
     said: Said,
     info_asked_at: Option<Ms>,
@@ -67,13 +54,21 @@ pub struct GgSpinner {
     window: bool,
 }
 
-impl GgSpinner {
-    pub fn tick(&mut self, world: &World, profile: &Profile, now: Ms, orders: &mut Orders) {
-        let s = &profile.behaviours.gg_spinner;
-        if !s.enabled {
+impl GateSpinner {
+    /// Spins `gates` (gate builder names, highest priority first; Beta and Gamma as Alpha, their
+    /// parts pool) when `s` says so.
+    pub fn tick(
+        &mut self,
+        world: &World,
+        s: &GateSpinSettings,
+        gates: &[&'static str],
+        now: Ms,
+        orders: &mut Orders,
+    ) {
+        if !s.enabled || gates.is_empty() || orders.gg.is_some() {
             return;
         }
-        self.tick_on(world, s, now, orders);
+        self.tick_on(world, s, gates, now, orders);
         // The window opened before the first request, as the client does.
         if orders.gg.is_some() && !self.window && world.features.get(GG_WINDOW) != Some(&true) {
             self.window = true;
@@ -81,7 +76,19 @@ impl GgSpinner {
         }
     }
 
-    fn tick_on(&mut self, world: &World, s: &GgSpinnerSettings, now: Ms, orders: &mut Orders) {
+    /// What it's at.
+    pub fn status(&self) -> Option<&str> {
+        self.said.get()
+    }
+
+    fn tick_on(
+        &mut self,
+        world: &World,
+        s: &GateSpinSettings,
+        gates: &[&'static str],
+        now: Ms,
+        orders: &mut Orders,
+    ) {
         if world.gg.spins != self.seen_spins {
             self.seen_spins = world.gg.spins;
             self.spin_sent_at = None;
@@ -99,27 +106,26 @@ impl GgSpinner {
             return;
         }
         let mut list: Vec<&'static str> = Vec::new();
-        for kind in [Some(s.gate), s.gate_2, s.gate_3, s.gate_4]
-            .into_iter()
-            .flatten()
-        {
-            if !list.contains(&wire(kind)) {
-                list.push(wire(kind));
+        for &g in gates {
+            let g = if matches!(g, "beta" | "gamma") {
+                "alpha"
+            } else {
+                g
+            };
+            if !list.contains(&g) {
+                list.push(g);
             }
         }
         let offered = |name: &str| world.gg.gates.is_empty() || world.gg.gates.contains_key(name);
         if !list.iter().any(|g| offered(g)) {
             self.paused_until = now + IDLE;
-            self.say(
-                s,
-                format!("{} not offered on this account", list.join(", ")),
-            );
+            self.say(format!("{} not offered on this account", list.join(", ")));
             return;
         }
         if world.gg.info_at.is_none_or(|at| now > at + INFO_STALE) {
             self.ask_info(now, orders);
             self.paused_until = now + INFO_WAIT;
-            self.say(s, "refreshing gate state".into());
+            self.say("refreshing gate state".into());
             return;
         }
         // Alpha, Beta and Gamma share their parts: one pool.
@@ -133,13 +139,14 @@ impl GgSpinner {
         };
         let info = |name: &str| world.gg.gates.get(name);
         let placeable = |name: &str| info(name).is_some_and(|g| g.lives <= 0 && g.built(name));
+        let full = |name: &str| info(name).is_some_and(|g| g.lives > 0 && g.built(name));
         if let Some((placing, sent)) = self.placing {
             if info(placing).is_some_and(|g| g.lives > 0) {
-                tracing::info!("gg spinner: {placing} is on the map");
+                tracing::info!("gate spinner: {placing} is on the map");
                 (self.placing, self.place_failed, self.place_tries) = (None, None, 0);
             } else if now < sent + PLACE_CONFIRM {
                 self.paused_until = now + PLACE_RETRY;
-                self.say(s, format!("waiting for {placing} to appear on the map"));
+                self.say(format!("waiting for {placing} to appear on the map"));
                 return;
             } else {
                 self.placing = None;
@@ -147,12 +154,12 @@ impl GgSpinner {
                     self.place_failed = Some(placing);
                     self.paused_until = now + IDLE;
                     tracing::info!(
-                        "gg spinner: {placing} never appeared on the map after {PLACE_TRIES} tries; place it by hand"
+                        "gate spinner: {placing} never appeared on the map after {PLACE_TRIES} tries; place it by hand"
                     );
                     return;
                 }
                 tracing::info!(
-                    "gg spinner: no sign of {placing} on the map 15 s after asking; trying again"
+                    "gate spinner: no sign of {placing} on the map 15 s after asking; trying again"
                 );
             }
         }
@@ -165,10 +172,10 @@ impl GgSpinner {
                     orders.gg = Some(GgOrder::Place(gg_gate(p).0));
                     self.placing = Some((p, now));
                     self.paused_until = now + AFTER_PLACE;
-                    self.say(
-                        s,
-                        format!("placing {p} (try {}/{PLACE_TRIES})", self.place_tries),
-                    );
+                    self.say(format!(
+                        "placing {p} (try {}/{PLACE_TRIES})",
+                        self.place_tries
+                    ));
                     return;
                 }
             }
@@ -178,10 +185,13 @@ impl GgSpinner {
             if !offered(g) || pool.is_empty() {
                 return Some(format!("{g} not offered"));
             }
-            if pool
-                .iter()
-                .any(|p| info(p).is_some_and(|i| i.lives > 0 && i.built(p)))
-            {
+            // A 2/2 sibling throws the shared rolls away, unless spinning past it.
+            let blocked = if s.spin_past_full_sibling {
+                pool.iter().all(|p| full(p))
+            } else {
+                pool.iter().any(|p| full(p))
+            };
+            if blocked {
                 return Some(format!("{g} is 2/2 (built + on map)"));
             }
             pool.iter().find(|p| placeable(p)).map(|p| {
@@ -198,8 +208,8 @@ impl GgSpinner {
         if self.target != Some(target) && list.len() > 1 {
             let why: Vec<&str> = reasons.iter().filter_map(|(_, r)| r.as_deref()).collect();
             match target {
-                Some(t) => tracing::info!("gg spinner: {} -> spinning {t}", why.join(", ")),
-                None => tracing::info!("gg spinner: {} -> all blocked, waiting", why.join(", ")),
+                Some(t) => tracing::info!("gate spinner: {} -> spinning {t}", why.join(", ")),
+                None => tracing::info!("gate spinner: {} -> all blocked, waiting", why.join(", ")),
             }
         }
         self.target = Some(target);
@@ -211,13 +221,18 @@ impl GgSpinner {
                 [one] => format!("{one}, waiting"),
                 _ => format!("All priority gates blocked ({}), waiting", why.join(", ")),
             };
-            self.say(s, status);
+            self.say(status);
             return;
         };
-        let pool = pool(target);
-        let spin_gate = pool[0];
+        // Past a 2/2 sibling: spun as one of the others.
+        let pool: Vec<&'static str> = (pool(target).into_iter())
+            .filter(|p| !s.spin_past_full_sibling || !full(p))
+            .collect();
+        let Some(&spin_gate) = pool.first() else {
+            return;
+        };
         if !due(self.spin_sent_at, SPIN_TIMEOUT, now) {
-            self.say(s, format!("waiting for the spin answer on {spin_gate}"));
+            self.say(format!("waiting for the spin answer on {spin_gate}"));
             return;
         }
         let completion = (pool.iter())
@@ -239,7 +254,7 @@ impl GgSpinner {
         let n = amount(world, n);
         if let Some(why) = too_dear(world, s, n) {
             self.paused_until = now + IDLE;
-            self.say(s, why);
+            self.say(why);
             return;
         }
         let multiplier = s.use_multiplier && info(spin_gate).is_some_and(|i| i.multiplier >= 1);
@@ -250,10 +265,10 @@ impl GgSpinner {
         });
         self.spin_sent_at = Some(now);
         self.paused_until = now + Ms::from(s.wait_ms);
-        self.say(
-            s,
-            format!("spun {spin_gate} x{n} ({:.0}%)", completion * 100.0),
-        );
+        self.say(format!(
+            "spun {spin_gate} x{n} ({:.0}%)",
+            completion * 100.0
+        ));
     }
 
     fn ask_info(&mut self, now: Ms, orders: &mut Orders) {
@@ -263,9 +278,11 @@ impl GgSpinner {
         }
     }
 
-    /// Logs what it does, when that changed and Log status is on.
-    fn say(&mut self, s: &GgSpinnerSettings, status: String) {
-        self.said.say_if(s.log_status, "gg spinner", &status);
+    /// What it does now, logged at debug level when that changed.
+    fn say(&mut self, status: String) {
+        if self.said.changed(&status) {
+            tracing::debug!("gate spinner: {status}");
+        }
     }
 }
 
@@ -284,7 +301,7 @@ pub fn amount(world: &World, n: i64) -> i64 {
 
 /// Why `n` spins can't be paid now: free energy goes first, the rest is uridium at the spin
 /// price, which mustn't be over the cap nor take uridium under the reserve.
-fn too_dear(world: &World, s: &GgSpinnerSettings, n: i64) -> Option<String> {
+fn too_dear(world: &World, s: &GateSpinSettings, n: i64) -> Option<String> {
     let cost = (n - world.gg.free).max(0) * world.gg.spin_cost;
     if cost <= 0 {
         return None;
@@ -327,7 +344,7 @@ mod tests {
         world.apply(
             &Message::ShipInitializationCommand(ShipInitializationCommand {
                 userId: 1,
-                uridium: 100_000,
+                uridium: 2_000_000,
                 ..Default::default()
             }),
             0,
@@ -342,26 +359,35 @@ mod tests {
         world
     }
 
+    fn spin(gate: i8, amount: i64) -> Option<GgOrder> {
+        Some(GgOrder::Spin {
+            gate,
+            amount,
+            multiplier: false,
+        })
+    }
+
+    #[test]
+    fn on_by_default_keeping_a_million_uridium() {
+        let s = GateSpinSettings::default();
+        assert!(s.enabled && !s.energy_only && !s.spin_past_full_sibling);
+        assert_eq!(
+            (s.min_uri, s.max_spin_cost, s.wait_ms),
+            (1_000_000, 100, 1000)
+        );
+    }
+
     #[test]
     fn spins_the_first_gate_not_2_of_2_in_batches_by_completion() {
-        let mut profile = Profile::default();
-        let s = &mut profile.behaviours.gg_spinner;
-        (s.enabled, s.gate_2) = (true, Some(GgGateKind::Delta));
+        let s = GateSpinSettings::default();
         let mut world = world();
-        let mut spinner = GgSpinner::default();
+        let mut spinner = GateSpinner::default();
         let mut tick = |world: &World, now| {
             let mut orders = Orders::default();
-            spinner.tick(world, &profile, now, &mut orders);
+            spinner.tick(world, &s, &["gamma", "delta"], now, &mut orders);
             orders.gg
         };
-        let spin = |gate, amount| {
-            Some(GgOrder::Spin {
-                gate,
-                amount,
-                multiplier: false,
-            })
-        };
-        // Alpha empty: x100.
+        // Alpha empty (Gamma is its pool): x100.
         assert_eq!(tick(&world, 1000), spin(1, 100));
         // Unanswered: waits; answered, after the wait: Alpha at 40 %: x10.
         assert_eq!(tick(&world, 2500), None);
@@ -376,35 +402,57 @@ mod tests {
         world.gg.gates.get_mut("alpha").unwrap().lives = 3;
         world.gg.info_at = Some(9000);
         assert_eq!(tick(&world, 10_000), spin(4, 100));
-        // Too little uridium for x100 over the reserve: x100 waits.
+        // x100 would take uridium under the million kept: it waits.
         world.gg.spins += 1;
-        world.hero.as_mut().unwrap().uridium = 15_000;
+        world.hero.as_mut().unwrap().uridium = 1_005_000;
         assert_eq!(tick(&world, 12_000), None);
     }
 
     #[test]
+    fn off_or_no_gates_nothing_is_asked() {
+        let world = world();
+        let mut spinner = GateSpinner::default();
+        let mut orders = Orders::default();
+        let off = GateSpinSettings {
+            enabled: false,
+            ..GateSpinSettings::default()
+        };
+        spinner.tick(&world, &off, &["alpha"], 1000, &mut orders);
+        spinner.tick(&world, &GateSpinSettings::default(), &[], 1000, &mut orders);
+        assert_eq!((orders.gg, orders.windows.len()), (None, 0));
+    }
+
+    #[test]
+    fn a_full_sibling_stops_the_pool_unless_spinning_past_it() {
+        let mut world = world();
+        let beta = world.gg.gates.get_mut("beta").unwrap();
+        (beta.lives, beta.parts) = (3, 1000);
+        let mut s = GateSpinSettings::default();
+        let mut orders = Orders::default();
+        GateSpinner::default().tick(&world, &s, &["alpha"], 1000, &mut orders);
+        assert_eq!(orders.gg, None);
+        s.spin_past_full_sibling = true;
+        let mut orders = Orders::default();
+        GateSpinner::default().tick(&world, &s, &["alpha"], 1000, &mut orders);
+        assert_eq!(orders.gg, spin(1, 100));
+    }
+
+    #[test]
     fn every_priority_gate_blocked_it_says_so_and_waits() {
-        let mut profile = Profile::default();
-        let s = &mut profile.behaviours.gg_spinner;
-        (s.enabled, s.gate_2) = (true, Some(GgGateKind::Delta));
+        let s = GateSpinSettings::default();
         let mut world = world();
         for g in ["alpha", "beta", "gamma", "delta"] {
             let gate = world.gg.gates.get_mut(g).unwrap();
             (gate.lives, gate.parts) = (3, 1000);
         }
-        let mut spinner = GgSpinner::default();
+        let mut spinner = GateSpinner::default();
         let mut orders = Orders::default();
-        spinner.tick(&world, &profile, 1000, &mut orders);
+        spinner.tick(&world, &s, &["alpha", "delta"], 1000, &mut orders);
         assert_eq!(orders.gg, None);
+        let said = spinner.status().unwrap();
         assert!(
-            spinner
-                .said
-                .get()
-                .unwrap()
-                .starts_with("All priority gates blocked (")
-                && spinner.said.get().unwrap().ends_with("), waiting"),
-            "{:?}",
-            spinner.said
+            said.starts_with("All priority gates blocked (") && said.ends_with("), waiting"),
+            "{said}"
         );
     }
 }

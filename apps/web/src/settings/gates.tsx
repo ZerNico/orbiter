@@ -3,6 +3,7 @@
 // Gate, Treacherous Domain, Hades, Quarantine, Eternal Blacklight and Deep Space Echoes.
 
 import type { GalaxyGateSettings } from "../generated/GalaxyGateSettings";
+import type { GateSpinSettings } from "../generated/GateSpinSettings";
 import type { HadesSettings } from "../generated/HadesSettings";
 import type { HadesStartPosition } from "../generated/HadesStartPosition";
 import type { NoAttempts } from "../generated/NoAttempts";
@@ -535,7 +536,15 @@ const HADES_START_POSITIONS: Record<HadesStartPosition, string> = {
   eight: "8",
 };
 
-export function Hades({ h, set }: { h: HadesSettings; set: Setter<HadesSettings> }) {
+export function Hades({
+  h,
+  set,
+  details,
+}: {
+  h: HadesSettings;
+  set: Setter<HadesSettings>;
+  details: GameDetails | undefined;
+}) {
   // A number is [key, label, min, max, step], a switch [key, label].
   const number = (key: keyof HadesSettings, label: string, min: number, max: number, step = 1) => (
     <NumberField
@@ -581,6 +590,7 @@ export function Hades({ h, set }: { h: HadesSettings; set: Setter<HadesSettings>
         300,
         5,
       )}
+      <GateSpinFields s={h.spin} set={sub(set, "spin")} info="hades.spin" details={details} />
       <SubLabel group>Automatic fixes</SubLabel>
       {toggle("ghostNpcReconnect", "Reconnect on ghost NPCs")}
       {toggle("stuckGateRadiationDeath", "Die in radiation when the gate is stuck")}
@@ -593,6 +603,132 @@ export function Hades({ h, set }: { h: HadesSettings; set: Setter<HadesSettings>
       {number("ishDelayMs", "ISH delay", 1000, 10000, 500)}
       {toggle("logCombatDiagnostics", "Log combat diagnostics")}
     </Section>
+  );
+}
+
+/** A gate module's own spinning: on, free energy only, the uridium kept, then its advanced
+ * settings; the gate builder's state as last read. */
+function GateSpinFields({
+  s,
+  set,
+  info,
+  details,
+  abg = false,
+}: {
+  s: GateSpinSettings;
+  set: Setter<GateSpinSettings>;
+  info: InfoKey;
+  details: GameDetails | undefined;
+  /** Alpha, Beta and Gamma among its gates: the full-sibling rule shown. */
+  abg?: boolean;
+}) {
+  const built = details?.ggGates ?? [];
+  return (
+    <>
+      <SubLabel group info={info}>
+        Spinning
+      </SubLabel>
+      {built.length > 0 && (
+        <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
+          {built.map((gate) => (
+            <span key={gate.name}>
+              <span className="text-fg capitalize">{gate.name}</span> {gate.parts}/{gate.total}
+              {gate.lives > 0 && `, on the map (${gate.lives} lives)`}
+            </span>
+          ))}
+          <span>
+            Free spins <span className="text-fg">{details?.ggFree ?? 0}</span>
+          </span>
+        </div>
+      )}
+      <Checkbox
+        checked={s.enabled}
+        onChange={(enabled) => set({ enabled })}
+        info="gateSpin.enabled"
+      >
+        Spin gates
+      </Checkbox>
+      {s.enabled && (
+        <>
+          <Checkbox
+            checked={s.energyOnly}
+            onChange={(energyOnly) => set({ energyOnly })}
+            info="gateSpin.energyOnly"
+          >
+            Free energy only
+          </Checkbox>
+          <NumberField
+            label="Uridium reserve"
+            info="gateSpin.minUri"
+            value={s.minUri}
+            min={0}
+            max={100000000}
+            step={100000}
+            onCommit={(minUri) => set({ minUri })}
+          />
+          <SubLabel group>Advanced</SubLabel>
+          <NumberField
+            label="Max spin cost"
+            info="gateSpin.maxSpinCost"
+            value={s.maxSpinCost}
+            min={0}
+            max={200}
+            step={5}
+            onCommit={(maxSpinCost) => set({ maxSpinCost })}
+          />
+          <Checkbox
+            checked={s.useMultiplier}
+            onChange={(useMultiplier) => set({ useMultiplier })}
+            info="gateSpin.useMultiplier"
+          >
+            Use multiplier
+          </Checkbox>
+          <Checkbox
+            checked={s.autoPlace}
+            onChange={(autoPlace) => set({ autoPlace })}
+            info="gateSpin.autoPlace"
+          >
+            Auto place
+          </Checkbox>
+          {abg && (
+            <Checkbox
+              checked={s.spinPastFullSibling}
+              onChange={(spinPastFullSibling) => set({ spinPastFullSibling })}
+              info="gateSpin.spinPastFullSibling"
+            >
+              Keep spinning past a full A/B/G gate
+            </Checkbox>
+          )}
+          {(
+            [
+              ["x100UntilPercent", "Spin x100 until", "gateSpin.x100UntilPercent"],
+              ["x10UntilPercent", "Spin x10 until", "gateSpin.x10UntilPercent"],
+              ["x5UntilPercent", "Spin x5 until", "gateSpin.x5UntilPercent"],
+            ] as const
+          ).map(([key, label, tip]) => (
+            <NumberField
+              key={key}
+              label={label}
+              info={tip}
+              value={s[key]}
+              min={0}
+              max={100}
+              step={5}
+              onCommit={(v) => set({ [key]: v })}
+            />
+          ))}
+          <NumberField
+            label="Wait between spins (ms)"
+            info="gateSpin.waitMs"
+            value={s.waitMs}
+            min={100}
+            max={10000}
+            step={100}
+            onCommit={(waitMs) => set({ waitMs })}
+          />
+        </>
+      )}
+    </>
   );
 }
 
@@ -1280,12 +1416,13 @@ export function GalaxyGate({
           })}
         </tbody>
       </Table>
-      <Checkbox checked={g.autoBuild} onChange={(autoBuild) => set({ autoBuild })}>
-        Build gates automatically
-      </Checkbox>
-      <Checkbox checked={g.autoExit} onChange={(autoExit) => set({ autoExit })}>
-        Leave finished gates
-      </Checkbox>
+      <GateSpinFields
+        s={g.spin}
+        set={sub(set, "spin")}
+        info="galaxyGate.spin"
+        details={details}
+        abg
+      />
       <Checkbox checked={g.collectBoxes} onChange={(collectBoxes) => set({ collectBoxes })}>
         Collect boxes
       </Checkbox>
