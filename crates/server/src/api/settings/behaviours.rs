@@ -1204,12 +1204,39 @@ impl Default for BehaviourSettings {
     }
 }
 
-/// Ability Controller: abilities used by HP thresholds, in percent.
+/// Ability Controller: ship abilities and a few items, grouped by ship. Shares in percent.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct AbilitySettings {
     pub enabled: bool,
+    pub general: GeneralAbilities,
+    pub solace: SolaceAbility,
+    pub orcus: OrcusAbility,
+    pub citadel: CitadelAbility,
+    pub spearhead: SpearheadAbility,
+    pub berserker: BerserkerAbility,
+}
+
+impl Default for AbilitySettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            general: GeneralAbilities::default(),
+            solace: SolaceAbility::default(),
+            orcus: OrcusAbility::default(),
+            citadel: CitadelAbility::default(),
+            spearhead: SpearheadAbility::default(),
+            berserker: BerserkerAbility::default(),
+        }
+    }
+}
+
+/// EMP, PLD-8, ISH and Energy Leech, on any ship.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct GeneralAbilities {
     pub emp: bool,
     /// EMP while the target's shield is at least this…
     pub emp_threshold_percent: u32,
@@ -1218,38 +1245,125 @@ pub struct AbilitySettings {
     pub pld8: bool,
     /// PLD-8 while the target's HP is at least this.
     pub pld8_min_hp_percent: u32,
-    pub orcus: bool,
-    pub orcus_hp_percent: u32,
     pub ish: bool,
     pub ish_hp_percent: u32,
     pub energy_leech: bool,
     pub energy_leech_hp_percent: u32,
-    pub solace: bool,
-    pub solace_hp_percent: u32,
-    /// Solace for a group member on the map at or below `solace_group_hp_percent`.
-    pub solace_group: bool,
-    pub solace_group_hp_percent: u32,
 }
 
-impl Default for AbilitySettings {
+impl Default for GeneralAbilities {
     fn default() -> Self {
         Self {
-            enabled: true,
             emp: false,
             emp_threshold_percent: 60,
             emp_hero_hp_below_percent: 100,
             pld8: false,
             pld8_min_hp_percent: 40,
-            orcus: false,
-            orcus_hp_percent: 50,
             ish: false,
             ish_hp_percent: 30,
             energy_leech: false,
             energy_leech_hp_percent: 70,
-            solace: false,
-            solace_hp_percent: 60,
-            solace_group: false,
-            solace_group_hp_percent: 50,
+        }
+    }
+}
+
+/// Solace's heal: for the hero, and for a group member on the map.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct SolaceAbility {
+    pub heal_self: bool,
+    pub hp_percent: u32,
+    pub heal_group: bool,
+    pub group_hp_percent: u32,
+}
+
+impl Default for SolaceAbility {
+    fn default() -> Self {
+        Self {
+            heal_self: false,
+            hp_percent: 60,
+            heal_group: false,
+            group_hp_percent: 50,
+        }
+    }
+}
+
+/// Orcus' assimilate.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct OrcusAbility {
+    pub enabled: bool,
+    pub hp_percent: u32,
+}
+
+impl Default for OrcusAbility {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            hp_percent: 50,
+        }
+    }
+}
+
+/// Citadel and Citadel Plus.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct CitadelAbility {
+    /// Prismatic Endurance under fire, the HP or the shield at most its share.
+    pub prismatic: bool,
+    pub prismatic_hp_percent: u32,
+    pub prismatic_shield_percent: u32,
+    pub draw_fire: bool,
+    pub draw_fire_only_on_leader_attack: bool,
+    pub protection: bool,
+}
+
+impl Default for CitadelAbility {
+    fn default() -> Self {
+        Self {
+            prismatic: false,
+            prismatic_hp_percent: 50,
+            prismatic_shield_percent: 70,
+            draw_fire: false,
+            draw_fire_only_on_leader_attack: false,
+            protection: false,
+        }
+    }
+}
+
+/// Spearhead and Spearhead Plus, against an enemy Citadel Plus with Prismatic Endurance up.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct SpearheadAbility {
+    /// JAM-X, JamX Creed and Neutralizing Marker.
+    pub jamx: bool,
+    pub target_marker: bool,
+}
+
+/// Berserker.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct BerserkerAbility {
+    pub berserk: bool,
+    /// Berserk with at least this many enemy players on the map.
+    pub berserk_min_enemies: u32,
+    pub revenge: bool,
+    /// Revenge with at least this many players shooting the hero.
+    pub revenge_min_shooters: u32,
+}
+
+impl Default for BerserkerAbility {
+    fn default() -> Self {
+        Self {
+            berserk: false,
+            berserk_min_enemies: 8,
+            revenge: false,
+            revenge_min_shooters: 3,
         }
     }
 }

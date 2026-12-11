@@ -1068,8 +1068,24 @@ export const INFO = {
     'Situational ammo. "Pick ammo" picks lasers, rockets or launcher ammo; "While" sets when the rule applies. The first matching rule per weapon slot wins, and when none match the module\'s own choice applies.',
 
   // Abilities
-  "behaviours.abilities.solaceGroup":
+  "behaviours.abilities.solace.healSelf":
+    "Heal myself when my HP is below the threshold, in or out of combat",
+  "behaviours.abilities.solace.healGroup":
     "Fire Solace when a group member on the same map is low on HP",
+  "behaviours.abilities.citadel.prismatic":
+    "Citadel Plus: while being attacked and my HP or shield is below its threshold",
+  "behaviours.abilities.citadel.drawFire":
+    "In a group: an enemy player within 500 not already lured, and Prismatic ready or active, or an ISH ready with more than one left",
+  "behaviours.abilities.citadel.drawFireOnlyOnLeaderAttack":
+    "Draw Fire waits for an enemy within 500 shooting the group leader. Never while I am the leader",
+  "behaviours.abilities.citadel.protection":
+    "In a group with my P.E.T. within 500: an enemy player within 500, or more than 5 within 600",
+  "behaviours.abilities.spearhead.jamx":
+    "Jam-X, JamX Creed and Neutralizing Marker, when an enemy Citadel Plus within 500 has Prismatic Endurance up",
+  "behaviours.abilities.spearhead.targetMarker":
+    "When an enemy Citadel Plus within 500 has Prismatic Endurance up",
+  "behaviours.abilities.berserker.berserk":
+    "While I attack and enough enemy players are on the map",
 
   // Auto Loadout
   "behaviours.autoLoadout.saveServerProfile":

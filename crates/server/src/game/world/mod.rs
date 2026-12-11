@@ -133,6 +133,8 @@ pub mod effect {
     pub const HP_LINK: i16 = VisualModifier::HP_LINK as i16;
     pub const ASSIMILATE: i16 = VisualModifier::ASSIMILATE as i16;
     pub const PRISMATIC_ENDURANCE: i16 = VisualModifier::PRISMATIC_ENDURANCE as i16;
+    /// A Citadel's draw fire on this ship: lured already.
+    pub const DRAW_FIRE_TARGET: i16 = VisualModifier::DRAW_FIRE_TARGET as i16;
     /// PvP protection (effect 290) and Berserker's revenge (effect 325).
     pub const PVP_PROTECTION: i16 = VisualModifier::PVP_PROTECTION as i16;
     pub const REVENGE: i16 = VisualModifier::REVENGE as i16;
