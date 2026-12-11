@@ -4,6 +4,8 @@ use orbiter_protocol::{
     EternalBlacklightBoosterCommandBoosterType, Message, PassItemStatusType, WindowType,
 };
 
+use std::collections::BTreeSet;
+
 use super::{Ms, QuestCondition, World, secs_left};
 
 impl World {
@@ -17,6 +19,18 @@ impl World {
                     .map_or(0, |t| t.timeToEndSpawn);
                 self.npc_event = Some((info.r#type, end));
                 self.npc_event_key = Some(info.textKey.clone());
+            }
+            Message::EventUpdateCommand(update) => {
+                let schedule = Schedule {
+                    events: (update.activeCommands.iter().flatten())
+                        .map(|e| (e.r#type.clone(), i64::from(e.timeLeft)))
+                        .collect(),
+                    at: now,
+                };
+                let before = self.schedule.as_ref().map(|s| s.running_types(s.at));
+                let lines = schedule_changes(before.as_ref(), &schedule.running_types(now));
+                self.schedule_log.extend(lines);
+                self.schedule = Some(schedule);
             }
             Message::NpcEventTimeInfoCommand(time) => {
                 let kind = self
@@ -109,6 +123,7 @@ impl World {
                 self.trinity_window = Some(TrinityWindow {
                     open,
                     tickets: w.curLootAmount,
+                    open_difficulty: w.openDifficulty,
                     at: now,
                 });
             }
@@ -324,6 +339,54 @@ impl VogMap {
     }
 }
 
+/// The server's event schedule (`EventUpdateCommand`): each event's type (`SpaceSearch`,
+/// `TrinityTrials`…) and its seconds left, as said `at`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Schedule {
+    pub events: Vec<(String, i64)>,
+    pub at: Ms,
+}
+
+impl Schedule {
+    /// The event of `kind` (any case) runs at `now`: the first of that type has time left.
+    pub fn running(&self, kind: &str, now: Ms) -> bool {
+        (self.events.iter())
+            .find(|(t, _)| t.eq_ignore_ascii_case(kind))
+            .is_some_and(|&(_, left)| secs_left(left, self.at, now) > 0)
+    }
+
+    /// The types running at `now`, lowercased, once each, sorted.
+    pub fn running_types(&self, now: Ms) -> BTreeSet<String> {
+        (self.events.iter())
+            .filter(|&&(_, left)| secs_left(left, self.at, now) > 0)
+            .map(|(t, _)| t.to_lowercase())
+            .collect()
+    }
+}
+
+/// The account log's lines for the running events going from `before` (none: not logged yet)
+/// to `now`: all of them the first time, then those started and those ended.
+pub fn schedule_changes(before: Option<&BTreeSet<String>>, now: &BTreeSet<String>) -> Vec<String> {
+    let join = |s: Vec<&String>| (s.into_iter().cloned().collect::<Vec<_>>()).join(", ");
+    let Some(before) = before else {
+        return vec![format!(
+            "Running events ({}): {}",
+            now.len(),
+            join(now.iter().collect())
+        )];
+    };
+    let mut lines = Vec::new();
+    let started: Vec<_> = now.difference(before).collect();
+    if !started.is_empty() {
+        lines.push(format!("Events started: {}", join(started)));
+    }
+    let ended: Vec<_> = before.difference(now).collect();
+    if !ended.is_empty() {
+        lines.push(format!("Events ended: {}", join(ended)));
+    }
+    lines
+}
+
 /// The Trinity Trials' Orbital Sweeper Module: its level and the next, a timed build under way
 /// (seconds left), at its top, and what the next level costs.
 #[derive(Clone, Debug, PartialEq)]
@@ -464,6 +527,8 @@ impl DseShip {
 pub struct TrinityWindow {
     pub open: Vec<(i32, i32)>,
     pub tickets: i32,
+    /// The hardest difficulty open to the account (below 1: not said).
+    pub open_difficulty: i32,
     pub at: Ms,
 }
 
@@ -474,6 +539,17 @@ impl TrinityWindow {
             .iter()
             .find(|(_, left)| *left > 0)
             .map(|(a, _)| *a)
+    }
+
+    /// The attempts left once one more is taken: a free run if there's one, else a ticket.
+    pub fn left_after_entry(&self) -> i32 {
+        let free: i32 = self.open.iter().map(|(_, left)| (*left).max(0)).sum();
+        let tickets = self.tickets.max(0);
+        if self.free_attribute().is_some() {
+            (free - 1).max(0) + tickets
+        } else {
+            free + (tickets - 1).max(0)
+        }
     }
 
     /// The attribute to enter: one with a free run, else with a ticket the first open;
@@ -667,5 +743,48 @@ impl Escort {
         self.gate_close = t.timeToGateClose;
         self.session_end = t.timeToSessionEnd;
         self.at = now;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use orbiter_protocol as p;
+
+    fn update(events: &[(&str, i32)]) -> Message {
+        Message::EventUpdateCommand(p::EventUpdateCommand {
+            activeCommands: (events.iter())
+                .map(|&(t, left)| {
+                    Some(Box::new(p::EventModule {
+                        r#type: t.into(),
+                        timeLeft: left,
+                        ..Default::default()
+                    }))
+                })
+                .collect(),
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn the_schedule_logs_the_running_events_then_what_started_and_ended() {
+        let mut w = World::default();
+        let now = [("SpaceSearch", 60), ("Expedition", 0), ("Iceberg", 9)];
+        w.apply(&update(&now), 0);
+        assert_eq!(
+            std::mem::take(&mut w.schedule_log),
+            ["Running events (2): iceberg, spacesearch"]
+        );
+        let s = w.schedule.as_ref().unwrap();
+        assert!(s.running("spacesearch", 59_000) && !s.running("SpaceSearch", 60_000));
+        assert!(!s.running("Expedition", 0) && !s.running("Voyagers", 0));
+        // The same again: nothing; then one in, one out.
+        w.apply(&update(&[("SpaceSearch", 50), ("Iceberg", 9)]), 1000);
+        assert!(w.schedule_log.is_empty());
+        w.apply(&update(&[("SpaceSearch", 40), ("TrinityTrials", 99)]), 2000);
+        assert_eq!(
+            w.schedule_log,
+            ["Events started: trinitytrials", "Events ended: iceberg"]
+        );
     }
 }

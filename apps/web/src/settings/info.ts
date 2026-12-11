@@ -253,7 +253,7 @@ export const INFO = {
 
   // Trinity Trials
   "trinityTrials.difficulty":
-    "Difficulty to enter with (Easy to Nightmare, or hardest available), capped to what the server has unlocked",
+    "Highest difficulty to run. Not unlocked yet (the gate refuses it): the next one down, then the next, down to Easy",
   "trinityTrials.noAttempts": `What to do when the gate is fully exhausted (no attribute has an attempt left). ${AUTO_ROTATION}`,
   "trinityTrials.noAttempts.action": NO_ATTEMPTS_ACTION,
   "trinityTrials.noAttempts.pauseS": "How long to wait before asking the gate again",
@@ -408,7 +408,7 @@ export const INFO = {
 
   // Voyager's Ascent
   "voyagersAscent.difficultyLevel":
-    "Target difficulty (Easy, Normal, Hard, Expert, Nightmare, or hardest available)",
+    "Highest difficulty to run. Not unlocked yet: the highest one below it that is",
   "voyagersAscent.noAttempts": `What to do once a fresh gate window shows no free run and no token left. ${AUTO_ROTATION}`,
   "voyagersAscent.noAttempts.action": NO_ATTEMPTS_ACTION,
   "voyagersAscent.noAttempts.pauseS":

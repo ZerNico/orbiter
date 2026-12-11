@@ -215,7 +215,7 @@ impl Events for GameEvents {
         if let orbiter_protocol::Message::ShipInitializationCommand(_) = message {
             self.ring.lock().unwrap().ship();
         }
-        let (learned, events, clan) = {
+        let (learned, events, clan, schedule) = {
             let mut world = self.world();
             let now = self.now();
             let clan_read = world.clan.read_stamp();
@@ -233,8 +233,13 @@ impl Events for GameEvents {
             // Read anew or out of the clan: saved, so a restart shows it at once.
             let clan = (world.clan.read_stamp() != clan_read)
                 .then(|| world.clan.saved(world.chat.wall_zero));
-            (std::mem::take(&mut world.learned), events, clan)
+            let schedule = std::mem::take(&mut world.schedule_log);
+            (std::mem::take(&mut world.learned), events, clan, schedule)
         };
+        // The running events schedule, in the account log.
+        for line in schedule {
+            tracing::info!(account = %self.id, "{line}");
+        }
         if let Some(clan) = clan
             && let Some(fleet) = self.fleet.upgrade()
         {

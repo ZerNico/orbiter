@@ -62,6 +62,8 @@ keep!(
     SeasonPassStatusCommand,
     SeasonPassRewardInfoCommand,
     SeasonPointsInfoCommand,
+    RecallBattlePassViewCommand,
+    RecallBattlePassMissionInfoCommand,
     MiniClientRewardInfoCommand,
     SpaceSearchInfoCommand,
     SpaceSearchSectorRewardsCommand,
@@ -97,6 +99,8 @@ keep!(
 pub struct Kept {
     pub last: Last,
     pub season_missions: Vec<orbiter_protocol::SeasonPassMissionModule>,
+    /// The season missions' free rerolls left: daily, weekly.
+    pub season_rerolls: Option<(i32, i32)>,
     pub escort_rewards: BTreeMap<i32, (i32, Vec<String>)>,
     /// When, the faction, its score, the gate.
     pub goals: Vec<(Ms, i32, i32, i32)>,
@@ -123,6 +127,9 @@ impl Kept {
                 use orbiter_protocol::SeasonPassMissionInfoCommandMissionInfoType as T;
                 if info.missionInfoType == T::REPLACE {
                     self.season_missions.clear();
+                }
+                if let Some(r) = &info.refreshInfo {
+                    self.season_rerolls = Some((r.dailyLeft, r.weeklyLeft));
                 }
                 for m in info.missionItems.iter().flatten() {
                     let id = m.questDefinitionModule.as_ref().map(|q| q.id);
@@ -388,13 +395,21 @@ fn earned(rewards: &[EventRewardView], names: &[&str], unix: i64) -> EventTable 
 }
 
 /// The Events window's pages, in order, for the game the world holds at `now`; with
-/// the event rewards confirmed this session, and the wall clock (`unix` ms).
-pub fn pages(w: &World, rewards: &[EventRewardView], now: Ms, unix: i64) -> Vec<EventPage> {
+/// the event rewards confirmed this session, the quests' titles by id, and the wall clock
+/// (`unix` ms).
+pub fn pages(
+    w: &World,
+    rewards: &[EventRewardView],
+    titles: &BTreeMap<i32, String>,
+    now: Ms,
+    unix: i64,
+) -> Vec<EventPage> {
     let cx = Ctx {
         w,
         k: &w.event_pages,
         l: &w.event_pages.last,
         rewards,
+        titles,
         now,
         unix,
     };
@@ -408,6 +423,7 @@ pub fn pages(w: &World, rewards: &[EventRewardView], now: Ms, unix: i64) -> Vec<
         trinity_trials,
         voyagers_ascent,
         season_pass,
+        return_battle_pass,
         bonus_calendar,
         galaxy_trek,
         npc_events,
@@ -433,13 +449,14 @@ pub fn pages(w: &World, rewards: &[EventRewardView], now: Ms, unix: i64) -> Vec<
 }
 
 /// What every event page reads: the world, what the events window kept of it, the rewards
-/// earned, and the times.
+/// earned, the quests' titles, and the times.
 #[derive(Clone, Copy)]
 struct Ctx<'a> {
     w: &'a World,
     k: &'a Kept,
     l: &'a Last,
     rewards: &'a [EventRewardView],
+    titles: &'a BTreeMap<i32, String>,
     now: Ms,
     unix: i64,
 }
@@ -1238,24 +1255,22 @@ fn season_pass(cx: &Ctx, out: &mut Vec<EventPage>) {
             "Time Left",
             dash(status.map(|(s, at)| countdown(s.timeToEventEnd / 1000, *at, now))),
         ),
+        cell(
+            "Free rerolls",
+            dash((k.season_rerolls).map(|(d, w)| format!("daily {d} · weekly {w}"))),
+        ),
     ]));
-    let missions = (k.season_missions.iter().enumerate())
-        .map(|(i, m)| {
-            let (progress, goal) = m
-                .questDefinitionModule
-                .as_deref()
-                .map_or((0, 0), quest_progress);
-            vec![
-                format!("Mission {}", i + 1),
-                format!("{} / {}", progress, goal),
-                season_status(m.missionStatus.as_deref()),
-            ]
+    let missions = (k.season_missions.iter())
+        .map(|m| {
+            let quest = m.questDefinitionModule.as_deref();
+            let status = m.missionStatus.as_ref().map(|s| s.r#type as i32);
+            (season_period(quest), quest, status)
         })
         .collect();
     p.tables.push(cards(
         "Missions",
-        &["Mission", "Progress", "Status"],
-        missions,
+        &["Mission", "Period", "Progress", "Status"],
+        pass_missions(cx, missions, "Season", "Gold"),
         "No missions received yet",
     ));
     p.badge = badge(
@@ -1301,6 +1316,86 @@ fn season_pass(cx: &Ctx, out: &mut Vec<EventPage>) {
     ));
     p.tabbed = true;
     out.push(p);
+}
+
+/// The Return Battle Pass page: its missions, sent only to an account holding the pass.
+fn return_battle_pass(cx: &Ctx, out: &mut Vec<EventPage>) {
+    let Ctx { l, now, .. } = *cx;
+    let info = l.RecallBattlePassMissionInfoCommand.as_ref();
+    let view = l.RecallBattlePassViewCommand.as_ref();
+    let mut p = cx.page(
+        "recallBattlePass",
+        "Return Battle Pass",
+        "recallBattlePass",
+        view.is_some_and(|(v, _)| v.timeToEventEnd > 0),
+    );
+    let items: Vec<_> = (info.into_iter())
+        .flat_map(|(i, _)| i.missionItems.iter().flatten())
+        .collect();
+    match info {
+        None => {
+            p.empty = Some(
+                "No missions received. The server sends them only to an account holding the pass."
+                    .into(),
+            );
+        }
+        Some((i, at)) => {
+            let open = (items.iter())
+                .filter(|m| (m.missionStatus.as_ref()).is_none_or(|s| (s.r#type as i32) < 2))
+                .count();
+            let r = i.refreshInfo.as_deref().cloned().unwrap_or_default();
+            p.stats.push(stats(vec![
+                cell("Missions", format!("{open} open of {}", items.len())),
+                cell(
+                    "Ends in",
+                    dash(view.map(|(v, at)| countdown(v.timeToEventEnd, *at, now))),
+                ),
+                cell("Updated", ago_minutes(now.saturating_sub(*at))),
+                cell(
+                    "Daily rerolls",
+                    rerolls(r.dailyLeft, r.dailyCount, r.nextDailyUridium),
+                ),
+                cell(
+                    "Weekly rerolls",
+                    rerolls(r.weeklyLeft, r.weeklyCount, r.nextWeeklyUridium),
+                ),
+            ]));
+        }
+    }
+    let missions = (items.iter())
+        .map(|m| {
+            let status = m.missionStatus.as_ref().map(|s| s.r#type as i32);
+            (
+                m.period as usize,
+                m.questDefinitionModule.as_deref(),
+                status,
+            )
+        })
+        .collect();
+    p.tables.push(cards(
+        "Missions",
+        &["Mission", "Period", "Progress", "Status"],
+        pass_missions(cx, missions, "One-off", "VIP"),
+        "No missions received yet",
+    ));
+    p.available |= info.is_some();
+    p.badge = badge(
+        p.available,
+        0,
+        view.map(|(v, at)| secs_left(v.timeToEventEnd, *at, now).max(0)),
+    );
+    p.actions.push(action("refresh", "Refresh"));
+    out.push(p);
+}
+
+/// Free rerolls: `2/3 left · next free`, `1/3 left · next 500 uridium`, `0/3 left`.
+fn rerolls(left: i32, count: i32, next: i32) -> String {
+    let next = match (left, next) {
+        (..=0, _) => String::new(),
+        (_, ..0) => " · next free".into(),
+        (_, n) => format!(" · next {n} uridium"),
+    };
+    format!("{left}/{count} left{next}")
 }
 
 /// The Bonus Calendar page.
@@ -2102,6 +2197,7 @@ pub fn action_messages(w: &World, event: &str, action: &str) -> Result<Vec<Messa
                 })
                 .collect()
         }
+        ("recallBattlePass", "refresh") => vec![recall_missions_request(w)],
         ("dailyLogin", "refresh") => vec![Message::DailyLoginRewardDayRequest(
             p::DailyLoginRewardDayRequest {},
         )],
@@ -2283,31 +2379,139 @@ fn season_level(points: i32, costs: &[i32]) -> (i32, i32, i32) {
     (costs.len() as i32, left, 0)
 }
 
-/// A mission's first condition: how far, of how much.
-fn quest_progress(q: &orbiter_protocol::QuestDefinitionModule) -> (i64, i64) {
-    let c = (q.rootCase.as_deref())
-        .and_then(|c| c.modifier.iter().flatten().next())
-        .and_then(|e| e.condition.as_deref());
-    c.map_or((0, 0), |c| {
-        (
-            c.state.as_deref().map_or(0, |s| s.currentValue),
-            c.targetValue,
-        )
-    })
+/// A season mission's period by its quest's type: 0 daily, 1 weekly, 2 the season's.
+fn season_period(q: Option<&orbiter_protocol::QuestDefinitionModule>) -> usize {
+    use orbiter_protocol::QuestType as T;
+    match (q.into_iter().flat_map(|q| q.types.iter().flatten())).next() {
+        Some(t) if t.r#type == T::DAILY => 0,
+        Some(t) if t.r#type == T::WEEKLY => 1,
+        _ => 2,
+    }
 }
 
-fn season_status(s: Option<&orbiter_protocol::SeasonPassMissionStatusModule>) -> String {
-    use orbiter_protocol::SeasonPassMissionStatusModuleMissionStatusType as T;
-    match s.map(|s| s.r#type) {
-        Some(T::NORMAL_RUNNING) => "Running",
-        Some(T::GOLD_RUNNING) => "Running [Gold]",
-        Some(T::GOLD_LOCKED_INCOMPLETE) => "Gold Locked [Gold]",
-        Some(T::NORMAL_COMPLETED) => "Completed",
-        Some(T::GOLD_COMPLETED) => "Completed [Gold]",
-        Some(T::GOLD_LOCKED_COMPLETE) => "Gold Locked, done [Gold]",
-        None => "–",
+/// A pass mission: its period (0 daily, 1 weekly, 2 the rest), its quest, its status
+/// (`…MissionStatusType`).
+type PassMission<'a> = (
+    usize,
+    Option<&'a orbiter_protocol::QuestDefinitionModule>,
+    Option<i32>,
+);
+
+/// A pass's mission rows, daily first, then weekly, then the rest (`last`: their period's
+/// name); each by its quest's title, its progress, its status (`tier`: the paid pass's name).
+fn pass_missions(
+    cx: &Ctx,
+    mut missions: Vec<PassMission>,
+    last: &str,
+    tier: &str,
+) -> Vec<Vec<String>> {
+    missions.sort_by_key(|(period, ..)| *period);
+    (missions.into_iter().enumerate())
+        .map(|(i, (period, quest, status))| {
+            let title = quest.and_then(|q| cx.titles.get(&q.id)).cloned();
+            vec![
+                title.unwrap_or_else(|| format!("Mission {}", i + 1)),
+                ["Daily", "Weekly", last][period.min(2)].into(),
+                quest.map_or("–".into(), |q| pass_progress(cx.w, q, done(status))),
+                pass_status(status, tier),
+            ]
+        })
+        .collect()
+}
+
+/// A pass mission's status done: completed, the paid pass's or not.
+fn done(status: Option<i32>) -> bool {
+    matches!(status, Some(3..=5))
+}
+
+/// A pass mission's progress: each mandatory condition counting past 1, as far as the game last
+/// said (`12 / 30 · 1 / 5`); else `done` or `–`.
+fn pass_progress(w: &World, q: &orbiter_protocol::QuestDefinitionModule, done: bool) -> String {
+    use orbiter_protocol::{QuestCaseModule, QuestConditionModule};
+    fn condition<'q>(c: &'q QuestConditionModule, out: &mut Vec<&'q QuestConditionModule>) {
+        out.push(c);
+        for sub in c.subConditions.iter().flatten() {
+            condition(sub, out);
+        }
     }
-    .into()
+    fn case<'q>(c: &'q QuestCaseModule, out: &mut Vec<&'q QuestConditionModule>) {
+        for e in c.modifier.iter().flatten() {
+            if let Some(c) = &e.condition {
+                condition(c, out);
+            }
+            if let Some(c) = &e.questCase {
+                case(c, out);
+            }
+        }
+    }
+    let mut conditions = Vec::new();
+    if let Some(root) = &q.rootCase {
+        case(root, &mut conditions);
+    }
+    let parts: Vec<String> = (conditions.into_iter())
+        .filter(|c| c.mandatory && c.targetValue > 1)
+        .map(|c| {
+            let said = c.state.as_deref().map_or(0, |s| s.currentValue);
+            let now = w.condition_states.get(&c.id).map_or(said, |s| s.0);
+            format!(
+                "{} / {}",
+                thousands(now.min(c.targetValue)),
+                thousands(c.targetValue)
+            )
+        })
+        .collect();
+    match parts.is_empty() {
+        false => parts.join(" · "),
+        true if done => "done".into(),
+        true => "–".into(),
+    }
+}
+
+/// A pass mission's status (`…MissionStatusType`), `tier` naming the paid pass.
+fn pass_status(status: Option<i32>, tier: &str) -> String {
+    match status {
+        None => "–".into(),
+        Some(0) => "Running".into(),
+        Some(1) => format!("{tier} running"),
+        Some(2) => format!("{tier} locked"),
+        Some(3) => "Completed".into(),
+        Some(4) => format!("{tier} completed"),
+        Some(5) => format!("{tier} locked (done)"),
+        Some(n) => format!("Unknown ({n})"),
+    }
+}
+
+/// The Return Battle Pass's missions asked for: by the pass's id once the game said it, else
+/// its view (which says it); each with the next request number.
+fn recall_missions_request(w: &World) -> Message {
+    use orbiter_protocol as p;
+    let l = &w.event_pages.last;
+    let view = l.RecallBattlePassViewCommand.as_ref().map(|(v, _)| v);
+    let info = l
+        .RecallBattlePassMissionInfoCommand
+        .as_ref()
+        .map(|(i, _)| i);
+    let special = (info.map(|i| i.specialId).into_iter())
+        .chain(view.map(|v| v.specialId))
+        .find(|&id| id > 0);
+    let request = (info.map(|i| i.requestId).into_iter())
+        .chain(view.map(|v| v.requestId))
+        .max()
+        .unwrap_or(0)
+        + 1;
+    match special {
+        Some(special_id) => {
+            Message::RecallBattlePassMissionRequest(p::RecallBattlePassMissionRequest {
+                requestId: request,
+                specialId: special_id,
+            })
+        }
+        None => Message::RecallBattlePassActionRequest(p::RecallBattlePassActionRequest {
+            action: p::RecallBattlePassActionRequestAction::VIEW,
+            requestId: request,
+            specialId: 0,
+        }),
+    }
 }
 
 #[cfg(test)]
@@ -2394,28 +2598,155 @@ mod tests {
         );
         assert_eq!(k.season_missions.len(), 3);
         assert_eq!(
-            season_status(k.season_missions[1].missionStatus.as_deref()),
-            "Completed"
+            (k.season_missions[1].missionStatus.as_ref()).map(|s| s.r#type),
+            Some(T::NORMAL_COMPLETED)
         );
+        // Replaced: a season mission done, a daily one counting, the rerolls left.
+        let mut daily = mission(9, T::GOLD_RUNNING);
+        let q = daily.questDefinitionModule.as_mut().unwrap();
+        q.types = vec![Some(Box::new(p::QuestTypeModule {
+            r#type: p::QuestType::DAILY,
+        }))];
+        q.rootCase = Some(Box::new(counting(77, 30, 12)));
         k.apply(
-            &info(
-                I::REPLACE,
-                vec![Some(Box::new(mission(9, T::GOLD_LOCKED_INCOMPLETE)))],
-            ),
+            &Message::SeasonPassMissionInfoCommand(p::SeasonPassMissionInfoCommand {
+                missionItems: vec![
+                    Some(Box::new(mission(4, T::NORMAL_COMPLETED))),
+                    Some(Box::new(daily)),
+                ],
+                refreshInfo: Some(Box::new(p::RefreshQuestInfo {
+                    dailyLeft: 1,
+                    weeklyLeft: 2,
+                    ..Default::default()
+                })),
+                missionInfoType: I::REPLACE,
+            }),
             0,
         );
-        assert_eq!(k.season_missions.len(), 1);
+        assert_eq!(k.season_missions.len(), 2);
 
-        let w = World {
+        let mut w = World {
             event_pages: k,
             ..Default::default()
         };
-        let pages = pages(&w, &[], 0, 0);
+        // The condition's progress since, as the quest updates say it.
+        w.condition_states.insert(77, (15, true, false));
+        let titles = BTreeMap::from([(9, "Daily Hunt".to_owned())]);
+        let pages = pages(&w, &[], &titles, 0, 0);
         let season = page(&pages, "seasonPass");
+        assert_eq!(stat(season, "Free rerolls"), "daily 1 · weekly 2");
         assert_eq!(
             season.tables[0].rows,
-            vec![vec!["Mission 1", "0 / 0", "Gold Locked [Gold]"]]
+            vec![
+                vec!["Daily Hunt", "Daily", "15 / 30", "Gold running"],
+                vec!["Mission 2", "Season", "done", "Completed"],
+            ]
         );
+    }
+
+    /// A quest case with one mandatory condition: its id, goal and progress.
+    fn counting(id: i32, goal: i64, now: i64) -> p::QuestCaseModule {
+        p::QuestCaseModule {
+            modifier: vec![Some(Box::new(p::QuestElementModule {
+                condition: Some(Box::new(p::QuestConditionModule {
+                    id,
+                    targetValue: goal,
+                    mandatory: true,
+                    state: Some(Box::new(p::QuestConditionStateModule {
+                        currentValue: now,
+                        ..Default::default()
+                    })),
+                    ..Default::default()
+                })),
+                ..Default::default()
+            }))],
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_return_battle_pass_shows_its_missions_and_asks_for_them() {
+        use p::RecallBattlePassMissionStatusModuleMissionStatusType as T;
+        let mut w = World::default();
+        // Nothing yet: the view asked for.
+        let asked = action_messages(&w, "recallBattlePass", "refresh").unwrap();
+        assert!(matches!(
+            &asked[..],
+            [Message::RecallBattlePassActionRequest(r)] if r.requestId == 1 && r.specialId == 0
+        ));
+        let none = pages(&w, &[], &BTreeMap::new(), 0, 0);
+        let pass = page(&none, "recallBattlePass");
+        assert!(!pass.available && pass.empty.is_some());
+        let mission = |period, kind, quest: i32| {
+            Some(Box::new(p::RecallBattlePassMissionModule {
+                missionStatus: Some(Box::new(p::RecallBattlePassMissionStatusModule {
+                    r#type: kind,
+                })),
+                period,
+                questDefinitionModule: Some(Box::new(p::QuestDefinitionModule {
+                    id: quest,
+                    rootCase: Some(Box::new(counting(quest, 5, 2))),
+                    ..Default::default()
+                })),
+                ..Default::default()
+            }))
+        };
+        w.apply(
+            &Message::RecallBattlePassViewCommand(p::RecallBattlePassViewCommand {
+                specialId: 7,
+                requestId: 1,
+                timeToEventEnd: 3600,
+                ..Default::default()
+            }),
+            0,
+        );
+        w.apply(
+            &Message::RecallBattlePassMissionInfoCommand(p::RecallBattlePassMissionInfoCommand {
+                specialId: 7,
+                requestId: 2,
+                refreshInfo: Some(Box::new(p::RecallBattlePassMissionRefreshInfo {
+                    dailyLeft: 1,
+                    dailyCount: 2,
+                    nextDailyUridium: -1,
+                    weeklyCount: 1,
+                    nextWeeklyUridium: 500,
+                    ..Default::default()
+                })),
+                missionItems: vec![
+                    mission(p::Period::SEASON, T::VIP_LOCKED_INCOMPLETE, 3),
+                    mission(p::Period::DAILY, T::NORMAL_RUNNING, 1),
+                    mission(p::Period::WEEKLY, T::NORMAL_COMPLETED, 2),
+                ],
+                ..Default::default()
+            }),
+            0,
+        );
+        let shown = pages(&w, &[], &BTreeMap::new(), 120_000, 0);
+        let pass = page(&shown, "recallBattlePass");
+        assert!(pass.available);
+        assert_eq!(stat(pass, "Missions"), "1 open of 3");
+        assert_eq!(stat(pass, "Ends in"), "58m 0s");
+        assert_eq!(stat(pass, "Updated"), "2m ago");
+        assert_eq!(stat(pass, "Daily rerolls"), "1/2 left · next free");
+        assert_eq!(stat(pass, "Weekly rerolls"), "0/1 left");
+        let rows: Vec<_> = (pass.tables[0].rows.iter())
+            .map(|r| (r[1].as_str(), r[3].as_str()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("Daily", "Running"),
+                ("Weekly", "Completed"),
+                ("One-off", "VIP locked")
+            ]
+        );
+        assert_eq!(pass.tables[0].rows[0][2], "2 / 5");
+        // The pass's id known: its missions asked for, the next request number.
+        let asked = action_messages(&w, "recallBattlePass", "refresh").unwrap();
+        assert!(matches!(
+            &asked[..],
+            [Message::RecallBattlePassMissionRequest(r)] if r.requestId == 3 && r.specialId == 7
+        ));
     }
 
     #[test]
@@ -2442,12 +2773,12 @@ mod tests {
             })
         };
         w.event_pages.apply(&calendar(true), 0);
-        let pages = pages(&w, &[], 0, 0);
+        let pages = pages(&w, &[], &BTreeMap::new(), 0, 0);
         let bonus = page(&pages, "bonusCalendar");
         assert_eq!(bonus.badge, b("1 to claim", true));
         assert!(bonus.tables[0].cards);
         w.event_pages.apply(&calendar(false), 0);
-        let pages = super::pages(&w, &[], 60_000, 0);
+        let pages = super::pages(&w, &[], &BTreeMap::new(), 60_000, 0);
         assert_eq!(page(&pages, "bonusCalendar").badge, b("1h 59m", false));
         // An event that isn't on has none.
         assert_eq!(page(&pages, "spaceball").badge, None);
@@ -2474,7 +2805,7 @@ mod tests {
             }),
             5_000,
         );
-        let pages = pages(&w, &[], 65_000, 0);
+        let pages = pages(&w, &[], &BTreeMap::new(), 65_000, 0);
         let ball = page(&pages, "spaceball");
         assert_eq!(stat(ball, "MMO"), "3");
         assert_eq!(stat(ball, "Leading"), "MMO");
@@ -2505,7 +2836,7 @@ mod tests {
         });
         w.apply(&layout, 0);
         w.features.insert("eternal_blacklight".into(), true);
-        let pages = pages(&w, &[], 0, 0);
+        let pages = pages(&w, &[], &BTreeMap::new(), 0, 0);
         assert_eq!(page(&pages, "apotheosis").panel, PanelState::Open);
         assert_eq!(page(&pages, "eternal").panel, PanelState::Closed);
         assert!(page(&pages, "eternal").available);
@@ -2513,7 +2844,7 @@ mod tests {
         assert!(!page(&pages, "galaxyTrek").available);
         // Orbiter opened it (`show_window`).
         w.seen.open.insert("space_search");
-        let pages = super::pages(&w, &[], 0, 0);
+        let pages = super::pages(&w, &[], &BTreeMap::new(), 0, 0);
         assert_eq!(page(&pages, "galaxyTrek").panel, PanelState::Open);
     }
 
@@ -2565,7 +2896,7 @@ mod tests {
                 icon: None,
             }],
         };
-        let pages = pages(&w, &[reward], 0, 120_000);
+        let pages = pages(&w, &[reward], &BTreeMap::new(), 0, 120_000);
         let ebg = page(&pages, "eternal");
         assert_eq!(stat(ebg, "Event Enabled"), "Yes");
         assert_eq!(stat(ebg, "CPUs"), "4");
@@ -2581,7 +2912,7 @@ mod tests {
     #[test]
     fn npc_event_counts_down_from_the_time_info() {
         let mut w = World::default();
-        let pages_at = |w: &World, now| pages(w, &[], now, 0);
+        let pages_at = |w: &World, now| pages(w, &[], &BTreeMap::new(), now, 0);
         assert_eq!(
             page(&pages_at(&w, 0), "npcEvent").empty.as_deref(),
             Some(NOT_RUNNING)
@@ -2644,7 +2975,7 @@ mod tests {
             }),
             0,
         );
-        let pages = pages(&w, &[], 0, 0);
+        let pages = pages(&w, &[], &BTreeMap::new(), 0, 0);
         assert_eq!(
             page(&pages, "escort").tables[0].rows,
             vec![vec!["#2–10", "UCB-100 ×5,000"]]
@@ -2671,7 +3002,7 @@ mod tests {
         );
         assert!(action_messages(&w, "eternal", "nope").is_err());
         // Every page's buttons are known.
-        for page in pages(&w, &[], 0, 0) {
+        for page in pages(&w, &[], &BTreeMap::new(), 0, 0) {
             for a in &page.actions {
                 if !(page.id == "escort" && a.id == "rewards") {
                     assert!(

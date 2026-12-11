@@ -25,8 +25,8 @@ mod trade;
 
 pub use events::{
     Apotheosis, ApotheosisPhase, DseShip, Ebg, Escort, Expedition, ExpeditionInfo, FiestaPoints,
-    FiestaWindow, Plutus, PlutusStatus, TrekMission, TrinityDrop, TrinityWindow, VogInfo, VogMap,
-    VoyagersWindow, WorldBoss,
+    FiestaWindow, Plutus, PlutusStatus, Schedule, TrekMission, TrinityDrop, TrinityWindow, VogInfo,
+    VogMap, VoyagersWindow, WorldBoss,
 };
 pub use hangar::{
     Captain, Carried, DockSwitch, Equipment, Fit, HangarModule, Item, Nova, Perk, Recipe,
@@ -258,6 +258,10 @@ pub struct World {
     pub agatus_event: Option<(WindowType, i64)>,
     /// The NPC event's text key, naming which one it is.
     pub npc_event_key: Option<String>,
+    /// The server's event schedule (`EventUpdateCommand`), when it came (see [`Schedule`]).
+    pub schedule: Option<Schedule>,
+    /// The account log's lines about the schedule, for the connection to write.
+    pub schedule_log: Vec<String>,
     /// The world boss, as the server last said.
     pub boss: WorldBoss,
     /// The auction (`AuctionListCommand`).
