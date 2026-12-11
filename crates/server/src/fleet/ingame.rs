@@ -325,9 +325,10 @@ impl Fleet {
             .rev()
             .cloned())
         .collect();
+        let titles = &state.quest_text.data.titles;
         let pages = live.connection.as_ref().map_or_else(Vec::new, |c| {
             let unix = unix_ms();
-            game::events::pages(&c.events.world(), &rewards, c.events.now(), unix)
+            game::events::pages(&c.events.world(), &rewards, titles, c.events.now(), unix)
         });
         Ok(Reply::EventPages { pages })
     }
