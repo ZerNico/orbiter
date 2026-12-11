@@ -113,8 +113,8 @@ function useDeathReplays(id: string, deaths: number) {
   return saved;
 }
 
-/** Every death this session, newest first: who and their clan, where and when, and its replay
- * (with its log) when one was saved. */
+/** Every death this session, newest first: who and their clan, where (and the gate's wave) and
+ * when, and its replay (with its log) when one was saved. */
 function Deaths({ account, stats }: { account: AccountView; stats: StatsView }) {
   const saved = useDeathReplays(account.id, stats.deaths);
   return (
@@ -144,7 +144,8 @@ function Deaths({ account, stats }: { account: AccountView; stats: StatsView }) 
               {d.clan && <span className="text-muted"> [{d.clan}]</span>}
             </span>
             <span className="shrink-0 text-muted tabular-nums">
-              {d.map || "–"} · {clock.format(d.at)}
+              {d.map || "–"}
+              {d.wave !== undefined && `, wave ${d.wave}`} · {clock.format(d.at)}
             </span>
             <ReplayLinks account={account.id} saved={replayFor(saved, d.at)} />
           </div>
@@ -202,10 +203,16 @@ function GateRuns({ gate, runs }: { gate: string; runs: GateRunView[] }) {
     for (const r of run.rewards) totals.set(r.name, (totals.get(r.name) ?? 0) + r.count);
   }
   const done = runs.filter((r) => r.completed).length;
+  // Runs by part (ABG's Alpha, a Fiesta tier), oldest part first.
+  const parts = new Map<string, number>();
+  for (const run of runs.toReversed()) {
+    if (run.part) parts.set(run.part, (parts.get(run.part) ?? 0) + 1);
+  }
   return (
     <section className="flex flex-col gap-1">
       <Heading title={gate}>
         {runs.length} {runs.length === 1 ? "run" : "runs"} · {done} done
+        {[...parts].map(([part, n]) => ` · ${part} ${n}`).join("")}
       </Heading>
       <div className="flex flex-col">
         {[...totals].map(([name, count]) => (

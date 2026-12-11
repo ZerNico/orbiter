@@ -190,6 +190,8 @@ pub struct World {
     pub logout_broken: u32,
     /// What had the ship at the bot's last tick, for the UI (see [`GameView::doing`]).
     pub doing: Option<&'static str>,
+    /// The wave of the gate the module ran, at the bot's last tick: the deaths take it.
+    pub gate_wave: Option<i16>,
     /// The module's word on it (the quest worked, say).
     pub detail: Option<String>,
     /// Why the module may not be switched away from now, at the bot's last tick (a gate run

@@ -446,6 +446,10 @@ pub trait Module: Send {
     fn in_gate(&self, _world: &World) -> bool {
         false
     }
+    /// In its gate: the wave the gate says it's on, where known.
+    fn gate_wave(&self, _world: &World) -> Option<i16> {
+        None
+    }
     /// Outside its gate, the safety may take the ship now (QZ's "Play safe" off: only while
     /// waiting for the group).
     fn safety(&self, _world: &World) -> bool {
@@ -722,6 +726,7 @@ pub fn tick(
     now: Ms,
 ) -> Vec<Message> {
     let mut orders = Orders::default();
+    world.gate_wave = module.gate_wave(world);
     if profile.module == ModuleKind::Hitac {
         world.dock_ring_scale = Some(f64::from(profile.hitac.dock_ring_scale_percent) / 100.0);
     }

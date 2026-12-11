@@ -2033,6 +2033,10 @@ impl<K: GateKind> Module for GateRun<K> {
         self.kind.inside(world).is_some()
     }
 
+    fn gate_wave(&self, world: &World) -> Option<i16> {
+        self.kind.wave(world, self.kind.inside(world)?)
+    }
+
     fn revive_in_gate(&self, world: &World) -> bool {
         (K::REVIVE_IN_GATE || self.kind.strike_and_exit()) && self.in_gate(world)
     }

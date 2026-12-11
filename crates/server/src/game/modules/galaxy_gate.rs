@@ -480,6 +480,15 @@ mod tests {
     }
 
     #[test]
+    fn in_its_gate_the_wave_is_the_gate_builders() {
+        let gate = GalaxyGate::new(1);
+        let mut world = world(51);
+        world.gg.gates.get_mut("alpha").unwrap().wave = 12;
+        assert_eq!(gate.gate_wave(&world), Some(12));
+        assert_eq!(gate.gate_wave(&super::tests::world(1)), None);
+    }
+
+    #[test]
     fn on_zeta_the_wave_portal_is_one_known_to_lead_on_along_the_gate() {
         let gates = GalaxyGates::default();
         let zeta = by_key("zeta").unwrap().0;
