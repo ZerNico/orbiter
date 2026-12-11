@@ -1,11 +1,12 @@
 //! The Trinity Trials module on the gate engine (see [`super::gate`]). Outside, the ship goes to
 //! its company's X-1 (or stays on its X-8) and jumps the Trinity portal; the server opens the
 //! gate's window, and 1.5 s later the module asks to enter: an attribute with a free run left, else
-//! with a ticket the first open one; at the difficulty set, or, set to the hardest available, from
-//! Nightmare down one step for each entry refused (the server's "not enough resources" within 3 s
-//! of the request: the next one 0.3 s later) or that brought no instance in 6 s (a minute while
-//! jumping). With no attribute to enter, or no difficulty left to try, the gate's out for the day
-//! and the "no attempts" action applies. Inside, the engine fights each wave, collecting nothing,
+//! with a ticket the first open one; from the difficulty set (Nightmare, set to the hardest
+//! available), no harder than the window says is open, down one step for each entry refused (the
+//! server's "not enough resources" within 3 s of the request: the next one 0.3 s later) or that
+//! brought no instance in 6 s (a minute while jumping). With no attribute to enter, no difficulty
+//! left to try, or the run just over having taken the last attempt, the gate's out for the day and
+//! the "no attempts" action applies. Inside, the engine fights each wave, collecting nothing,
 //! idling in the middle of the map, the P.E.T. out as the page says; the log's
 //! `log_msg_gg_completed_trinitytrials` on its map ends the run (the gate not out for it: more
 //! attempts are looked for), and the server ejects the ship. After a run the P.E.T.'s put away
@@ -53,27 +54,20 @@ const REFUSED_RETRY_GAP: Ms = 300;
 /// The hardest difficulty, Nightmare.
 const HARDEST: i32 = 5;
 
-/// Set to the hardest available (0), the difficulty steps down when refused.
-fn ladders_down(set: i32) -> bool {
-    set == 0
-}
-
-/// The difficulty tried first: Nightmare, or the one set (1 to 5).
-fn first_difficulty(set: i32) -> i32 {
-    if ladders_down(set) {
+/// The difficulty tried first: the one set (the hardest, Nightmare, set to the hardest
+/// available), no harder than the window says is open (`open`, when it says).
+fn first_difficulty(set: i32, open: i32) -> i32 {
+    let first = if set == 0 {
         HARDEST
     } else {
         set.clamp(1, HARDEST)
-    }
+    };
+    if open >= 1 { first.min(open) } else { first }
 }
 
 /// The difficulty after `at` is refused: a step down, or none (−1).
-fn next_difficulty(at: i32, set: i32) -> i32 {
-    if ladders_down(set) && at > 1 {
-        at - 1
-    } else {
-        -1
-    }
+fn next_difficulty(at: i32) -> i32 {
+    if at > 1 { at - 1 } else { -1 }
 }
 
 /// The Trinity Trials kind: the window answered, the difficulty ladder, the run's difficulty.
@@ -89,6 +83,9 @@ pub struct Trinity {
     ladder: Option<(i32, i64)>,
     /// The run's difficulty (0: none).
     active: i32,
+    /// The attempts left once the run entered is over, and that run having been the last.
+    left_after: Option<i32>,
+    last_run: bool,
     was_inside: bool,
     /// A run's been done (the P.E.T. put away outside since).
     ran: bool,
@@ -148,6 +145,7 @@ impl GateKind for Trinity {
         } else if self.was_inside {
             self.active = 0;
             self.window.reset();
+            self.last_run = self.left_after.take() == Some(0);
         }
         self.was_inside = inside;
         self.ran |= inside;
@@ -185,6 +183,14 @@ impl GateKind for Trinity {
         if self.ladder != Some((set, floor.next_reset)) {
             (self.ladder, self.cursor) = (Some((set, floor.next_reset)), 0);
         }
+        // The run just over took the last attempt: out without the window again.
+        if std::mem::take(&mut self.last_run) {
+            self.cursor = 0;
+            return Outside::Out {
+                why: "Run ended, that was the last attempt (no free run, no ticket left)".into(),
+                today: true,
+            };
+        }
         if let Some((at, _)) = self.entering {
             let refused = (world.short_at).is_some_and(|t| t >= at && t <= at + REFUSAL_WINDOW);
             let wait = if world.jumping_from.is_some() {
@@ -214,16 +220,15 @@ impl GateKind for Trinity {
             if w.entry_attribute().is_none() {
                 return self.give_up(w, "No attempts available (no free run, no tickets)".into());
             }
+            let first = first_difficulty(set, w.open_difficulty);
             if self.cursor == 0 {
-                self.cursor = first_difficulty(set);
+                self.cursor = first;
             }
             if self.cursor < 1 {
-                let why = if ladders_down(set) {
-                    "No difficulty accepted the entry, gate unavailable".into()
-                } else {
-                    let tried = level_name(first_difficulty(set));
-                    format!("Gate refused {tried}, not stepping down (difficulty is pinned)")
-                };
+                let why = format!(
+                    "No difficulty up to {} accepted the entry, gate unavailable",
+                    level_name(first)
+                );
                 return self.give_up(w, why);
             }
         }
@@ -233,7 +238,7 @@ impl GateKind for Trinity {
     fn enter(
         &mut self,
         world: &World,
-        profile: &Profile,
+        _profile: &Profile,
         gate: &'static Gate,
         _floor: &Floor,
         now: Ms,
@@ -250,8 +255,8 @@ impl GateKind for Trinity {
                 return true;
             };
             let free = w.free_attribute().is_some();
-            let set = i32::from(profile.trinity_trials.difficulty);
-            self.cursor = next_difficulty(difficulty, set);
+            self.cursor = next_difficulty(difficulty);
+            self.left_after = Some(w.left_after_entry());
             orders.trinity.push(TrinityOrder::Enter {
                 attribute,
                 difficulty,
@@ -427,13 +432,29 @@ mod tests {
     }
 
     #[test]
-    fn the_difficulty_ladders_down_from_nightmare_or_is_pinned() {
-        assert_eq!(first_difficulty(0), 5);
-        assert_eq!(first_difficulty(2), 2);
-        assert_eq!(first_difficulty(9), 5);
-        assert_eq!(next_difficulty(5, 0), 4);
-        assert_eq!(next_difficulty(1, 0), -1);
-        assert_eq!(next_difficulty(2, 2), -1);
+    fn the_difficulty_set_is_the_highest_tried_and_ladders_down() {
+        assert_eq!(first_difficulty(0, 0), 5);
+        assert_eq!(first_difficulty(2, 0), 2);
+        assert_eq!(first_difficulty(9, 0), 5);
+        // No harder than the window says is open.
+        assert_eq!(first_difficulty(0, 3), 3);
+        assert_eq!(first_difficulty(4, 2), 2);
+        assert_eq!(first_difficulty(2, 4), 2);
+        assert_eq!(next_difficulty(5), 4);
+        assert_eq!(next_difficulty(1), -1);
+    }
+
+    #[test]
+    fn the_attempts_left_after_an_entry() {
+        let w = |open: Vec<(i32, i32)>, tickets| TrinityWindow {
+            open,
+            tickets,
+            ..Default::default()
+        };
+        assert_eq!(w(vec![(1, 1), (2, 2)], 3).left_after_entry(), 5);
+        assert_eq!(w(vec![(1, 1)], 0).left_after_entry(), 0);
+        assert_eq!(w(vec![(1, 0)], 2).left_after_entry(), 1);
+        assert_eq!(w(vec![(1, 0)], 1).left_after_entry(), 0);
     }
 
     #[test]
@@ -555,27 +576,73 @@ mod tests {
     }
 
     #[test]
-    fn a_pinned_difficulty_refused_is_out_for_today() {
+    fn a_difficulty_set_refused_steps_down_to_easy_then_is_out_for_today() {
         let mut profile = profile();
-        profile.trinity_trials.difficulty = 3;
+        profile.trinity_trials.difficulty = 2;
         let mut world = world(1);
         window(&mut world, &[(1, 1)], 0, 0);
         let mut gate = TrinityTrials::new(1);
         tick(&mut gate, &world, &profile, 0);
         assert_eq!(
             entered(&tick(&mut gate, &world, &profile, 1500)),
-            Some((1, 3))
+            Some((1, 2))
         );
-        // No instance, a new window: not stepping down.
+        // No instance, a new window: Easy.
         tick(&mut gate, &world, &profile, 17_000);
         window(&mut world, &[(1, 1)], 0, 18_000);
         tick(&mut gate, &world, &profile, 18_000);
         let orders = tick(&mut gate, &world, &profile, 19_500);
+        assert_eq!(entered(&orders), Some((1, 1)));
+        // Refused too: out for today.
+        tick(&mut gate, &world, &profile, 35_000);
+        window(&mut world, &[(1, 1)], 0, 36_000);
+        tick(&mut gate, &world, &profile, 36_000);
+        let orders = tick(&mut gate, &world, &profile, 37_500);
         assert_eq!(entered(&orders), None);
         assert_eq!(marks(&orders).len(), 1);
         assert_eq!(
             gate.status(&profile).as_deref(),
-            Some("Gate refused Hard, not stepping down (difficulty is pinned); paused")
+            Some("No difficulty up to Normal accepted the entry, gate unavailable; paused")
+        );
+    }
+
+    #[test]
+    fn the_first_difficulty_is_no_harder_than_the_window_opens() {
+        let profile = profile();
+        let mut world = world(1);
+        world.apply(
+            &Message::TrinityTrialsGateWindowCommand(TrinityTrialsGateWindowCommand {
+                openAttributes: vec![Some(Box::new(TupleTwoModule {
+                    param0: "1".into(),
+                    param1: "1".into(),
+                }))],
+                openDifficulty: 3,
+                ..Default::default()
+            }),
+            0,
+        );
+        let mut gate = TrinityTrials::new(1);
+        tick(&mut gate, &world, &profile, 0);
+        assert_eq!(
+            entered(&tick(&mut gate, &world, &profile, 1500)),
+            Some((1, 3))
+        );
+    }
+
+    #[test]
+    fn the_run_that_took_the_last_attempt_is_out_for_today_on_leaving() {
+        let profile = profile();
+        let mut world = world(1);
+        window(&mut world, &[(1, 1)], 0, 0);
+        let mut gate = TrinityTrials::new(1);
+        tick(&mut gate, &world, &profile, 0);
+        assert!(entered(&tick(&mut gate, &world, &profile, 1500)).is_some());
+        tick(&mut gate, &super::tests::world(779), &profile, 3000);
+        let orders = tick(&mut gate, &world, &profile, 60_000);
+        assert_eq!(marks(&orders).len(), 1);
+        assert_eq!(
+            gate.status(&profile).as_deref(),
+            Some("Run ended, that was the last attempt (no free run, no ticket left); paused")
         );
     }
 
