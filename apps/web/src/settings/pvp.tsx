@@ -1,21 +1,28 @@
 // The PvP Module's and Trainwreck's settings, the shared PvP settings both read, and PvP Defense's.
 
 import type { ReactNode } from "react";
-import type { MovementStyle } from "../generated/MovementStyle";
+import type { DefenseStyle } from "../generated/DefenseStyle";
+import type { EscapeMethod } from "../generated/EscapeMethod";
+import type { FleeMine } from "../generated/FleeMine";
 import type { PvpDefenseSettings } from "../generated/PvpDefenseSettings";
 import type { PvpHelperSettings } from "../generated/PvpHelperSettings";
 import type { PvpSettings } from "../generated/PvpSettings";
 import type { PvpTargetingSettings } from "../generated/PvpTargetingSettings";
+import type { PvpTech } from "../generated/PvpTech";
+import type { TargetChoice } from "../generated/TargetChoice";
 import type { TrainwreckSettings } from "../generated/TrainwreckSettings";
+import { withItem } from "../ui/list";
 import {
   Checkbox,
   Choice,
+  keys,
   NumberField,
   Section,
   type Setter,
   ShipModeField,
   sub,
   TextRow,
+  Toggles,
 } from "./fields";
 import type { InfoKey } from "./info";
 import { LASERS } from "./npc-killer";
@@ -510,10 +517,23 @@ export function Trainwreck({
   );
 }
 
-const STYLES: Record<MovementStyle, string> = {
-  orbit: "Orbit",
-  zigZag: "Zig-zag",
-  fleeFight: "Flee-fight",
+const STYLES: Record<DefenseStyle, string> = { flee: "Flee", fight: "Fight", mixed: "Mixed" };
+const FLEE_MINES: Record<FleeMine, string> = { slow: "Slow", damage: "Damage", none: "None" };
+const ESCAPES: Record<EscapeMethod, string> = { away: "Away", portal: "Portal" };
+const TARGETS: Record<TargetChoice, string> = {
+  firstAttacker: "First attacker",
+  lowestHp: "Lowest HP",
+  nearest: "Nearest",
+};
+const TECHS: Record<PvpTech, string> = {
+  energyLeech: "Energy Leech",
+  backupShields: "Shield Backup",
+  battleRepairBot: "Battle Repair Bot",
+  precisionTargeter: "Precision Targeter",
+  chainImpulse: "Chain Impulse",
+  explosiveChargingBlob: "Explosive Charging Blob",
+  speedBurst: "Speed Burst",
+  burningTrail: "Burning Trail",
 };
 
 /**
@@ -549,14 +569,31 @@ export function PvpHelper({ h, set }: { h: PvpHelperSettings; set: Setter<PvpHel
 }
 
 export function PvpDefense({ d, set }: { d: PvpDefenseSettings; set: Setter<PvpDefenseSettings> }) {
-  const rows = (r: readonly Row<PvpDefenseSettings>[]) => <Rows value={d} set={set} rows={r} />;
+  const rows = (r: readonly Row<PvpDefenseSettings>[]) => (
+    <Rows
+      value={d}
+      set={set}
+      rows={r}
+      info={{
+        postFightHoldS: "behaviours.pvpDefense.postFightHoldS",
+        useMines: "behaviours.pvpDefense.useMines",
+        fleeAtAttackers: "behaviours.pvpDefense.fleeAtAttackers",
+        finishOff: "behaviours.pvpDefense.finishOff",
+      }}
+    />
+  );
   return (
     <>
+      <Choice
+        label="When attacked"
+        info="behaviours.pvpDefense.style"
+        value={d.style}
+        names={STYLES}
+        onChange={(style) => style && set({ style })}
+      />
       {rows([
-        ["activationCooldownS", "Time between activations", 1, 30, 1],
-        ["standDownS", "Stand down after no attacks for", 3, 60, 1],
+        ["postFightHoldS", "Hold after a fight for", 0, 300, 5],
         ["skipGgMaps", "Skip galaxy gate maps"],
-        ["maxEngageRange", "Maximum engage range", 500, 5000, 100],
         ["switchConfig", "Switch ship config"],
       ])}
       <ShipModeField
@@ -570,43 +607,53 @@ export function PvpDefense({ d, set }: { d: PvpDefenseSettings; set: Setter<PvpD
         onChange={(fleeMode) => set({ fleeMode })}
       />
       {rows([
-        ["fleeModeHpPercent", "Use flee config below HP", 0, 100, 5],
-        ["useX4Ammo", "Use x4 ammo"],
         ["useRsb", "Use RSB"],
-        ["rsbMin", "Minimum RSB left", 0, 10000, 100],
         ["useDcr", "Use DCR-250"],
         ["useIsh", "Use ISH"],
-        ["ishHpPercent", "ISH below HP", 0, 100, 5],
         ["useEmp", "Use EMP"],
-        ["useSmb", "Use SMB"],
-        ["smbMaxDistance", "SMB maximum distance", 100, 1000, 50],
-        ["useEnergyLeech", "Use Energy Leech"],
-        ["energyLeechHpPercent", "Energy Leech below HP", 0, 100, 5],
-        ["useOrcus", "Use Orcus"],
-        ["orcusHpPercent", "Orcus below HP", 0, 100, 5],
-        ["useShipAbility", "Use ship ability"],
-        ["shipAbilityHpPercent", "Ship ability below HP", 0, 100, 5],
-        ["petGuardOnAttack", "PET Guard when attacked"],
-        ["petHpLink", "Use PET HP-Link"],
-        ["petHpLinkHpPercent", "HP-Link below HP", 0, 100, 5],
+        ["useMines", "Use mines"],
       ])}
       <Choice
-        label="Movement style"
-        value={d.movementStyle}
-        names={STYLES}
-        onChange={(s) => s && set({ movementStyle: s })}
+        label="Mine while fleeing"
+        info="behaviours.pvpDefense.fleeMine"
+        value={d.fleeMine}
+        names={FLEE_MINES}
+        onChange={(fleeMine) => fleeMine && set({ fleeMine })}
+      />
+      {rows([["useSmb", "Use SMB"]])}
+      <Toggles
+        label="Tech items allowed"
+        info="behaviours.pvpDefense.techs"
+        options={keys(TECHS)}
+        name={(t) => TECHS[t]}
+        value={d.techs}
+        onToggle={(t, on) => set((now) => ({ techs: withItem(now.techs, t, on) }))}
       />
       {rows([
-        ["orbitRadius", "Orbit radius", 200, 800, 50],
-        ["zigZagWidth", "Zig-zag width", 100, 600, 50],
-        ["zigZagTurnMs", "Zig-zag turn time", 300, 3000, 100],
+        ["useOrcus", "Use Orcus"],
+        ["useShipAbility", "Use ship ability"],
+        ["petGuardOnAttack", "PET Guard when attacked"],
+        ["petHpLink", "Use PET HP-Link"],
         ["fleeHpPercent", "Flee below HP", 0, 100, 5],
         ["cloakOnFlee", "Cloak on flee"],
-        ["empBeforeCloak", "EMP before cloak"],
-        ["antiPush", "Use anti-push"],
-        ["antiPushDeaths", "Anti-push deaths", 1, 10, 1],
-        ["antiPushIgnoreS", "Anti-push ignore time", 30, 600, 30],
+        ["fleeAtAttackers", "Flee at this many attackers", 0, 6, 1],
       ])}
+      <Choice
+        label="How to flee"
+        info="behaviours.pvpDefense.escapeMethod"
+        value={d.escapeMethod}
+        names={ESCAPES}
+        onChange={(escapeMethod) => escapeMethod && set({ escapeMethod })}
+      />
+      {rows([["finishOff", "Finish off instead of fleeing"]])}
+      <Choice
+        label="Target to shoot"
+        info="behaviours.pvpDefense.targetChoice"
+        value={d.targetChoice}
+        names={TARGETS}
+        onChange={(targetChoice) => targetChoice && set({ targetChoice })}
+      />
+      {rows([["antiPush", "Use anti-push"]])}
     </>
   );
 }
