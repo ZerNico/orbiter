@@ -6,7 +6,9 @@
 //! it's at 20, or before it's known), 2 s apart. An upgrade the Skylab refused isn't asked again
 //! until the next check; a collector whose robot didn't register is left until the next check.
 //!
-//! Upgrades are paid in credits and the Skylab's own ores, robots in credits; never uridium.
+//! Upgrades are paid in credits and the Skylab's own ores, robots in credits; never uridium. One
+//! whose looked-at cost is more than the Skylab stores or the credits isn't asked (the game
+//! doesn't answer it), and what's short is said once a check.
 //!
 //! With Promerium or Seprom ticked, each check (before the robots and upgrades) sends each to
 //! the ship while the cargo holds less than Keep in cargo: Per send at most, no more than the
@@ -89,6 +91,8 @@ pub struct SkylabBuilder {
     /// upgrading at the next turn, the Skylab took no notice (no receipt either), so it counts as
     /// refused.
     asked: BTreeMap<SkylabModule, i32>,
+    /// Modules whose upgrade costs more than there is, said since the last check.
+    short: BTreeSet<SkylabModule>,
     /// The robots a collector should have once the last one bought registered.
     expected: BTreeMap<SkylabModule, i32>,
     /// The transport under way, as far as known.
@@ -131,6 +135,7 @@ impl SkylabBuilder {
             self.expected.clear();
             self.refused.clear();
             self.asked.clear();
+            self.short.clear();
             self.transport_checked = false;
             orders.skylab.push(SkylabOrder::Refresh);
             orders
@@ -362,6 +367,13 @@ impl SkylabBuilder {
         if self.refused.contains(&module) {
             return false;
         }
+        // The game doesn't answer an upgrade it can't be paid for: not asked, said once a check.
+        if let Some(short) = short_for(world, module) {
+            if self.short.insert(module) {
+                tracing::info!("skylab: {} upgrade waits: {short}", module.name());
+            }
+            return false;
+        }
         if self.asked.get(&module) == Some(&state.level) {
             self.refused.insert(module);
             return false;
@@ -513,6 +525,37 @@ fn amount(settings: &SkylabSettings, have: i64, stock: i32, free: i64) -> Amount
     }
 }
 
+/// What `module`'s upgrade costs more of than there is ("needs 2,338 Endurium, has 0"), by
+/// its looked-at cost; none when it's affordable or the cost isn't known yet.
+fn short_for(world: &World, module: SkylabModule) -> Option<String> {
+    let d = world.skylab.details.get(module.construction())?;
+    let credits = world.hero.as_ref().map_or(i64::MAX, |h| h.credits);
+    let mut short: Vec<String> = [
+        ("Prometium", d.upgrade_prometium),
+        ("Endurium", d.upgrade_endurium),
+        ("Terbium", d.upgrade_terbium),
+    ]
+    .into_iter()
+    .filter(|&(ore, need)| stored(world, ore) < need)
+    .map(|(ore, need)| {
+        let have = stored(world, ore);
+        format!(
+            "needs {} {ore}, has {}",
+            thousands(need.into()),
+            thousands(have.into())
+        )
+    })
+    .collect();
+    if credits < i64::from(d.upgrade_credits) {
+        short.push(format!(
+            "needs {} credits, has {}",
+            thousands(d.upgrade_credits.into()),
+            thousands(credits)
+        ));
+    }
+    (!short.is_empty()).then(|| short.join(", "))
+}
+
 /// How much of `ore` (its name) the Skylab stores.
 pub fn stored(world: &World, ore: &str) -> i32 {
     (world.skylab.ores.iter())
@@ -575,7 +618,7 @@ pub fn views(world: &World, now: Ms) -> Vec<SkylabModuleView> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::game::world::{SkylabDetails, SkylabReceipt};
+    use crate::game::world::{SkylabDetails, SkylabOre, SkylabReceipt};
 
     fn module(level: i32, state: &str) -> SkylabModuleState {
         SkylabModuleState {
@@ -723,6 +766,59 @@ mod tests {
             tick(&mut builder, &world, &profile, next + 3000),
             upgrade("SOLAR_MODULE")
         );
+    }
+
+    #[test]
+    fn an_upgrade_short_of_an_ore_isnt_asked_for() {
+        use SkylabModule::*;
+        let profile = profile(&[BaseModule, StorageModule], false);
+        let mut world = World::default();
+        let modules = &mut world.skylab.modules;
+        modules.insert("BASE_MODULE".into(), module(2, "ACTIVE"));
+        modules.insert("STORAGE_MODULE".into(), module(1, "ACTIVE"));
+        let cost = |ore| SkylabDetails {
+            upgrade_credits: 10_000,
+            upgrade_prometium: ore,
+            upgrade_endurium: ore,
+            upgrade_terbium: ore,
+            ..SkylabDetails::default()
+        };
+        world
+            .skylab
+            .details
+            .insert("BASE_MODULE".into(), cost(2338));
+        world
+            .skylab
+            .details
+            .insert("STORAGE_MODULE".into(), cost(566));
+        let ore = |name: &str, stored| SkylabOre {
+            name: name.into(),
+            stored,
+            capacity: 105_600,
+        };
+        world.skylab.ores = vec![
+            ore("Prometium", 105_600),
+            ore("Endurium", 1000),
+            ore("Terbium", 105_600),
+        ];
+        let mut builder = SkylabBuilder::default();
+        tick(&mut builder, &world, &profile, 0);
+        let asked = |orders: Vec<SkylabOrder>| {
+            orders.into_iter().find_map(|o| match o {
+                SkylabOrder::Upgrade(c) => Some(c),
+                _ => None,
+            })
+        };
+        // The base needs 2,338 Endurium and there's 1,000: the storage, which needs 566.
+        assert_eq!(
+            asked(tick(&mut builder, &world, &profile, 700)),
+            Some("STORAGE_MODULE")
+        );
+        assert_eq!(
+            short_for(&world, BaseModule).as_deref(),
+            Some("needs 2,338 Endurium, has 1,000")
+        );
+        assert_eq!(asked(tick(&mut builder, &world, &profile, 2700)), None);
     }
 
     #[test]
