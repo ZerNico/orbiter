@@ -259,7 +259,7 @@ const ENTRIES: {
     render: ({ profile, details, save }) => (
       <GalaxyTrekDailies
         g={profile.galaxyTrekDailies}
-        recipes={details?.recipes}
+        details={details}
         set={section(save, "galaxyTrekDailies")}
       />
     ),

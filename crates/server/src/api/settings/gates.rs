@@ -665,10 +665,9 @@ pub struct GalaxyTrekDailiesSettings {
     pub permit_plus_retriever: PermitPlusRetriever,
     pub no_attempts: NoAttempts,
     pub background_dailies: bool,
-    pub spin_gates: bool,
+    /// The gates the gate missions need spun.
+    pub spin: GateSpinSettings,
     pub build_ggeu_assembly: bool,
-    pub spin_free_energy_only: bool,
-    pub spin_uridium_reserve: u32,
     /// Cornered NPCs left for last.
     pub corner_rule: bool,
 }
@@ -688,10 +687,8 @@ impl Default for GalaxyTrekDailiesSettings {
             permit_plus_retriever: PermitPlusRetriever::default(),
             no_attempts: NoAttempts::default(),
             background_dailies: false,
-            spin_gates: true,
+            spin: GateSpinSettings::default(),
             build_ggeu_assembly: true,
-            spin_free_energy_only: false,
-            spin_uridium_reserve: 100_000,
             corner_rule: true,
         }
     }
