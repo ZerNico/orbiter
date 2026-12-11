@@ -249,6 +249,19 @@ impl Target {
     }
 }
 
+/// The event the server's schedule names a gate kind's by: the kinds that open only while it runs.
+fn scheduled_event(kind: RuleKind) -> Option<&'static str> {
+    Some(match kind {
+        RuleKind::VoyagersAscent => "Voyagers",
+        RuleKind::TrinityTrials => "TrinityTrials",
+        RuleKind::GauntletOfPlutus => "GauntletOfPlutus",
+        RuleKind::DeepSpaceEchoes => "Expedition",
+        RuleKind::VortexOfGreed => "StrikeAndExit",
+        RuleKind::GalaxyTrek => "SpaceSearch",
+        _ => return None,
+    })
+}
+
 /// Why a kind isn't on now, and whether that's only its info not known yet (kept selected
 /// then, if it's the one running). `urgent`: what the Urgent quest says;
 /// `local`: this clock, for when a gate opens.
@@ -262,6 +275,13 @@ fn availability(
 ) -> Result<(), (String, bool)> {
     // Mimesis Mutiny only while its event runs, then as a gate.
     if kind == RuleKind::MimesisMutiny && !world.escort.active(now) {
+        return Err(("not active".to_owned(), false));
+    }
+    // An event gate only while the server's schedule (once it came) says its event runs.
+    if let Some(event) = scheduled_event(kind)
+        && let Some(schedule) = &world.schedule
+        && !schedule.running(event, now)
+    {
         return Err(("not active".to_owned(), false));
     }
     if let Some(key) = kind.gate_key() {
@@ -2097,6 +2117,40 @@ mod tests {
         let Selection { target, .. } =
             select(&plan, &setup, &world, 600_000, MON_NOON, &NO_URGENT, None);
         assert_eq!(target.unwrap().rule, Some(RuleKind::MimesisMutiny));
+    }
+
+    #[test]
+    fn an_event_gate_is_due_only_while_the_schedule_runs_its_event() {
+        let mut plan = RotationPlan::default();
+        enable(&mut plan, RuleKind::GalaxyGates, "gates");
+        enable(&mut plan, RuleKind::TrinityTrials, "event");
+        let at = (plan.rules.iter()).position(|r| r.kind == RuleKind::TrinityTrials);
+        let rule = plan.rules.remove(at.unwrap());
+        plan.rules.insert(0, rule);
+        let setup = setup(plan.clone());
+        let mut world = world();
+        let due = |world: &World, now| {
+            select(&plan, &setup, world, now, MON_NOON, &NO_URGENT, None)
+                .target
+                .unwrap()
+                .rule
+        };
+        // No schedule yet: the gate's own availability decides.
+        assert_eq!(due(&world, 0), Some(RuleKind::TrinityTrials));
+        // Running (any case), 60 s left: on, and off once counted down.
+        world.schedule = Some(crate::game::world::Schedule {
+            events: vec![("Expedition".into(), 0), ("trinitytrials".into(), 60)],
+            at: 0,
+        });
+        assert_eq!(due(&world, 59_000), Some(RuleKind::TrinityTrials));
+        assert_eq!(due(&world, 60_000), Some(RuleKind::GalaxyGates));
+        // Not in the schedule: not active.
+        world.schedule.as_mut().unwrap().events.remove(1);
+        let rules = select(&plan, &setup, &world, 0, MON_NOON, &NO_URGENT, None).rules;
+        assert_eq!(
+            status(&rules, RuleKind::TrinityTrials),
+            "not due (not active)"
+        );
     }
 
     #[test]
