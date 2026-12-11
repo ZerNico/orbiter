@@ -262,6 +262,7 @@ impl Stats {
             map,
             killer,
             clan,
+            wave: world.gate_wave,
         };
         push_capped(&mut self.death_list, row, MAX_DEATHS);
     }
@@ -724,8 +725,11 @@ mod tests {
         feed(&mut stats, &mut world, &killed, 1000);
         feed(&mut stats, &mut world, &killed, 1100);
         feed(&mut stats, &mut world, &hero(), 2000);
+        // In a gate on its 7th wave.
+        world.gate_wave = Some(7);
         let npc = kill_screen("-=[ Kristallon ]=-", DestructionCause::NPC, true);
         feed(&mut stats, &mut world, &npc, 3000);
+        world.gate_wave = None;
         feed(&mut stats, &mut world, &hero(), 4000);
         feed(
             &mut stats,
@@ -743,14 +747,17 @@ mod tests {
         let view = stats.view();
         assert_eq!(view.deaths, 3);
         let rows: Vec<_> = (view.death_list.iter())
-            .map(|d| (d.at, d.map.as_str(), d.killer.as_str(), d.clan.as_str()))
+            .map(|d| {
+                let killer = d.killer.as_str();
+                (d.at, d.map.as_str(), killer, d.clan.as_str(), d.wave)
+            })
             .collect();
         assert_eq!(
             rows,
             [
-                (5000, "1-3", "(not named, cause MINE)", ""),
-                (3000, "1-3", "-=[ Kristallon ]=- (NPC)", ""),
-                (1000, "1-3", "Saimon", "ABC"),
+                (5000, "1-3", "(not named, cause MINE)", "", None),
+                (3000, "1-3", "-=[ Kristallon ]=- (NPC)", "", Some(7)),
+                (1000, "1-3", "Saimon", "ABC", None),
             ]
         );
         stats.reset_deaths();

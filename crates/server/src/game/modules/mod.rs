@@ -14,6 +14,7 @@ pub mod galaxy_trek;
 pub mod gate;
 pub mod gate_combat;
 pub mod gate_diag;
+pub mod gate_spinner;
 pub mod hades;
 pub mod hagel;
 pub mod hitac;

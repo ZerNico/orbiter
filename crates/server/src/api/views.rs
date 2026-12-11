@@ -73,6 +73,10 @@ pub struct DeathRow {
     pub killer: String,
     /// The killer's clan tag, if it was in sight.
     pub clan: String,
+    /// The wave of the gate it was run in, where known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub wave: Option<i16>,
 }
 
 /// A galaxy gate run.

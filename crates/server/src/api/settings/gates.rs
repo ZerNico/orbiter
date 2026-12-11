@@ -499,6 +499,8 @@ pub struct HadesSettings {
     /// after `kick_elsewhere_s` (0: never).
     pub kick_stragglers_s: u32,
     pub kick_elsewhere_s: u32,
+    /// The account's own Hades gate spun and placed.
+    pub spin: GateSpinSettings,
     /// Its fixes.
     pub ghost_npc_reconnect: bool,
     pub stuck_gate_radiation_death: bool,
@@ -527,6 +529,7 @@ impl Default for HadesSettings {
             arrival_wait_ms: 2000,
             kick_stragglers_s: 45,
             kick_elsewhere_s: 15,
+            spin: GateSpinSettings::default(),
             ghost_npc_reconnect: true,
             stuck_gate_radiation_death: true,
             wrong_gate_exit: true,
@@ -999,10 +1002,8 @@ impl Default for LowCpu {
 pub struct GalaxyGateSettings {
     /// By gate, like `alpha`.
     pub gates: BTreeMap<String, GateRow>,
-    /// Not acted on: a build would be reached only in a race (no gate runnable stops the module
-    /// first).
-    pub auto_build: bool,
-    pub auto_exit: bool,
+    /// The enabled gates spun and placed, highest priority first.
+    pub spin: GateSpinSettings,
     pub collect_boxes: bool,
     /// Collect what's left before taking the next wave's portal.
     pub collect_before_jump: bool,
@@ -1038,8 +1039,7 @@ impl Default for GalaxyGateSettings {
     fn default() -> Self {
         Self {
             gates: BTreeMap::new(),
-            auto_build: true,
-            auto_exit: true,
+            spin: GateSpinSettings::default(),
             collect_boxes: true,
             collect_before_jump: true,
             drag_top_left: true,
@@ -1055,6 +1055,51 @@ impl Default for GalaxyGateSettings {
             stuck_radiation_reset: true,
             stuck_reset_s: 300,
             log_combat_diagnostics: false,
+        }
+    }
+}
+
+/// Gate spinning, a gate module's own: its gates spun while it runs, in batches of 100, 10, 5 or
+/// 1 by how far each is built, within the uridium price cap and reserve (or free energy only); a
+/// built gate placed on the map.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct GateSpinSettings {
+    pub enabled: bool,
+    /// Only spin with free energy, never uridium.
+    pub energy_only: bool,
+    /// Uridium kept.
+    pub min_uri: u32,
+    /// Pause while a spin costs more uridium than this.
+    pub max_spin_cost: u32,
+    pub use_multiplier: bool,
+    pub auto_place: bool,
+    /// Alpha, Beta and Gamma share their parts: off, spinning stops while one of them is 2/2
+    /// (on the map and a full set built); on, it goes on for the others.
+    pub spin_past_full_sibling: bool,
+    /// Batches of 100, 10 and 5 while the gate is built less than these percents; single
+    /// spins after.
+    pub x100_until_percent: u32,
+    pub x10_until_percent: u32,
+    pub x5_until_percent: u32,
+    pub wait_ms: u32,
+}
+
+impl Default for GateSpinSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            energy_only: false,
+            min_uri: 1_000_000,
+            max_spin_cost: 100,
+            use_multiplier: true,
+            auto_place: true,
+            spin_past_full_sibling: false,
+            x100_until_percent: 30,
+            x10_until_percent: 50,
+            x5_until_percent: 90,
+            wait_ms: 1000,
         }
     }
 }

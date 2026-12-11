@@ -11,4 +11,8 @@ at: number, map: string, killer: string,
 /**
  * The killer's clan tag, if it was in sight.
  */
-clan: string, };
+clan: string, 
+/**
+ * The wave of the gate it was run in, where known.
+ */
+wave?: number, };

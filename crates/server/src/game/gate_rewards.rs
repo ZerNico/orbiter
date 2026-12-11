@@ -1,4 +1,5 @@
-//! What each galaxy gate run gave this session. A run opens when
+//! What each gate run gave this session (the galaxy gates, Trinity, Voyagers, Fiesta and the
+//! Eternal Blacklight). A run opens when
 //! the hero lands on a gate's map, takes the rewards the log tells of while it's there (and
 //! for a while after it leaves, for those the exit brings), and is completed by the log's
 //! `log_msg_gg_completed_*`.
@@ -23,6 +24,13 @@ pub fn gate_of(map: u32) -> Option<(&'static str, Option<&'static str>)> {
         51 => ("ABG", Some("Alpha")),
         52 => ("ABG", Some("Beta")),
         53 => ("ABG", Some("Gamma")),
+        // A tier a map, as the Fiesta Gate module has them.
+        494 => ("Fiesta", Some("Tranquil")),
+        495 => ("Fiesta", Some("Standard")),
+        496 => ("Fiesta", Some("Fierce")),
+        497 => ("Fiesta", Some("Savage")),
+        498 => ("Fiesta", Some("Mythic")),
+        460..=465 => ("EBG", None),
         55 => ("Delta", None),
         70 => ("Epsilon", None),
         71..=73 => ("Zeta", None),
@@ -159,6 +167,28 @@ mod tests {
                 ("Uridium".into(), 150),
                 ("LCB-10".into(), 1000),
                 ("Credits".into(), 10_000)
+            ]
+        );
+    }
+
+    #[test]
+    fn fiesta_and_the_eternal_blacklight_are_gates_too() {
+        let mut log = GateRewards::default();
+        log.map_loaded(496, 0);
+        log.received("Uridium", 500, 100);
+        log.map_loaded(1, 200);
+        // On from one of its maps to another: the same run.
+        log.map_loaded(460, 300);
+        log.map_loaded(463, 400);
+        log.received("Uridium", 20, 500);
+        let runs: Vec<_> = (log.runs.iter())
+            .map(|r| (r.gate.as_str(), r.part.as_deref(), r.rewards.clone()))
+            .collect();
+        assert_eq!(
+            runs,
+            [
+                ("Fiesta", Some("Fierce"), vec![("Uridium".into(), 500)]),
+                ("EBG", None, vec![("Uridium".into(), 20)]),
             ]
         );
     }

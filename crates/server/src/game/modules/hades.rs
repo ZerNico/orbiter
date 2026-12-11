@@ -22,6 +22,7 @@ use super::gate::{
     EXIT_DESIGNS, Entry, FightSetup, Floor, Gate, GateKind, GateRun, Outside, PortalJump, Tuning,
     WayOn, group_slot, past_nearest_edge,
 };
+use super::gate_spinner::GateSpinner;
 use crate::api::BoardGate;
 use crate::api::{HadesStartPosition, Profile};
 use crate::game::behaviours::group::{BoardHold, GroupOrder};
@@ -265,6 +266,8 @@ pub struct Hades {
     split_leaving: bool,
     split_rejoins: u32,
     status: Shown,
+    /// The account's own Hades gate spun and placed.
+    spinner: GateSpinner,
     /// Held at the portal for the group board's members.
     board_hold: BoardHold,
 }
@@ -1136,16 +1139,11 @@ impl GateKind for Hades {
             .map(|_| &HADES)
     }
 
-    /// Each tick: the gate's messages, the group disbanded on one, the run's end.
-    fn pre_tick(
-        &mut self,
-        world: &World,
-        _profile: &Profile,
-        now: Ms,
-        orders: &mut Orders,
-    ) -> bool {
+    /// Each tick: the gate's messages, its gate spun, the group disbanded on one, the run's end.
+    fn pre_tick(&mut self, world: &World, profile: &Profile, now: Ms, orders: &mut Orders) -> bool {
         self.status.now = None;
         self.messages(world, now);
+        (self.spinner).tick(world, &profile.hades.spin, &["hades"], now, orders);
         // A new map, or no group: the gate's errors seen till now are stale.
         let map_changed = self.last_map.is_some() && self.last_map != world.map_id;
         if map_changed {

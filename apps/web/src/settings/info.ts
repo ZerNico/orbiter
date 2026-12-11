@@ -160,6 +160,25 @@ export const INFO = {
     'On a configuration with no shield (maximum shield 0), Smart config change switches to the other config in Ring when hull HP drops below this %. 0 = use "Config change %" for the hull too. To never leave a no-shield config, turn Smart config change off',
 
   // Galaxy Gate
+  "galaxyGate.spin":
+    "Spin the enabled gates, highest priority first. Alpha, Beta and Gamma are one parts pool: enabling any of them spins all three",
+  "hades.spin":
+    "Spin and place this account's own Hades gate (every group member builds their own)",
+  "gateSpin.enabled":
+    "Spin and place this module's gates while it runs. Spinning spends free energy first, then uridium",
+  "gateSpin.energyOnly": "Only spin with free energy; never pay uridium for a spin",
+  "gateSpin.minUri": "Never spin a batch that would drop uridium below this",
+  "gateSpin.maxSpinCost":
+    "Pause when the server's uridium price per spin is above this (100 is the normal price)",
+  "gateSpin.useMultiplier": "Spend the gate's accumulated multiplier on spins",
+  "gateSpin.autoPlace": "Place a gate on the map as soon as it is fully built",
+  "gateSpin.spinPastFullSibling":
+    "Alpha, Beta and Gamma share parts. Off, spinning stops while one of them is 2/2 (one on the map and a full set built), since its rolls are thrown away. On, spinning carries on for the others",
+  "gateSpin.x100UntilPercent": "Use x100 batches while the gate is below this completion",
+  "gateSpin.x10UntilPercent": "Use x10 batches while the gate is below this completion",
+  "gateSpin.x5UntilPercent":
+    "Use x5 batches while the gate is below this completion; single spins after",
+  "gateSpin.waitMs": "Delay between spin requests",
   "galaxyGate.collectBeforeJump":
     "Needs Collect boxes. Once the next-wave portal is up, collect every box left on the map before jumping, one box at a time until it is collected or given up. Off: jump as soon as the portal is up and leave the boxes",
   "galaxyGate.dragTopLeft":
@@ -963,27 +982,6 @@ export const INFO = {
     "How often the slot amounts are checked. The lab is asked only if the server has not reported them since the last check; every slot below its level then gets one top-up, 5 seconds apart.",
   "behaviours.autoLab.keepInCargo":
     "Never spend an ore below this many units, so upgrading with Seprom does not mean spending every last one of them.",
-
-  // GG Spinner
-  "behaviours.ggSpinner.enabled": "Spin galaxy gates in the background while another module flies",
-  "behaviours.ggSpinner.energyOnly": "Only spin with free energy; never pay uridium for a spin",
-  "behaviours.ggSpinner.gate": "Gate to spin first. Alpha / Beta / Gamma is one shared parts pool",
-  "behaviours.ggSpinner.gate2":
-    "Spun while every gate above is 2/2: one on the map and a full set built for the next. Spinning goes back up as soon as a gate above drops to 1/2",
-  "behaviours.ggSpinner.gate3": "Spun while every gate above is 2/2 or otherwise can't take parts",
-  "behaviours.ggSpinner.gate4": "Spun while every gate above is 2/2 or otherwise can't take parts",
-  "behaviours.ggSpinner.maxSpinCost":
-    "Pause when the server's uridium price per spin is above this (100 is the normal price)",
-  "behaviours.ggSpinner.minUri": "Never spin a batch that would drop uridium below this",
-  "behaviours.ggSpinner.x100UntilPercent":
-    "Use x100 batches while the gate is below this completion",
-  "behaviours.ggSpinner.x10UntilPercent": "Use x10 batches while the gate is below this completion",
-  "behaviours.ggSpinner.x5UntilPercent":
-    "Use x5 batches while the gate is below this completion; single spins after",
-  "behaviours.ggSpinner.useMultiplier": "Spend the gate's accumulated multiplier on spins",
-  "behaviours.ggSpinner.autoPlace": "Place a gate on the map as soon as it is fully built",
-  "behaviours.ggSpinner.waitMs": "Delay between spin requests",
-  "behaviours.ggSpinner.logStatus": "Write every spinner status change to the log",
 
   // Ship Switcher (Auto Rotation's ship switching, kept per account)
   "shipSwitcher.primeTime":

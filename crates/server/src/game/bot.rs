@@ -49,8 +49,6 @@ use super::behaviours::dispatch::{Dispatch, DispatchOrder};
 use super::behaviours::dock_switch::DockSwitch;
 use super::behaviours::event_config::{EventConfigChanger, RotationHold};
 use super::behaviours::gate_dispatch::{GateDispatch, GateOrder};
-use super::behaviours::gg_spinner::GgOrder;
-use super::behaviours::gg_spinner::GgSpinner;
 use super::behaviours::group::{GroupKeeper, GroupOrder};
 use super::behaviours::logout::Logout;
 use super::behaviours::nova::NovaRotation;
@@ -73,6 +71,7 @@ use super::human::Human;
 use super::loadout::Loadout;
 use super::manual::Manual;
 use super::modules::galaxy_trek::TrekChores;
+use super::modules::gate_spinner::GgOrder;
 use super::modules::{
     Blacklight, Boss, Collect, Cubikon, DeepSpaceEchoes, EternalBlacklight, FiestaGate, Follow,
     GalaxyGate, GalaxyTrekDailies, GauntletOfPlutus, HadesGate, Hitac, KillCollect,
@@ -447,6 +446,10 @@ pub trait Module: Send {
     fn in_gate(&self, _world: &World) -> bool {
         false
     }
+    /// In its gate: the wave the gate says it's on, where known.
+    fn gate_wave(&self, _world: &World) -> Option<i16> {
+        None
+    }
     /// Outside its gate, the safety may take the ship now (QZ's "Play safe" off: only while
     /// waiting for the group).
     fn safety(&self, _world: &World) -> bool {
@@ -580,7 +583,6 @@ pub struct Crew {
     pub nova: NovaRotation,
     pub dispatch: Dispatch,
     pub gate_dispatch: GateDispatch,
-    pub gg_spinner: GgSpinner,
     pub trek: TrekChores,
     pub auction: AutoAuction,
     pub event_config: EventConfigChanger,
@@ -619,7 +621,6 @@ impl Crew {
         self.nova = NovaRotation::default();
         self.dispatch = Dispatch::default();
         self.gate_dispatch = GateDispatch::default();
-        self.gg_spinner = GgSpinner::default();
         self.auction = AutoAuction::default();
         self.event_config.joined();
         self.rotation.joined();
@@ -659,7 +660,6 @@ impl Crew {
             nova: NovaRotation::default(),
             dispatch: Dispatch::default(),
             gate_dispatch: GateDispatch::default(),
-            gg_spinner: GgSpinner::default(),
             trek: TrekChores::default(),
             auction: AutoAuction::default(),
             event_config: EventConfigChanger::default(),
@@ -726,6 +726,7 @@ pub fn tick(
     now: Ms,
 ) -> Vec<Message> {
     let mut orders = Orders::default();
+    world.gate_wave = module.gate_wave(world);
     if profile.module == ModuleKind::Hitac {
         world.dock_ring_scale = Some(f64::from(profile.hitac.dock_ring_scale_percent) / 100.0);
     }
@@ -768,7 +769,6 @@ pub fn tick(
     crew.nova.tick(world, profile, now, &mut orders);
     crew.dispatch.tick(world, profile, now, &mut orders);
     crew.gate_dispatch.tick(world, profile, now, &mut orders);
-    crew.gg_spinner.tick(world, profile, now, &mut orders);
     let given_up = module.trek_given_up();
     (crew.trek).tick(world, profile, given_up, rotation.wall, now, &mut orders);
     crew.auction.tick(world, profile, now, &mut orders);

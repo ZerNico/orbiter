@@ -44,7 +44,10 @@ impl DeathLog {
                 .filter(|&(at, ..)| now.saturating_sub(at) <= HISTORY)
                 .collect();
             let (x, y) = hero.motion.at(now);
-            let map = world.map_id.map_or_else(|| "-".to_owned(), map_name);
+            let mut map = world.map_id.map_or_else(|| "-".to_owned(), map_name);
+            if let Some(wave) = world.gate_wave {
+                map = format!("{map} (wave {wave})");
+            }
             let config = world.config.map_or("-".to_owned(), |c| c.to_string());
             let formation = (world.formation.as_deref())
                 .map_or("-", |f| f.trim_start_matches("drone_formation_"));
@@ -208,10 +211,12 @@ mod tests {
             }),
             1500,
         );
+        // On a gate's 3rd wave.
+        world.gate_wave = Some(3);
         let entry = log.tick(&world, &doing, 1500).expect("an entry");
         assert_eq!(
             entry,
-            "Death 1 this session\n  Map: 4-5 at (1000, 2000)\n  Module: NPC Killer (running) | Profile: default\n  Config: - | Formation: -\n  Killed by: -=[ Kristallon ]=- (NPC)\n  HP/shield, last 10 s: -2s 120,000/5,000, -1s 3,000/5,000, at death 0/5,000\n  Enemies in range: -=[ Kristallon ]=- x2"
+            "Death 1 this session\n  Map: 4-5 (wave 3) at (1000, 2000)\n  Module: NPC Killer (running) | Profile: default\n  Config: - | Formation: -\n  Killed by: -=[ Kristallon ]=- (NPC)\n  HP/shield, last 10 s: -2s 120,000/5,000, -1s 3,000/5,000, at death 0/5,000\n  Enemies in range: -=[ Kristallon ]=- x2"
         );
         assert_eq!(log.tick(&world, &doing, 2000), None);
     }

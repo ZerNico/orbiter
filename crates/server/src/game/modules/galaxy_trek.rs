@@ -40,11 +40,11 @@ use crate::api::{
 use crate::game::behaviours::assembly::AssemblyOrder;
 use crate::game::behaviours::dispatch::DispatchOrder;
 use crate::game::behaviours::gate_dispatch::{self, GateOrder};
-use crate::game::behaviours::gg_spinner::{self, GgOrder};
 use crate::game::bot::{Module, Orders};
 use crate::game::company::{HOME_MAPS, home_map};
 use crate::game::geometry::distance;
 use crate::game::items::GGEU;
+use crate::game::modules::gate_spinner::{self, GgOrder};
 use crate::game::requests;
 use crate::game::rng::Rng;
 use crate::game::said::Said;
@@ -1345,7 +1345,7 @@ impl TrekChores {
         if s.spin_free_energy_only {
             n = n.min(world.gg.free);
         }
-        let n = gg_spinner::amount(world, n.max(1));
+        let n = gate_spinner::amount(world, n.max(1));
         if let Some(why) = too_dear(world, s, n) {
             self.refuse(gate, what, &why);
             return false;

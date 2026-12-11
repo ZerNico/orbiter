@@ -10,9 +10,6 @@ import type { AvoidNpcSettings } from "../generated/AvoidNpcSettings";
 import type { CrowdSettings } from "../generated/CrowdSettings";
 import type { EventConfigSettings } from "../generated/EventConfigSettings";
 import type { EventEntry } from "../generated/EventEntry";
-import type { GgGateKind } from "../generated/GgGateKind";
-import type { GgGateView } from "../generated/GgGateView";
-import type { GgSpinnerSettings } from "../generated/GgSpinnerSettings";
 import type { GameDetails } from "../generated/GameDetails";
 import type { HpLinkMode } from "../generated/HpLinkMode";
 import type { HpLinkSkip } from "../generated/HpLinkSkip";
@@ -75,7 +72,6 @@ type Edited =
   | "dispatch"
   | "eventConfig"
   | "gateDispatch"
-  | "ggSpinner"
   | "groupManager"
   | "petGears"
   | "pvpDefense"
@@ -306,21 +302,6 @@ export function BehavioursPage({
       on: b.eventConfig.enabled,
       turn: (enabled) => edit("eventConfig")({ enabled }),
       settings: <EventConfig value={b.eventConfig} set={edit("eventConfig")} />,
-    },
-    {
-      name: "GG Spinner",
-      about: "Background galaxy gate spinner",
-      info: "behaviours.ggSpinner.enabled",
-      on: b.ggSpinner.enabled,
-      turn: (enabled) => edit("ggSpinner")({ enabled }),
-      settings: (
-        <GgSpinner
-          value={b.ggSpinner}
-          gates={details?.ggGates}
-          free={details?.ggFree}
-          set={edit("ggSpinner")}
-        />
-      ),
     },
     {
       name: "Group Manager",
@@ -705,150 +686,6 @@ function AutoLab({ value: a, set }: { value: AutoLabSettings; set: Setter<AutoLa
         step={100}
         onCommit={(keepInCargo) => set({ keepInCargo })}
       />
-    </>
-  );
-}
-
-const GG_GATES: Record<GgGateKind, string> = {
-  alpha: "Alpha / Beta / Gamma",
-  delta: "Delta",
-  epsilon: "Epsilon",
-  zeta: "Zeta",
-  kappa: "Kappa",
-  lambda: "Lambda",
-  hades: "Hades",
-  kuiper: "Streuner",
-};
-
-function GgSpinner({
-  value: g,
-  gates: built,
-  free,
-  set,
-}: {
-  value: GgSpinnerSettings;
-  gates: GgGateView[] | undefined;
-  free: number | undefined;
-  set: Setter<GgSpinnerSettings>;
-}) {
-  const gates = Object.keys(GG_GATES);
-  const name = (k: string) => GG_GATES[k as GgGateKind];
-  return (
-    <>
-      {built && built.length > 0 && (
-        <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
-          {built.map((gate) => (
-            <span key={gate.name}>
-              <span className="text-fg capitalize">{gate.name}</span> {gate.parts}/{gate.total}
-              {gate.lives > 0 && `, on the map (${gate.lives} lives)`}
-            </span>
-          ))}
-          <span>
-            Free spins <span className="text-fg">{free ?? 0}</span>
-          </span>
-        </div>
-      )}
-      <Checkbox
-        checked={g.energyOnly}
-        onChange={(energyOnly) => set({ energyOnly })}
-        info="behaviours.ggSpinner.energyOnly"
-      >
-        Free energy only
-      </Checkbox>
-      <Choice
-        label="Gate (1st priority)"
-        info="behaviours.ggSpinner.gate"
-        value={g.gate}
-        options={gates}
-        name={name}
-        onChange={(v) => v && set({ gate: v as GgGateKind })}
-      />
-      {(["gate2", "gate3", "gate4"] as const).map((key, i) => (
-        <Choice
-          key={key}
-          label={`Then spin (${["2nd", "3rd", "4th"][i]})`}
-          info={
-            (
-              [
-                "behaviours.ggSpinner.gate2",
-                "behaviours.ggSpinner.gate3",
-                "behaviours.ggSpinner.gate4",
-              ] as const
-            )[i]
-          }
-          value={g[key]}
-          options={gates}
-          name={name}
-          none="None"
-          onChange={(v) => set({ [key]: v as GgGateKind | null })}
-        />
-      ))}
-      <NumberField
-        label="Max spin cost"
-        info="behaviours.ggSpinner.maxSpinCost"
-        value={g.maxSpinCost}
-        min={0}
-        max={200}
-        step={5}
-        onCommit={(maxSpinCost) => set({ maxSpinCost })}
-      />
-      <NumberField
-        label="Uridium reserve"
-        info="behaviours.ggSpinner.minUri"
-        value={g.minUri}
-        min={0}
-        max={10000000}
-        step={1000}
-        onCommit={(minUri) => set({ minUri })}
-      />
-      {(
-        [
-          ["x100UntilPercent", "Spin x100 until", "behaviours.ggSpinner.x100UntilPercent"],
-          ["x10UntilPercent", "Spin x10 until", "behaviours.ggSpinner.x10UntilPercent"],
-          ["x5UntilPercent", "Spin x5 until", "behaviours.ggSpinner.x5UntilPercent"],
-        ] as const
-      ).map(([key, label, info]) => (
-        <NumberField
-          key={key}
-          label={label}
-          info={info}
-          value={g[key]}
-          min={0}
-          max={100}
-          step={5}
-          onCommit={(v) => set({ [key]: v })}
-        />
-      ))}
-      <Checkbox
-        checked={g.useMultiplier}
-        onChange={(useMultiplier) => set({ useMultiplier })}
-        info="behaviours.ggSpinner.useMultiplier"
-      >
-        Use multiplier
-      </Checkbox>
-      <Checkbox
-        checked={g.autoPlace}
-        onChange={(autoPlace) => set({ autoPlace })}
-        info="behaviours.ggSpinner.autoPlace"
-      >
-        Auto place
-      </Checkbox>
-      <NumberField
-        label="Wait between spins (ms)"
-        info="behaviours.ggSpinner.waitMs"
-        value={g.waitMs}
-        min={100}
-        max={10000}
-        step={100}
-        onCommit={(waitMs) => set({ waitMs })}
-      />
-      <Checkbox
-        checked={g.logStatus}
-        onChange={(logStatus) => set({ logStatus })}
-        info="behaviours.ggSpinner.logStatus"
-      >
-        Log status
-      </Checkbox>
     </>
   );
 }
