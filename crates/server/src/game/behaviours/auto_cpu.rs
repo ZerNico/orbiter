@@ -1,7 +1,7 @@
 //! The Auto CPU selector: keeps the repair-bot, auto-rocket, rocket-launcher, particle-cannon and
 //! singularity-drive CPUs switched on, and without them (Fire manually without the CPU) fires
 //! rockets, the launcher, the particle cannon and the singularity drive by hand while the lasers
-//! are on a target. Pure, like the module: the world and the time in, orders out.
+//! are on a target, each only if its CPU is ticked. Pure, like the module: the world and the time in, orders out.
 
 use std::collections::HashMap;
 
@@ -56,7 +56,8 @@ impl AutoCpu {
         let rested = |fired: &HashMap<&str, Ms>, what: &str, gap: Ms| {
             due(fired.get(what).copied(), gap, now)
         };
-        if !on(ROCKET) && rested(&self.fired, "rocket", ROCKET_GAP) {
+        // Each only when its CPU is wanted: one switched off isn't fired by hand either.
+        if cpu.rocket && !on(ROCKET) && rested(&self.fired, "rocket", ROCKET_GAP) {
             let (x, y) = target.motion.at(now);
             orders.rocket = Some(Fire {
                 target: target.user_id,
@@ -66,7 +67,8 @@ impl AutoCpu {
             self.fired.insert("rocket", now);
         }
         // The launcher itself, then the selected slug and spool ammo.
-        if !on(LAUNCHER)
+        if cpu.rocket_launcher
+            && !on(LAUNCHER)
             && rested(&self.fired, "launcher", ACTIVATE_GAP)
             && let Some((id, _)) = (world.menu.iter())
                 .find(|(id, i)| id.starts_with("equipment_weapon_rocketlauncher_") && i.usable())
@@ -74,11 +76,16 @@ impl AutoCpu {
             orders.activate_items.push(id.clone());
             self.fired.insert("launcher", now);
         }
-        for (cpu_id, prefix, what) in [
-            (CANNON, "ammunition_slug_", "cannon"),
-            (SINGULARITY, "ammunition_spool_", "singularity"),
+        for (cpu_id, wanted, prefix, what) in [
+            (CANNON, cpu.particle_cannon, "ammunition_slug_", "cannon"),
+            (
+                SINGULARITY,
+                cpu.singularity_drive,
+                "ammunition_spool_",
+                "singularity",
+            ),
         ] {
-            if on(cpu_id) || !rested(&self.fired, what, ACTIVATE_GAP) {
+            if !wanted || on(cpu_id) || !rested(&self.fired, what, ACTIVATE_GAP) {
                 continue;
             }
             let ready = (world.menu.iter())
@@ -185,5 +192,61 @@ mod tests {
         );
         assert!(tick(&mut cpu, &world, 32_000).rocket.is_none());
         assert!(tick(&mut cpu, &world, 32_900).rocket.is_some());
+    }
+
+    #[test]
+    fn a_cpu_switched_off_in_the_settings_isnt_fired_by_hand_either() {
+        let mut profile = Profile::default();
+        profile.auto_cpu.enabled = true;
+        let mut world = with_hero(ShipInitializationCommand {
+            userId: 7,
+            ..Default::default()
+        });
+        for id in ["equipment_weapon_rocketlauncher_hst-2", "ammunition_slug_x"] {
+            world.apply(
+                &Message::MenuItemStatusCommand(MenuItemStatusCommand {
+                    menuItemId: id.into(),
+                    available: true,
+                    selected: true,
+                    activatable: true,
+                    counterValue: 10,
+                    ..Default::default()
+                }),
+                0,
+            );
+        }
+        spawn(
+            &mut world,
+            ShipCreateCommand {
+                userId: 9,
+                npc: true,
+                ..Default::default()
+            },
+        );
+        world.apply(
+            &Message::AttackLaserRunCommand(AttackLaserRunCommand {
+                attackerId: 7,
+                targetId: 9,
+                ..Default::default()
+            }),
+            0,
+        );
+        let tick = |profile: &Profile| {
+            let mut orders = Orders::default();
+            AutoCpu::default().tick(&world, profile, 0, &mut orders);
+            orders
+        };
+        let on = tick(&profile);
+        assert!(on.rocket.is_some());
+        assert_eq!(
+            on.activate_items,
+            ["equipment_weapon_rocketlauncher_hst-2", "ammunition_slug_x"]
+        );
+        profile.auto_cpu.rocket = false;
+        profile.auto_cpu.rocket_launcher = false;
+        profile.auto_cpu.particle_cannon = false;
+        let off = tick(&profile);
+        assert!(off.rocket.is_none());
+        assert!(off.activate_items.is_empty());
     }
 }
