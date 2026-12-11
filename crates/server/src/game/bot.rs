@@ -1613,6 +1613,11 @@ fn equip_message(order: EquipOrder) -> Message {
                 ammoLootId: ammo,
             },
         ),
+        EquipOrder::SellDrone(drone) => {
+            Message::HangarShipSellDroneRequest(orbiter_protocol::HangarShipSellDroneRequest {
+                droneId: drone.into(),
+            })
+        }
     }
 }
 

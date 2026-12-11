@@ -467,6 +467,8 @@ pub enum EquipOrder {
         item: i64,
         ammo: String,
     },
+    /// `HangarShipSellDroneRequest`: a drone sold, by its id.
+    SellDrone(i32),
 }
 
 /// Where to dock on this map: the station's equippable zone (its middle), else its hangar or

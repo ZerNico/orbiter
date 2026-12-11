@@ -357,6 +357,21 @@ impl World {
                 let why = reason(answer.errorMessage.as_deref());
                 self.equip_answer = Some((now, ok, why));
             }
+            // A drone sold: the drones left, or why not.
+            Message::HangarShipSellDroneCommand(answer) => {
+                let ok = answer.resultId == 1;
+                let why = reason(answer.errorMessage.as_deref());
+                tracing::info!(
+                    "hangar: drone sale {} {why}",
+                    if ok { "done" } else { "refused" }
+                );
+                if ok {
+                    self.drone_kinds = (answer.drones.iter().flatten())
+                        .map(|d| (d.droneId, d.lootId.clone()))
+                        .collect();
+                }
+                self.equip_answer = Some((now, ok, why));
+            }
             Message::HangarShipClearConfigCommand(answer) => {
                 let why = reason(answer.errorMessage.as_deref());
                 self.equip_answer = Some((now, answer.resultId == 1, why));

@@ -794,6 +794,9 @@ pub enum EquipmentAction {
         item: i64,
         ammo: String,
     },
+    /// A drone sold for credits (`drone`, its id as the Drones rows have it). Docked only, and
+    /// only with nothing on it in either config: what's on it would go with it.
+    EquipmentSellDrone { drone: i32 },
     /// Off to the dock, staying there while the fit's changed.
     EquipmentDock,
     /// The stay at the dock over.

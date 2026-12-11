@@ -530,8 +530,39 @@ pub(super) fn act(
             orders.equip.push(order);
             changed(world, now);
         }
+        A::EquipmentSellDrone { drone } => {
+            let order = check_sale(world, drone, now)?;
+            let kind = world.drone_kinds.get(&drone).cloned().unwrap_or_default();
+            tracing::info!("hangar: selling drone {drone} ({kind})");
+            orders.equip.push(order);
+            changed(world, now);
+        }
     }
     Ok(())
+}
+
+/// The drone sale asked for, as the game takes it: docked, the fit read, a drone of the
+/// account with nothing on it in either config.
+fn check_sale(world: &World, drone: i32, now: Ms) -> Result<EquipOrder, String> {
+    if !world.equip_ready {
+        return Err("Dock first: Fly to dock".into());
+    }
+    let eq = shown(world).ok_or("Fit not read yet")?;
+    if !world.drone_kinds.contains_key(&drone) && !drones(world, eq).contains(&drone) {
+        return Err("Not a drone of this account".into());
+    }
+    let fitted = (eq.configs.iter()).any(|c| {
+        DRONE_ROWS
+            .iter()
+            .any(|row| !row_of(c, On::Drone(drone), row).is_empty())
+    });
+    if fitted {
+        return Err("Take its items off first, in both configs".into());
+    }
+    if world.seen.fit_changed.is_some_and(|at| now < at + PACE) {
+        return Err("Too fast".into());
+    }
+    Ok(EquipOrder::SellDrone(drone))
 }
 
 /// A change sent: its answer watched, the fit read again, and a stay at the dock lasting a while
@@ -713,6 +744,34 @@ mod tests {
         now: Ms,
     ) -> Result<Vec<EquipOrder>, String> {
         act_at(action, world, now).map(|o| o.equip)
+    }
+
+    #[test]
+    fn a_drone_is_sold_docked_and_only_with_nothing_on_it() {
+        let mut world = fitted();
+        let sell = |drone| EquipmentAction::EquipmentSellDrone { drone };
+        assert_eq!(
+            sent(&mut world, sell(70), 0).unwrap_err(),
+            "Dock first: Fly to dock"
+        );
+        world.equip_ready = true;
+        assert_eq!(
+            sent(&mut world, sell(71), 0).unwrap_err(),
+            "Not a drone of this account"
+        );
+        // A laser on it in config 2: it would go with it.
+        let eq = world.equipment.as_mut().unwrap();
+        eq.configs[1].drones.insert((70, "default"), vec![2]);
+        assert_eq!(
+            sent(&mut world, sell(70), 0).unwrap_err(),
+            "Take its items off first, in both configs"
+        );
+        let eq = world.equipment.as_mut().unwrap();
+        eq.configs[1].drones.insert((70, "default"), vec![]);
+        assert_eq!(
+            sent(&mut world, sell(70), 0),
+            Ok(vec![EquipOrder::SellDrone(70)])
+        );
     }
 
     #[test]
