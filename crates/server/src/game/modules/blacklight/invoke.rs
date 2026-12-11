@@ -95,7 +95,7 @@ impl Blacklight {
     }
 
     /// Invoke with "Rotate maps" off or one map to visit hunts: what attacks the ship is fought
-    /// too, and it roams as far as Roam radius (one map) off the spot.
+    /// too.
     pub(super) fn hunting(&self, s: &BlSettings) -> bool {
         self.boss == Boss::Invoke && (!s.map.rotation || s.map.maps_to_visit.len() <= 1)
     }
@@ -188,16 +188,23 @@ mod tests {
     }
 
     #[test]
-    fn invoke_on_one_map_roams_wide() {
+    fn invoke_waits_still_in_the_middle_of_its_zone() {
         let mut profile = Profile::default();
         profile.blacklight.map.maps_to_visit = vec![306];
         let mut module = Blacklight::new(Boss::Invoke, 1);
         let w = world(306, 1, CENTRE.0, CENTRE.1);
         module.travel(&w, &profile, &Atlas::known(), 0);
-        let far = (0..40)
+        // On the spot with no zone painted: it stays.
+        let moves = (0..40).filter_map(|k| orders_of(&mut module, &w, &profile, k * 2500).move_to);
+        assert_eq!(moves.count(), 0);
+        // A zone painted on the map: to its middle, and nowhere else.
+        let mut zone = crate::api::ZoneGrid::new(10);
+        zone.paint((1, 1), (2, 1), true);
+        let middle = zone.middle(w.size()).unwrap();
+        profile.preferred.insert(306, zone);
+        let moves: Vec<_> = (40..80)
             .filter_map(|k| orders_of(&mut module, &w, &profile, k * 2500).move_to)
-            .map(|at| distance(at, CENTRE))
-            .fold(0.0, f64::max);
-        assert!(far > 700.0 && far <= 3000.0);
+            .collect();
+        assert!(!moves.is_empty() && moves.iter().all(|&at| at == middle));
     }
 }

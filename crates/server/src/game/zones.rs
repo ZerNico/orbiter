@@ -81,6 +81,16 @@ impl ZoneGrid {
         )
     }
 
+    /// The middle of the set cells: the mean of their centres. None for an empty grid.
+    pub fn middle(&self, size: (i32, i32)) -> Option<(i32, i32)> {
+        let (mut n, mut x, mut y) = (0.0, 0.0, 0.0);
+        for cell in self.cells() {
+            let (cx, cy) = self.inner_point(cell, (0.5, 0.5), size);
+            (n, x, y) = (n + 1.0, x + f64::from(cx), y + f64::from(cy));
+        }
+        (n > 0.0).then(|| ((x / n) as i32, (y / n) as i32))
+    }
+
     /// The set cells as rectangles, each row's runs of neighbouring cells joined into one.
     pub fn rects(&self, size: (i32, i32)) -> Vec<(f64, f64, f64, f64)> {
         let mut rects = Vec::new();
@@ -160,6 +170,9 @@ mod tests {
         assert_eq!(grid.rects(size), [(4200.0, 3930.0, 8400.0, 5240.0)]);
         let p = grid.inner_point((2, 3), (0.5, 0.5), size);
         assert_eq!(p, (5250, 4585));
+        // Cells 2 and 3 of row 3: between their centres.
+        assert_eq!(grid.middle(size), Some((6300, 4585)));
+        assert_eq!(ZoneGrid::new(10).middle(size), None);
     }
 
     #[test]

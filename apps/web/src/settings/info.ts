@@ -96,8 +96,6 @@ export const INFO = {
     "Leave the map once this many Invoke respawns are queued on it and none is due soon",
   "blacklight.invoke.minToNextSpawnS":
     "Stay put when the next queued Invoke on this map is closer than this",
-  "blacklight.invoke.huntRoamRadius":
-    "With map switching off or one map listed, the bot hunts like the NPC killer: it fights the nearest Invoke and what attacks it, follows the pet locator, collects its boxes, and with nothing to do roams up to this far from the Invoke spawn spot (or over the preferred zone painted round it)",
   "blacklight.behemoth.waitInRoamConfig":
     "Wait out the respawn, and fly to a sighted Behemoth, in the roam configuration instead of the attack one. Off by default: Behemoth's cycle is long and its field busy, so sitting ready is usually worth more than the speed. On for Invoke, whose five-minute rotation is mostly waiting.",
   "blacklight.behemoth.maxAttendInField":
@@ -1066,8 +1064,24 @@ export const INFO = {
     'Situational ammo. "Pick ammo" picks lasers, rockets or launcher ammo; "While" sets when the rule applies. The first matching rule per weapon slot wins, and when none match the module\'s own choice applies.',
 
   // Abilities
-  "behaviours.abilities.solaceGroup":
+  "behaviours.abilities.solace.healSelf":
+    "Heal myself when my HP is below the threshold, in or out of combat",
+  "behaviours.abilities.solace.healGroup":
     "Fire Solace when a group member on the same map is low on HP",
+  "behaviours.abilities.citadel.prismatic":
+    "Citadel Plus: while being attacked and my HP or shield is below its threshold",
+  "behaviours.abilities.citadel.drawFire":
+    "In a group: an enemy player within 500 not already lured, and Prismatic ready or active, or an ISH ready with more than one left",
+  "behaviours.abilities.citadel.drawFireOnlyOnLeaderAttack":
+    "Draw Fire waits for an enemy within 500 shooting the group leader. Never while I am the leader",
+  "behaviours.abilities.citadel.protection":
+    "In a group with my P.E.T. within 500: an enemy player within 500, or more than 5 within 600",
+  "behaviours.abilities.spearhead.jamx":
+    "Jam-X, JamX Creed and Neutralizing Marker, when an enemy Citadel Plus within 500 has Prismatic Endurance up",
+  "behaviours.abilities.spearhead.targetMarker":
+    "When an enemy Citadel Plus within 500 has Prismatic Endurance up",
+  "behaviours.abilities.berserker.berserk":
+    "While I attack and enough enemy players are on the map",
 
   // Auto Loadout
   "behaviours.autoLoadout.saveServerProfile":

@@ -252,8 +252,6 @@ pub struct BlInvokeSettings {
     pub engage_budget_s: u32,
     pub kills_before_map_change: u32,
     pub min_to_next_spawn_s: u32,
-    /// With one map to visit: how far from the spot it roams hunting.
-    pub hunt_roam_radius: u32,
 }
 
 impl Default for BlInvokeSettings {
@@ -280,7 +278,6 @@ impl Default for BlInvokeSettings {
             engage_budget_s: 90,
             kills_before_map_change: 3,
             min_to_next_spawn_s: 60,
-            hunt_roam_radius: 3000,
         }
     }
 }

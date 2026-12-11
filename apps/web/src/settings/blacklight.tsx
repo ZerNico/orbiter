@@ -428,14 +428,6 @@ export function Blacklight({
               10,
               "blacklight.invoke.minToNextSpawnS",
             ],
-            [
-              "huntRoamRadius",
-              "Roam radius (one map)",
-              500,
-              10000,
-              250,
-              "blacklight.invoke.huntRoamRadius",
-            ],
           ] as const
         ).map(([key, label, min, max, step, info]) => (
           <NumberField

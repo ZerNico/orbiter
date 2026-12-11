@@ -1678,7 +1678,9 @@ fn trinity_message(order: TrinityOrder) -> Message {
     }
 }
 
-/// The message a P.E.T. order comes to, as the client's P.E.T. window asks.
+/// The message a P.E.T. order comes to, as the client's P.E.T. window asks. A launch says
+/// launch, not toggle: a toggle sent while the server already has it out (the last launch not
+/// shown yet) would call it back in.
 fn pet_message(order: PetOrder) -> Message {
     match order {
         PetOrder::Gear(gear) => Message::PetGearActivationRequest(PetGearActivationRequest {
@@ -1695,7 +1697,7 @@ fn pet_message(order: PetOrder) -> Message {
         }),
         other => Message::PetRequest(PetRequest {
             petRequestType: match other {
-                PetOrder::Launch => PetRequestType::TOGGLE_ACTIVATION,
+                PetOrder::Launch => PetRequestType::LAUNCH,
                 PetOrder::PutAway => PetRequestType::DEACTIVATE,
                 PetOrder::Repair => PetRequestType::REPAIR_DESTROYED_PET,
                 _ => PetRequestType::HOTKEY_BUY_FUEL,
@@ -1914,6 +1916,28 @@ mod equip_message_tests {
                     ammoLootId: "ammunition_laser_ucb-100".into(),
                 }
             )
+        );
+    }
+}
+
+#[cfg(test)]
+mod pet_message_tests {
+    use super::*;
+
+    #[test]
+    fn a_launch_asks_to_launch_not_to_toggle() {
+        let request = |kind| {
+            Message::PetRequest(PetRequest {
+                petRequestType: kind,
+            })
+        };
+        assert_eq!(
+            pet_message(PetOrder::Launch),
+            request(PetRequestType::LAUNCH)
+        );
+        assert_eq!(
+            pet_message(PetOrder::PutAway),
+            request(PetRequestType::DEACTIVATE)
         );
     }
 }

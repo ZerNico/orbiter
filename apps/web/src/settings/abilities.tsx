@@ -5,35 +5,46 @@ import { RulerIcon } from "lucide-react";
 import type { AbilitySettings } from "../generated/AbilitySettings";
 import type { LearnedRangeView } from "../generated/LearnedRangeView";
 import { popup, popupItem } from "../ui/styles";
-import { Checkbox, NumberField, type Setter, Table } from "./fields";
+import { Checkbox, NumberField, type Setter, SubLabel, sub, Table } from "./fields";
+import type { ReactNode } from "react";
+import type { InfoKey } from "./info";
 
-type Flag = "emp" | "pld8" | "orcus" | "ish" | "energyLeech" | "solace" | "solaceGroup";
-type Percent =
-  | "empThresholdPercent"
-  | "empHeroHpBelowPercent"
-  | "pld8MinHpPercent"
-  | "orcusHpPercent"
-  | "ishHpPercent"
-  | "energyLeechHpPercent"
-  | "solaceHpPercent"
-  | "solaceGroupHpPercent";
+/** A share in percent, in steps of 5. */
+function Percent({
+  label,
+  value,
+  onCommit,
+}: {
+  label: string;
+  value: number;
+  onCommit: (value: number) => void;
+}) {
+  return <NumberField label={label} value={value} min={0} max={100} step={5} onCommit={onCommit} />;
+}
 
-const ROWS: [Flag, string, [Percent, string][]][] = [
-  [
-    "emp",
-    "EMP enabled",
-    [
-      ["empThresholdPercent", "EMP target shield threshold"],
-      ["empHeroHpBelowPercent", "EMP when my HP below"],
-    ],
-  ],
-  ["pld8", "PLD-8 enabled", [["pld8MinHpPercent", "PLD-8 min HP"]]],
-  ["orcus", "Orcus enabled", [["orcusHpPercent", "Orcus HP threshold"]]],
-  ["ish", "ISH on HP enabled", [["ishHpPercent", "ISH HP threshold"]]],
-  ["energyLeech", "Energy Leech enabled", [["energyLeechHpPercent", "Energy Leech HP threshold"]]],
-  ["solace", "Solace enabled", [["solaceHpPercent", "Solace HP threshold"]]],
-  ["solaceGroup", "Solace Group Heal", [["solaceGroupHpPercent", "Solace group HP threshold"]]],
-];
+/** A box, and what it needs below it while it's ticked. */
+function Flag({
+  label,
+  info,
+  checked,
+  onChange,
+  children,
+}: {
+  label: string;
+  info?: InfoKey;
+  checked: boolean;
+  onChange: (on: boolean) => void;
+  children?: ReactNode;
+}) {
+  return (
+    <>
+      <Checkbox checked={checked} onChange={onChange} info={info}>
+        {label}
+      </Checkbox>
+      {checked && children}
+    </>
+  );
+}
 
 export function Abilities({
   value: a,
@@ -42,31 +53,174 @@ export function Abilities({
   value: AbilitySettings;
   set: Setter<AbilitySettings>;
 }) {
+  const general = sub(set, "general");
+  const solace = sub(set, "solace");
+  const orcus = sub(set, "orcus");
+  const citadel = sub(set, "citadel");
+  const spearhead = sub(set, "spearhead");
+  const berserker = sub(set, "berserker");
+  const { general: g, solace: s, citadel: c, berserker: b } = a;
   return (
     <>
-      {ROWS.map(([flag, label, percents]) => (
-        <div key={flag} className="flex flex-col gap-1.5">
-          <Checkbox
-            checked={a[flag]}
-            onChange={(on) => set({ [flag]: on })}
-            info={flag === "solaceGroup" ? "behaviours.abilities.solaceGroup" : undefined}
-          >
-            {label}
-          </Checkbox>
-          {a[flag] &&
-            percents.map(([key, name]) => (
-              <NumberField
-                key={key}
-                label={name}
-                value={a[key]}
-                min={0}
-                max={100}
-                step={5}
-                onCommit={(v) => set({ [key]: v })}
-              />
-            ))}
-        </div>
-      ))}
+      <SubLabel>General (EMP, PLD-8, ISH, Energy Leech)</SubLabel>
+      <Flag label="EMP enabled" checked={g.emp} onChange={(emp) => general({ emp })}>
+        <Percent
+          label="EMP target shield threshold"
+          value={g.empThresholdPercent}
+          onCommit={(empThresholdPercent) => general({ empThresholdPercent })}
+        />
+        <Percent
+          label="EMP when my HP below"
+          value={g.empHeroHpBelowPercent}
+          onCommit={(empHeroHpBelowPercent) => general({ empHeroHpBelowPercent })}
+        />
+      </Flag>
+      <Flag label="PLD-8 enabled" checked={g.pld8} onChange={(pld8) => general({ pld8 })}>
+        <Percent
+          label="PLD-8 min HP"
+          value={g.pld8MinHpPercent}
+          onCommit={(pld8MinHpPercent) => general({ pld8MinHpPercent })}
+        />
+      </Flag>
+      <Flag label="ISH on HP enabled" checked={g.ish} onChange={(ish) => general({ ish })}>
+        <Percent
+          label="ISH HP threshold"
+          value={g.ishHpPercent}
+          onCommit={(ishHpPercent) => general({ ishHpPercent })}
+        />
+      </Flag>
+      <Flag
+        label="Energy Leech enabled"
+        checked={g.energyLeech}
+        onChange={(energyLeech) => general({ energyLeech })}
+      >
+        <Percent
+          label="Energy Leech HP threshold"
+          value={g.energyLeechHpPercent}
+          onCommit={(energyLeechHpPercent) => general({ energyLeechHpPercent })}
+        />
+      </Flag>
+
+      <SubLabel group>Solace Ability</SubLabel>
+      <Flag
+        label="Use Solace on me"
+        info="behaviours.abilities.solace.healSelf"
+        checked={s.healSelf}
+        onChange={(healSelf) => solace({ healSelf })}
+      >
+        <Percent
+          label="Solace HP threshold"
+          value={s.hpPercent}
+          onCommit={(hpPercent) => solace({ hpPercent })}
+        />
+      </Flag>
+      <Flag
+        label="Use Solace for group members"
+        info="behaviours.abilities.solace.healGroup"
+        checked={s.healGroup}
+        onChange={(healGroup) => solace({ healGroup })}
+      >
+        <Percent
+          label="Solace group HP threshold"
+          value={s.groupHpPercent}
+          onCommit={(groupHpPercent) => solace({ groupHpPercent })}
+        />
+      </Flag>
+
+      <SubLabel group>Orcus Ability</SubLabel>
+      <Flag
+        label="Use Orcus Assimilate"
+        checked={a.orcus.enabled}
+        onChange={(enabled) => orcus({ enabled })}
+      >
+        <Percent
+          label="Orcus HP threshold"
+          value={a.orcus.hpPercent}
+          onCommit={(hpPercent) => orcus({ hpPercent })}
+        />
+      </Flag>
+
+      <SubLabel group>Citadel / Citadel Plus Ability</SubLabel>
+      <Flag
+        label="Use Prismatic Endurance"
+        info="behaviours.abilities.citadel.prismatic"
+        checked={c.prismatic}
+        onChange={(prismatic) => citadel({ prismatic })}
+      >
+        <Percent
+          label="Prismatic when HP below"
+          value={c.prismaticHpPercent}
+          onCommit={(prismaticHpPercent) => citadel({ prismaticHpPercent })}
+        />
+        <Percent
+          label="Prismatic when shield below"
+          value={c.prismaticShieldPercent}
+          onCommit={(prismaticShieldPercent) => citadel({ prismaticShieldPercent })}
+        />
+      </Flag>
+      <Flag
+        label="Use Draw Fire for enemies"
+        info="behaviours.abilities.citadel.drawFire"
+        checked={c.drawFire}
+        onChange={(drawFire) => citadel({ drawFire })}
+      >
+        <Checkbox
+          checked={c.drawFireOnlyOnLeaderAttack}
+          info="behaviours.abilities.citadel.drawFireOnlyOnLeaderAttack"
+          onChange={(drawFireOnlyOnLeaderAttack) => citadel({ drawFireOnlyOnLeaderAttack })}
+        >
+          Draw Fire only when the group leader is attacked
+        </Checkbox>
+      </Flag>
+      <Flag
+        label="Use Protection (shield the group)"
+        info="behaviours.abilities.citadel.protection"
+        checked={c.protection}
+        onChange={(protection) => citadel({ protection })}
+      />
+
+      <SubLabel group>Spearhead / Spearhead Plus Ability</SubLabel>
+      <Flag
+        label="Use JAMX"
+        info="behaviours.abilities.spearhead.jamx"
+        checked={a.spearhead.jamx}
+        onChange={(jamx) => spearhead({ jamx })}
+      />
+      <Flag
+        label="Use Target Marker"
+        info="behaviours.abilities.spearhead.targetMarker"
+        checked={a.spearhead.targetMarker}
+        onChange={(targetMarker) => spearhead({ targetMarker })}
+      />
+
+      <SubLabel group>Berserker Ability</SubLabel>
+      <Flag
+        label="Use Berserk to attack enemies"
+        info="behaviours.abilities.berserker.berserk"
+        checked={b.berserk}
+        onChange={(berserk) => berserker({ berserk })}
+      >
+        <NumberField
+          label="Berserk: min. enemies on map"
+          value={b.berserkMinEnemies}
+          min={1}
+          max={30}
+          onCommit={(berserkMinEnemies) => berserker({ berserkMinEnemies })}
+        />
+      </Flag>
+      <Flag
+        label="Use Revenge when players shoot me"
+        checked={b.revenge}
+        onChange={(revenge) => berserker({ revenge })}
+      >
+        <NumberField
+          label="Revenge: min. players shooting me"
+          value={b.revengeMinShooters}
+          min={1}
+          max={20}
+          onCommit={(revengeMinShooters) => berserker({ revengeMinShooters })}
+        />
+      </Flag>
     </>
   );
 }
