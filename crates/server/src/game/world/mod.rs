@@ -42,11 +42,11 @@ pub use trade::{
     SkylabModuleState, SkylabOre, SkylabReceipt, TransportAnswer, gg_gate,
 };
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use orbiter_protocol::{
-    AnyItemCommand, CombatStateType, DispatchGateModuleStatusType, KillScreenPostCommand, Message,
-    MoveRequest, VisualModifier, VisualModifierCommand, WindowType,
+    AnyItemCommand, AttackTypeModuleAttackType, CombatStateType, DispatchGateModuleStatusType,
+    KillScreenPostCommand, Message, MoveRequest, VisualModifier, VisualModifierCommand, WindowType,
 };
 
 use super::atlas::{self, GG_MAPS, Gate, NORMAL_MAP};
@@ -146,6 +146,18 @@ const NO_GATE_REFUSALS: usize = 3;
 const NO_GATE_WITHIN: Ms = 30_000;
 /// A Citadel's draw fire, the ability (102 casts effect 36).
 const DRAW_FIRE: i32 = 102;
+
+/// A hit the hero took or dealt.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HeroHit {
+    pub seq: u64,
+    pub at: Ms,
+    pub attacker: i32,
+    pub victim: i32,
+    pub damage: i32,
+    /// By lasers (else rockets, mines and the like).
+    pub laser: bool,
+}
 
 #[derive(Default, Debug, Clone, PartialEq)]
 pub struct World {
@@ -469,6 +481,9 @@ pub struct World {
     /// (the Auto Range Detector's).
     pub hits: Vec<super::behaviours::auto_range::Hit>,
     pub ranges: super::behaviours::auto_range::Ranges,
+    /// The hero's latest hits taken and dealt (repairs left out), numbered from 1, for PvP
+    /// Defense's damage race.
+    pub hero_hits: VecDeque<HeroHit>,
     /// The Black Light times kept for the account, as read at the connection.
     pub bl_times: super::modules::blacklight::BlTimes,
     /// What only the In-Game Windows read (see [`super::windows::Seen`]).
@@ -1188,6 +1203,36 @@ impl World {
                 self.pet.name = name.to_owned();
             }
         }
+    }
+
+    /// A hit the hero took or dealt, kept among the last 64 for PvP Defense.
+    pub(crate) fn note_hero_hit(
+        &mut self,
+        attacker: i32,
+        victim: i32,
+        damage: i32,
+        kind: Option<AttackTypeModuleAttackType>,
+        now: Ms,
+    ) {
+        const KEPT: usize = 64;
+        let hero = self.hero_id();
+        if kind == Some(AttackTypeModuleAttackType::REPAIR)
+            || hero.is_none_or(|hero| attacker != hero && victim != hero)
+        {
+            return;
+        }
+        let seq = self.hero_hits.back().map_or(1, |h| h.seq + 1);
+        if self.hero_hits.len() == KEPT {
+            self.hero_hits.pop_front();
+        }
+        self.hero_hits.push_back(HeroHit {
+            seq,
+            at: now,
+            attacker,
+            victim,
+            damage: damage.max(0),
+            laser: kind == Some(AttackTypeModuleAttackType::LASER),
+        });
     }
 
     /// A hit between the hero and an NPC, for the Auto Range Detector: damage

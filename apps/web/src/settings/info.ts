@@ -725,6 +725,23 @@ export const INFO = {
     'On a configuration with no shield (maximum shield 0), Smart config change switches to the other config in Ring when hull HP drops below this %. 0 = use "Change config below" for the hull too. To never leave a no-shield config, turn Smart config change off.',
   "behaviours.pvpHelper.attackWithBotPaused":
     "Fight only while the bot is paused, as an assistant for manual play, instead of alongside the running module. Exactly one of the two applies.",
+  "behaviours.pvpDefense.style":
+    "Flee: get away the best way from the first moment. Fight: fight back and never flee on its own. Mixed: fight, and flee when the fight is being lost",
+  "behaviours.pvpDefense.postFightHoldS":
+    "Seconds with no hostile player near before handing back to the farming module (0 = hand back at once). While holding: no config switch, no flying back toward NPCs, a hostile that hits or targets us resumes the same fight",
+  "behaviours.pvpDefense.useMines": "Off: PvP Defense never lays a mine",
+  "behaviours.pvpDefense.fleeMine":
+    "The mine laid while fleeing. Slow: SLM-01 (DDM-01 when there is no SLM). Damage: DDM-01 first. None: no mine while fleeing",
+  "behaviours.pvpDefense.techs":
+    "Energy Leech, Shield Backup (shield spent while hit), Battle Repair Bot (HP at or below 50% while hit), Precision Targeter, Chain Impulse and Explosive Charging Blob (attacking in range), Speed Burst and Burning Trail (running from a chaser). Unticked ones are never used",
+  "behaviours.pvpDefense.fleeAtAttackers":
+    "Flee as soon as this many players that hit us (or have us targeted) are within 1500. 0 = never by count. Clearly winning the damage race, it fights on",
+  "behaviours.pvpDefense.escapeMethod":
+    "Away: run straight away for up to 15 s. Portal: through the gate toward home, else the one leading away from the chaser; on your own X-1 / X-8 to the base",
+  "behaviours.pvpDefense.finishOff":
+    "Never start or keep a flee while one attacker near is nearly dead and we are clearly healthier: fight on",
+  "behaviours.pvpDefense.targetChoice":
+    "First attacker: the latest player to hit us. Lowest HP: the weakest attacker. Nearest: the nearest attacker",
 
   // PvP Module
   "pvp.roamWhenEmpty": "Keep moving while hunting instead of idling on the spot.",

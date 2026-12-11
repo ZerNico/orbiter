@@ -936,102 +936,126 @@ pub enum HpLinkSkip {
 }
 
 /// PvP Defense: an enemy player opening fire on the hero is
-/// fought back, the module set aside, until it's gone, out of range or quiet.
+/// fought back or fled from, the module set aside, until it's gone, out of range or quiet.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct PvpDefenseSettings {
     pub enabled: bool,
-    pub activation_cooldown_s: u32,
-    pub stand_down_s: u32,
+    pub style: DefenseStyle,
+    /// Held this long with no hostile player near before handing back (0: at once).
+    pub post_fight_hold_s: u32,
     pub skip_gg_maps: bool,
-    pub max_engage_range: u32,
     pub switch_config: bool,
     pub fight_mode: ShipMode,
     pub flee_mode: ShipMode,
-    pub flee_mode_hp_percent: u32,
-    pub use_x4_ammo: bool,
     pub use_rsb: bool,
-    pub rsb_min: u32,
     pub use_dcr: bool,
     pub use_ish: bool,
-    pub ish_hp_percent: u32,
     pub use_emp: bool,
+    pub use_mines: bool,
+    pub flee_mine: FleeMine,
     pub use_smb: bool,
-    pub smb_max_distance: u32,
-    pub use_energy_leech: bool,
-    pub energy_leech_hp_percent: u32,
+    pub techs: Vec<PvpTech>,
     pub use_orcus: bool,
-    pub orcus_hp_percent: u32,
     pub use_ship_ability: bool,
-    pub ship_ability_hp_percent: u32,
     pub pet_guard_on_attack: bool,
     pub pet_hp_link: bool,
-    pub pet_hp_link_hp_percent: u32,
-    pub movement_style: MovementStyle,
-    pub orbit_radius: u32,
-    pub zig_zag_width: u32,
-    pub zig_zag_turn_ms: u32,
     pub flee_hp_percent: u32,
     pub cloak_on_flee: bool,
-    pub emp_before_cloak: bool,
+    /// Flee once this many players that hit or target us are near (0: never by count).
+    pub flee_at_attackers: u32,
+    pub escape_method: EscapeMethod,
+    pub finish_off: bool,
+    pub target_choice: TargetChoice,
     pub anti_push: bool,
-    pub anti_push_deaths: u32,
-    pub anti_push_ignore_s: u32,
 }
 
 impl Default for PvpDefenseSettings {
     fn default() -> Self {
         Self {
             enabled: false,
-            activation_cooldown_s: 3,
-            stand_down_s: 8,
+            style: DefenseStyle::Mixed,
+            post_fight_hold_s: 20,
             skip_gg_maps: false,
-            max_engage_range: 2000,
             switch_config: true,
             fight_mode: ShipMode::new(1, Formation::Pincer),
             flee_mode: ShipMode::new(2, Formation::Heart),
-            flee_mode_hp_percent: 30,
-            use_x4_ammo: true,
             use_rsb: true,
-            rsb_min: 200,
             use_dcr: true,
             use_ish: true,
-            ish_hp_percent: 40,
             use_emp: true,
+            use_mines: true,
+            flee_mine: FleeMine::Slow,
             use_smb: true,
-            smb_max_distance: 400,
-            use_energy_leech: true,
-            energy_leech_hp_percent: 60,
+            techs: vec![PvpTech::EnergyLeech],
             use_orcus: true,
-            orcus_hp_percent: 50,
-            use_ship_ability: false,
-            ship_ability_hp_percent: 50,
+            use_ship_ability: true,
             pet_guard_on_attack: true,
             pet_hp_link: true,
-            pet_hp_link_hp_percent: 60,
-            movement_style: MovementStyle::ZigZag,
-            orbit_radius: 450,
-            zig_zag_width: 300,
-            zig_zag_turn_ms: 1200,
-            flee_hp_percent: 15,
+            flee_hp_percent: 10,
             cloak_on_flee: true,
-            emp_before_cloak: true,
+            flee_at_attackers: 2,
+            escape_method: EscapeMethod::Portal,
+            finish_off: true,
+            target_choice: TargetChoice::LowestHp,
             anti_push: true,
-            anti_push_deaths: 3,
-            anti_push_ignore_s: 120,
         }
     }
 }
 
-/// How PvP Defense moves while it fights: round the attacker, zig-zagging, or away while firing.
+/// When attacked: flee at once, fight and never flee, or fight and flee once losing.
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-pub enum MovementStyle {
-    Orbit,
-    ZigZag,
-    FleeFight,
+pub enum DefenseStyle {
+    Flee,
+    Fight,
+    Mixed,
+}
+
+/// The mine laid while fleeing: a slow mine (a damage mine without one), a damage mine, none.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum FleeMine {
+    Slow,
+    Damage,
+    None,
+}
+
+/// How PvP Defense flees: straight away, or through a portal (to the base on our own X-1, X-8).
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum EscapeMethod {
+    Away,
+    Portal,
+}
+
+/// Which attacker PvP Defense shoots: the latest to hit us, the weakest, the nearest.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum TargetChoice {
+    FirstAttacker,
+    LowestHp,
+    Nearest,
+}
+
+/// A tech item PvP Defense may use.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum PvpTech {
+    EnergyLeech,
+    BackupShields,
+    BattleRepairBot,
+    PrecisionTargeter,
+    ChainImpulse,
+    ExplosiveChargingBlob,
+    SpeedBurst,
+    BurningTrail,
 }
 
 /// Anti Push: what to do about a player who keeps killing the hero, or draw fire.

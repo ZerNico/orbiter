@@ -278,6 +278,8 @@ impl World {
             }
             Message::AttackHitCommand(hit) => {
                 self.note_hit(hit.attackerId, hit.victimId, hit.damage, now);
+                let kind = hit.attackType.as_ref().map(|t| t.attackTypeValue);
+                self.note_hero_hit(hit.attackerId, hit.victimId, hit.damage, kind, now);
                 if hit.damage > 0
                     && self.hero_is(hit.attackerId)
                     && let Some(victim) = self.ships.get_mut(&hit.victimId)
@@ -299,6 +301,8 @@ impl World {
             }
             Message::AttackHitNoLockCommand(hit) => {
                 self.note_hit(hit.attackerId, hit.victimId, hit.damage, now);
+                let kind = hit.attackType.as_ref().map(|t| t.attackTypeValue);
+                self.note_hero_hit(hit.attackerId, hit.victimId, hit.damage, kind, now);
                 self.ship_hit(
                     hit.victimId,
                     hit.victimHitpoints,

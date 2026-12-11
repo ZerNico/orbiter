@@ -831,8 +831,8 @@ pub fn tick(
         world.doing = Some("Anti-push: fleeing");
         Some(profile.configs.run)
     } else if crew.pvp_defense.tick(world, profile, now, &mut orders) {
-        // An enemy player fights the hero: fought back in the module's place.
-        world.doing = Some("PvP Defense");
+        // An enemy player fights the hero: fought back (or fled) in the module's place.
+        world.doing = Some(crew.pvp_defense.doing());
         crew.safety.release();
         orders.mode.take()
     } else if safety && !crew.safety.tick(world, profile, now, &mut orders) {
