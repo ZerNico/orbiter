@@ -1844,6 +1844,9 @@ pub struct AutoLoadout {
     /// the roster's read times), and whether worn. The same read isn't judged (and logged) again
     /// every tick, as on the way to the dock.
     verdict: Option<(Read, bool)>,
+    /// The template judged not worn, on its way to the dock: the ship stays with the trip while
+    /// the fit is read again (after a jump to another game server), not handed back between.
+    heading: Option<u64>,
     /// Moves the game refused [`STRIKES`] times (ship, config, row, items): items it won't take
     /// there. They don't make a fit "not worn" again (a trip to the dock after every jump).
     refused: BTreeSet<(i64, usize, &'static str, Vec<i64>)>,
@@ -2133,10 +2136,12 @@ impl AutoLoadout {
                             template.name
                         );
                         self.applied = ship.map(|ship| (key, ship));
+                        self.heading = None;
                         return true;
                     }
-                    None => return true,
-                    Some(false) => {}
+                    None if self.heading != Some(key) => return true,
+                    None => {}
+                    Some(false) => self.heading = Some(key),
                 }
             }
             if !s.fly_to_dock {
@@ -2155,6 +2160,7 @@ impl AutoLoadout {
             );
         }
         self.dock_since = None;
+        self.heading = None;
         orders.stop = hero.motion.moving(now);
         if self.run.is_none() {
             tracing::info!(
@@ -2192,6 +2198,7 @@ impl AutoLoadout {
                 DOCK_BUDGET / 1000
             ));
             self.dock_since = None;
+            self.heading = None;
             self.retry = Some((key, now + DOCK_LOST_RETRY));
             return true;
         }
@@ -4916,6 +4923,13 @@ mod tests {
         world.hangar_ships_at = Some(2050);
         world.equipment = Some(eq);
         assert!(!tick(&mut al, &world, 2200).0);
+        // A jump to another game server: the fit is read again, and the trip goes on meanwhile
+        // (the module given the ship between would fly it elsewhere).
+        al.joined();
+        let (free, asked) = tick(&mut al, &world, 3000);
+        assert!(!free);
+        assert_eq!(asked, vec![EquipOrder::List]);
+        assert!(!tick(&mut al, &world, 3100).0);
     }
 
     #[test]
