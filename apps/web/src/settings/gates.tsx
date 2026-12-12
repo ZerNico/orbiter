@@ -2,6 +2,7 @@
 // Vortexes, LoW, Trinity Trials, Gauntlet of Plutus, Mimesis Mutiny, Kristallon Apotheosis, Fiesta
 // Gate, Treacherous Domain, Hades, Quarantine, Eternal Blacklight and Deep Space Echoes.
 
+import type { ReactNode } from "react";
 import type { GalaxyGateSettings } from "../generated/GalaxyGateSettings";
 import type { GateSpinSettings } from "../generated/GateSpinSettings";
 import type { HadesSettings } from "../generated/HadesSettings";
@@ -621,6 +622,7 @@ export function GateSpinFields({
   info,
   details,
   abg = false,
+  children,
 }: {
   s: GateSpinSettings;
   set: Setter<GateSpinSettings>;
@@ -628,6 +630,8 @@ export function GateSpinFields({
   details: GameDetails | undefined;
   /** Alpha, Beta and Gamma among its gates: the full-sibling rule shown. */
   abg?: boolean;
+  /** The module's own spin settings, before the advanced ones. */
+  children?: ReactNode;
 }) {
   const built = details?.ggGates ?? [];
   return (
@@ -673,6 +677,7 @@ export function GateSpinFields({
             step={100000}
             onCommit={(minUri) => set({ minUri })}
           />
+          {children}
           <SubLabel group>Advanced</SubLabel>
           <NumberField
             label="Max spin cost"
@@ -1429,7 +1434,15 @@ export function GalaxyGate({
         info="galaxyGate.spin"
         details={details}
         abg
-      />
+      >
+        <Checkbox
+          checked={g.spinForKronos}
+          onChange={(spinForKronos) => set({ spinForKronos })}
+          info="galaxyGate.spinForKronos"
+        >
+          Spin for Kronos
+        </Checkbox>
+      </GateSpinFields>
       <Checkbox checked={g.collectBoxes} onChange={(collectBoxes) => set({ collectBoxes })}>
         Collect boxes
       </Checkbox>
