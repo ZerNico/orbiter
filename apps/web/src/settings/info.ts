@@ -746,7 +746,7 @@ export const INFO = {
   "behaviours.pvpDefense.fleeMine":
     "The mine laid while fleeing. Slow: SLM-01 (DDM-01 when there is no SLM). Damage: DDM-01 first. None: no mine while fleeing",
   "behaviours.pvpDefense.techs":
-    "Energy Leech, Shield Backup (shield spent while hit), Battle Repair Bot (HP at or below 50% while hit), Precision Targeter, Chain Impulse and Explosive Charging Blob (attacking in range), Speed Burst and Burning Trail (running from a chaser). Unticked ones are never used",
+    "Energy Leech, Shield Backup (shield at or below 15% while hit), Battle Repair Bot (HP at or below 50% while hit), Precision Targeter (attacking), Chain Impulse and Explosive Charging Blob (attacking within 600), Speed Burst and Burning Trail (a chaser within 700), Anti-mine Transmitter (an enemy damage mine within 400, not under ISH). Unticked ones are never used",
   "behaviours.pvpDefense.fleeAtAttackers":
     "Flee as soon as this many players that hit us (or have us targeted) are within 1500. 0 = never by count. Clearly winning the damage race, it fights on",
   "behaviours.pvpDefense.escapeMethod":
@@ -754,7 +754,25 @@ export const INFO = {
   "behaviours.pvpDefense.finishOff":
     "Never start or keep a flee while one attacker near is nearly dead and we are clearly healthier: fight on",
   "behaviours.pvpDefense.targetChoice":
-    "First attacker: the latest player to hit us. Lowest HP: the weakest attacker. Nearest: the nearest attacker",
+    "First attacker: the latest player to hit us. Lowest HP: the weakest attacker. Nearest: the nearest attacker. Scored: by time to kill, threat and distance, switching only for a clearly better one",
+  "behaviours.pvpDefense.configGuard":
+    "Strict: an in-fight switch into a config with (almost) no shield is always refused. Allow damage: allowed when that config hits at least 15% harder per laser volley, HP is at least 50%, one attacker is within 600, our shield is spent to 15% and the damage race is won by 10%",
+  "behaviours.pvpDefense.laserAmmo":
+    "Only ticked laser ammo is loaded; with none ticked the loaded ammo stays. RSB first, CBO-100 or SAB-50 with Use SAB, then IDB-125 while 1000 are left, RB-214 while more than 1000 are, else UCB-100",
+  "behaviours.pvpDefense.rockets":
+    "Damage rockets and DCR-250 it loads (in turn every 5 s), and the specials it fires when ready: PLD-8, R-IC3 (a runner or a nearly dead target), K-300M, SP-100X, SR-5",
+  "behaviours.pvpDefense.launcherAmmo":
+    "Best owned first: HSTRM-01, SAR-02, CBR, ECO-10, SAR-01. None ticked: the loaded ammo stays",
+  "behaviours.pvpDefense.cannonAmmo":
+    "One attacker: corrosive first; two or more within 1000: thermal and electro first; highest tier owned first. None ticked: the loaded slug stays",
+  "behaviours.pvpDefense.useSab":
+    "SAB-50 (CBO-100 first) while our shield is below half and the target still has a tenth of its shield. RSB goes first",
+  "behaviours.pvpDefense.useFortify":
+    "Off: never use Fortify. On: only with no enemy player within 700, no enemy mine within 400, and not while fleeing, kiting or about to flee by attacker count",
+  "behaviours.pvpDefense.runThroughPortal":
+    "Once the jump is charging, fly on past the portal away from the chaser so the jump finishes out of their range. Turn it off if jumps get cancelled",
+  "behaviours.pvpDefense.holdFireOnRedirect":
+    "A target running Redirect turns our fire on its mates or on us: switch to another attacker, or hold fire until it ends",
 
   // PvP Module
   "pvp.roamWhenEmpty": "Keep moving while hunting instead of idling on the spot.",

@@ -6,18 +6,24 @@
 //! kill below 0.45). Finish off instead of fleeing keeps a Mixed fight on against one nearly dead
 //! attacker while we're healthy.
 //!
-//! Fighting: the target by Target to shoot (re-picked every second), the fight config (the flee
-//! config at 14% HP) in a formation raced each tick among those owned (the time to kill against
-//! the time to die, from the last 30 s of damage), the rules' pick until there is damage both
-//! ways; RSB, RB-214, x4 or LCB-10, DCR-250 and PLT-3030 in turn; its items under their HP or
-//! distance, one every 600 ms; the P.E.T. on Guard or HP-Link; zig-zagging 560 off the attacker,
-//! or holding off it in DIAMOND.
+//! Fighting: the target by Target to shoot (re-picked every second; Scored by time to kill,
+//! threat and distance), none running Disruptor's Redirect (Hold fire on a Disruptor redirect:
+//! another attacker, or no fire until it ends); the fight config (the flee config at 14% HP, the
+//! other one once ours is below 17% shield and the other's fuller), never into a config with
+//! (almost) no shield but for a damage burst it would win; a formation raced each tick among
+//! those owned (the time to kill against the time to die, from the last 30 s of damage), the
+//! rules' pick until there is damage both ways; the ammo allowed: RSB, SAB or CBO while our
+//! shield is low, IDB, RB-214, x4, the damage rocket and DCR-250 in turn, the best launcher and
+//! particle slugs; its items and techs under their HP or distance; Fortify only with no enemy
+//! within 700 and no mine within 400; the P.E.T. on Guard or HP-Link; zig-zagging 560 off the
+//! attacker, or holding off it in DIAMOND.
 //!
 //! Fleeing (WHEEL, the flee config; an EMP and a cloak first, a mine behind it): through a portal
-//! toward home (the base on our own X-1 and X-8), or straight away for up to 15 s. Over, or
-//! after the fight, it holds still for Hold after a fight for with no hostile player within 3000
-//! and HP (and shield) back at half, then hands back; a hostile hitting it resumes the fight.
-//! An attacker that kills the hero 3 times is ignored for 2 minutes (Use anti-push).
+//! toward home (the base on our own X-1 and X-8), never back where attackers were left, flying on
+//! past it while the jump charges; or straight away for up to 15 s. Over, or after the fight, it
+//! holds still for Hold after a fight for with no hostile player within 3000 and HP (and shield)
+//! back at half, then hands back; a hostile hitting it resumes the fight. An attacker that kills
+//! the hero 3 times is ignored for 2 minutes (Use anti-push).
 
 mod formations;
 mod tactics;
@@ -25,8 +31,8 @@ mod tactics;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::api::{
-    DefenseStyle, EscapeMethod, FleeMine, Formation, NpcFlag, NpcRow, Profile, PvpDefenseSettings,
-    PvpTech, ShipKind, ShipMode, TargetChoice, fraction,
+    ConfigGuard, DefenseStyle, EscapeMethod, FleeMine, Formation, NpcFlag, NpcRow, Profile,
+    PvpDefenseSettings, PvpTech, ShipEffect, ShipKind, ShipMode, TargetChoice, fraction,
 };
 use crate::game::atlas::Atlas;
 use crate::game::behaviours::pet::gear;
@@ -34,14 +40,17 @@ use crate::game::behaviours::safety;
 use crate::game::bot::Orders;
 use crate::game::company;
 use crate::game::geometry::{Nearest, along, distance};
-use crate::game::items::{EMP, ISH, LCB, LEECH, ORCUS, PLD8, RSB, X4};
+use crate::game::items::{EMP, ISH, LEECH, ORCUS, PLD8, RSB};
 use crate::game::modules::npc_killer::{Fight, Host, row_for};
 use crate::game::modules::{NpcKiller, npc_key};
 use crate::game::pathfinder::obstacles;
 use crate::game::rng::Rng;
-use crate::game::world::{Hero, HeroHit, Ms, Ship, World, due, secs};
+use crate::game::world::{Hero, HeroHit, Ms, Ship, World, due, effect, secs};
 use formations::{SWITCH_GAIN, choose};
-use tactics::{Gate, HoldStep, finish_off, flee_reason, hold_step, pick_gate, prefer_base};
+use tactics::{
+    Cand, Gate, HoldStep, Refusal, Scorer, Threat, finish_off, flee_reason, hold_step, pick_gate,
+    prefer_base,
+};
 
 /// Between two activations.
 const ACTIVATION_COOLDOWN: Ms = 3000;
@@ -71,8 +80,8 @@ const ORCUS_HP: f64 = 0.5;
 const ABILITY_HP: f64 = 0.58;
 const HP_LINK_HP: f64 = 0.75;
 const REPAIR_BOT_HP: f64 = 0.5;
-/// Shield Backup below this shield share.
-const BACKUP_SHIELD: f64 = 0.2;
+/// Shield Backup at this shield share or below.
+const BACKUP_SHIELD: f64 = 0.15;
 /// Between two items, two EMPs, two P.E.T. orders, two moves.
 const ITEM_GAP: Ms = 600;
 const EMP_GAP: Ms = 30_000;
@@ -89,10 +98,37 @@ const SHIELD_FALLING: Ms = 2000;
 const ISH_RANGE: f64 = 800.0;
 const EMP_RANGE: f64 = 700.0;
 const SMB_RANGE: f64 = 400.0;
-/// Precision Targeter, Chain Impulse and the blob within the lasers' range.
+/// Chain Impulse, the blob, K-300M and SP-100X within the lasers' range; SR-5 this near against
+/// a target with 30% shield while ours is below 70%; R-IC3 this near on a runner or a target at
+/// Finish off's 35% HP.
 const LASER_RANGE: f64 = 600.0;
+const SR5_RANGE: f64 = 525.0;
+const SR5_ENEMY_SHIELD: f64 = 0.3;
+const SR5_OWN_SHIELD: f64 = 0.7;
+const RIC_RANGE: f64 = 800.0;
+const RIC_ENEMY_HP: f64 = 0.35;
+/// A target 20 farther than last tick and beyond this runs.
+const RUNNER: f64 = 550.0;
 /// Speed Burst and Burning Trail with a chaser this near.
-const CHASER_RANGE: f64 = 1000.0;
+const CHASER_RANGE: f64 = 700.0;
+/// The Anti-mine Transmitter with an enemy damage mine this near (not under the Insta-shield).
+const ANTI_MINE_RANGE: f64 = 400.0;
+/// The same tech or special ammo at most this often.
+const TECH_GAP: Ms = 500;
+/// Mines we laid are remembered this long (to tell them from the enemy's).
+const OWN_MINE_KEPT: Ms = 3000;
+/// Players attacking us this near are targets; one this near when we jump leaves the map hostile.
+const TARGET_RANGE: f64 = 2000.0;
+/// A config's shield at most and speed are noted once it's flown this long.
+const CONFIG_SETTLE: Ms = 3000;
+/// The other config for its shield at most this often.
+const SHIELD_SWITCH_GAP: Ms = 5000;
+/// The no-shield config's burst: our shield spent to 15%, the race won by 10%.
+const BURST_SHIELD_SPENT: f64 = 0.15;
+const BURST_RACE_MARGIN: f64 = 0.9;
+/// A learned volley moves a tenth of the way to each new one.
+const VOLLEY_ALPHA: f64 = 0.1;
+const FORTIFY: &str = "ability_citadel_fortify";
 /// A shield this strong counts as strong.
 const STRONG: i32 = 50_000;
 /// RSB-75 only while this many are left.
@@ -114,9 +150,13 @@ const FLEE_TIMEOUT: Ms = 15_000;
 const ESCAPE_TIMEOUT: Ms = 60_000;
 /// A mine this often while fleeing.
 const MINE_GAP: Ms = 4000;
-/// Jumping within this of the portal, asking again this often.
-const JUMP_RANGE: f64 = 200.0;
+/// Jumping within this of the portal, asking again this often; while the jump charges (this
+/// long), flying on this far past it, away from the chaser; near it, circling this close.
+const JUMP_RANGE: f64 = 500.0;
 const JUMP_RETRY: Ms = 3000;
+const JUMP_CHARGE: Ms = 3500;
+const RUN_THROUGH: f64 = 1500.0;
+const PORTAL_CIRCLE: f64 = 150.0;
 /// Holding: a hostile player this near keeps it holding; one targeting us this near after the
 /// hold's first second resumes the fight.
 const HOLD_CLEAR: f64 = 3000.0;
@@ -127,11 +167,67 @@ const HOLD_CAP: Ms = 60_000;
 /// Anti-push: an attacker that killed us this often is ignored this long.
 const ANTI_PUSH_DEATHS: u32 = 3;
 const ANTI_PUSH_IGNORE: Ms = 120_000;
+/// Lasers: RB-214 only while more than 1000 are left, IDB-125 while 1000 are; SAB-50's
+/// CBO-100 first; the ones fallen back on when the pick isn't allowed, best first.
 const RB: &str = "ammunition_laser_rb-214";
-/// RB-214 only while more than this is left.
+const IDB: &str = "ammunition_laser_idb-125";
+const UCB: &str = "ammunition_laser_ucb-100";
 const RB_MIN: i64 = 1000;
+const LEECH_LASERS: [&str; 2] = ["ammunition_laser_cbo-100", "ammunition_laser_sab-50"];
+const LASER_FALLBACK: [&str; 6] = [
+    IDB,
+    UCB,
+    RB,
+    "ammunition_laser_mcb-50",
+    "ammunition_laser_mcb-25",
+    "ammunition_laser_lcb-10",
+];
+/// A laser's damage multiplier, for its volley per config (0: not learned from).
+fn laser_multiplier(item: &str) -> u32 {
+    match item.strip_prefix("ammunition_laser_") {
+        Some("lcb-10") => 1,
+        Some("mcb-25") => 2,
+        Some("mcb-50") => 3,
+        Some("ucb-100") => 4,
+        _ => 0,
+    }
+}
+/// Rockets: the damage ones best first, DCR-250 in turn with it, the specials fired when ready.
+const DAMAGE_ROCKETS: [&str; 4] = [
+    "ammunition_rocket_plt-3030",
+    "ammunition_rocket_plt-2021",
+    "ammunition_rocket_plt-2026",
+    "ammunition_rocket_r-310",
+];
 const DCR: &str = "ammunition_specialammo_dcr-250";
-const PLT: &str = "ammunition_rocket_plt-3030";
+const RIC3: &str = "ammunition_specialammo_r-ic3";
+const K300M: &str = "ammunition_specialammo_k-300m";
+const SP100X: &str = "ammunition_specialammo_sp-100x";
+const SR5: &str = "ammunition_specialammo_sr-5";
+/// Rocket launcher ammo, best first.
+const LAUNCHERS: [&str; 8] = [
+    "ammunition_rocketlauncher_hstrm-01",
+    "ammunition_rocketlauncher_sar-02",
+    "ammunition_rocketlauncher_cbr",
+    "ammunition_rocketlauncher_bdr1212",
+    "ammunition_rocketlauncher_eco-10",
+    "ammunition_rocketlauncher_sar-01",
+    "ammunition_rocketlauncher_ubr-100",
+    "ammunition_rocketlauncher_pir-100",
+];
+/// Particle slugs, highest tier first: against one, corrosive first; two or more hostiles
+/// within 1000, thermal and electro first.
+fn slugs(group: bool) -> Vec<String> {
+    let kinds = if group {
+        ["ths", "els", "cos"]
+    } else {
+        ["cos", "ths", "els"]
+    };
+    (kinds.iter())
+        .flat_map(|k| ["a04", "b03", "c02", "d01"].map(|t| format!("ammunition_slug_{k}-{t}")))
+        .collect()
+}
+const GROUP_RANGE: f64 = 1000.0;
 const SMB: &str = "equipment_extra_cpu_smb-01";
 const SPECTRUM: &str = "ability_spectrum";
 const SLM: &str = "ammunition_mine_slm-01";
@@ -154,6 +250,7 @@ fn tech_items(tech: PvpTech) -> &'static [&'static str] {
         PvpTech::ExplosiveChargingBlob => &["tech_explosive-charging-blob"],
         PvpTech::SpeedBurst => &["tech_speed-burst"],
         PvpTech::BurningTrail => &["tech_burning-trail"],
+        PvpTech::AntiMineTransmitter => &["tech_anti-mine-transmitter"],
     }
 }
 
@@ -202,6 +299,25 @@ struct Hold {
     stopped: bool,
 }
 
+/// What a config showed while flown (by ship type and config): its shield at most and speed
+/// (NaN before), and its laser volley (a hit over the ammo's multiplier, NaN before).
+#[derive(Clone, Copy)]
+struct ConfigSeen {
+    max_shield: f64,
+    speed: f64,
+    volley: f64,
+}
+
+impl Default for ConfigSeen {
+    fn default() -> Self {
+        Self {
+            max_shield: f64::NAN,
+            speed: f64::NAN,
+            volley: f64::NAN,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct PvpDefense {
     killer: Option<NpcKiller>,
@@ -247,6 +363,28 @@ pub struct PvpDefense {
     dealt: f64,
     race: VecDeque<(Ms, f64, Side)>,
     retarget_at: Ms,
+    /// Each player's threat (its damage on us, decaying), the scorer, and holding fire on a
+    /// Redirect.
+    threat: BTreeMap<i32, Threat>,
+    scorer: Scorer,
+    held_on_redirect: bool,
+    /// Each config's shield share this fight (NaN unseen), the one switched to for its shield
+    /// and when; what each config showed, and the config flown since when.
+    config_shield: [f64; 2],
+    shield_config: Option<u8>,
+    shield_switch_at: Option<Ms>,
+    configs: BTreeMap<(String, u8), ConfigSeen>,
+    flown: Option<(u8, Ms)>,
+    /// Maps fled from with attackers left there, the one we came from, an attacker near now.
+    hostile_maps: BTreeSet<u32>,
+    came_from: Option<u32>,
+    hostile_near: bool,
+    /// Techs and special ammo asked for, by item; the target's distance last tick.
+    asked: BTreeMap<&'static str, Ms>,
+    target_dist: Option<f64>,
+    /// Mines we laid (when, where), and the mines on the map by hash: ours or not.
+    drops: Vec<(Ms, (i32, i32))>,
+    mines: BTreeMap<String, bool>,
     rng: Rng,
 }
 
@@ -302,19 +440,62 @@ fn own_health(hero: &Hero) -> f64 {
     .min(1.0)
 }
 
-/// The laser: RSB-75 while enough is left and it's ready, else RB-214 while plenty is left,
-/// else x4, else LCB-10.
-fn laser(world: &World, s: &PvpDefenseSettings) -> &'static str {
+/// An ammo the list allows (`list` holds item ids).
+fn allowed(list: &[String], item: &str) -> bool {
+    list.iter().any(|i| i == item)
+}
+
+/// The first of `order` the list allows and we have.
+fn first_allowed<'a>(world: &World, list: &[String], order: &[&'a str]) -> Option<&'a str> {
+    (order.iter().copied()).find(|item| {
+        allowed(list, item) && (world.menu.get(*item)).is_some_and(|i| i.count > 0 && i.available)
+    })
+}
+
+/// The loaded item whose id starts so.
+fn loaded(world: &World, prefix: &str) -> Option<String> {
+    (world.menu.iter())
+        .find(|(id, i)| i.selected && id.starts_with(prefix))
+        .map(|(id, _)| id.clone())
+}
+
+/// The laser: RSB-75 while 200 are left and it's ready; CBO-100 or SAB-50 when Use SAB says;
+/// IDB-125 while 1000 are left, RB-214 while more are, else x4. One not allowed: the best allowed
+/// one we have. `None`: none allowed, the loaded one stays.
+fn laser(
+    world: &World,
+    s: &PvpDefenseSettings,
+    own_shield: f64,
+    foe: Option<&Ship>,
+) -> Option<String> {
     let item = |id| world.menu.get(id);
-    if s.use_rsb && item(RSB).is_some_and(|i| i.count >= RSB_MIN && i.activatable) {
-        RSB
-    } else if item(RB).is_some_and(|i| i.count > RB_MIN) {
-        RB
-    } else if item(X4).is_some_and(|i| i.count > 0) {
-        X4
+    let count = |id| item(id).map_or(0, |i| i.count);
+    let list = &s.laser_ammo;
+    let foe_shield = |f: &Ship| {
+        f.shield
+            .map_or(0.0, |(sh, max)| ratio(sh.into(), max.max(sh).into()))
+    };
+    let pick = if s.use_rsb && item(RSB).is_some_and(|i| i.count >= RSB_MIN && i.activatable) {
+        Some(RSB)
     } else {
-        LCB
+        None
     }
+    .or_else(|| {
+        foe.filter(|f| tactics::want_sab(own_shield, foe_shield(f), s))
+            .and_then(|_| first_allowed(world, list, &LEECH_LASERS))
+    })
+    .or_else(|| first_allowed(world, list, &[IDB]).filter(|&l| count(l) >= RB_MIN))
+    .unwrap_or(if count(RB) > RB_MIN { RB } else { UCB });
+    if allowed(list, pick) {
+        Some(pick.to_owned())
+    } else {
+        first_allowed(world, list, &LASER_FALLBACK).map(str::to_owned)
+    }
+}
+
+/// The damage rocket the list allows and we have, best first.
+fn damage_rocket(world: &World, s: &PvpDefenseSettings) -> Option<&'static str> {
+    first_allowed(world, &s.rockets, &DAMAGE_ROCKETS)
 }
 
 /// The formation flown now, by its item.
@@ -422,19 +603,28 @@ impl PvpDefense {
         }
     }
 
-    /// Fighting `id` from now: a random zig-zag side, the race afresh.
-    fn activate(&mut self, id: i32, now: Ms) {
+    /// Fighting `id` from now: a random zig-zag side, the race and the config shields afresh;
+    /// from idle (not back from a hold) the threats, the scorer and the maps fled from too.
+    fn activate(&mut self, id: i32, now: Ms, fresh: bool) {
         if self.rng.unseeded() {
             self.rng = Rng::new(now.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         }
         (self.attacker, self.since, self.activated_at) = (Some(id), now, Some(now));
         (self.counter, self.next_count) = (0, now);
         (self.flee, self.rocket, self.point, self.moved_at) = (None, None, None, None);
-        (self.taken, self.dealt, self.retarget_at) = (0.0, 0.0, now + RETARGET);
+        (self.taken, self.dealt, self.retarget_at) = (0.0, 0.0, now);
         self.hit_by.clear();
         self.race.clear();
         self.hold = None;
         self.zig_left = self.rng.unit() < 0.5;
+        (self.config_shield, self.shield_config) = ([f64::NAN; 2], None);
+        (self.held_on_redirect, self.target_dist) = (false, None);
+        if fresh {
+            self.threat.clear();
+            self.scorer = Scorer::default();
+            self.hostile_maps.clear();
+            self.came_from = None;
+        }
     }
 
     /// The hits since the last tick (all again after a new world).
@@ -462,8 +652,74 @@ impl PvpDefense {
             .map(|h| h.attacker)
     }
 
-    /// The fight's hits counted: players hitting us, damage taken (any hit counts in the race's
-    /// window) and dealt to players.
+    /// Our laser hits learned as the flown config's volley (a hit over the ammo's multiplier),
+    /// whatever we fight.
+    fn learn_volleys(&mut self, world: &World, hero: &Hero, hits: &[HeroHit]) {
+        let multiplier = loaded(world, "ammunition_laser_").map_or(0, |l| laser_multiplier(&l));
+        let Some(config) = world.config.filter(|_| multiplier > 0) else {
+            return;
+        };
+        for h in hits {
+            if h.attacker == hero.user_id && h.laser && h.damage > 0 {
+                let volley = f64::from(h.damage) / f64::from(multiplier);
+                let seen = (self.configs)
+                    .entry((hero.ship_type.clone(), config))
+                    .or_default();
+                seen.volley = if seen.volley.is_nan() {
+                    volley
+                } else {
+                    seen.volley + VOLLEY_ALPHA * (volley - seen.volley)
+                };
+            }
+        }
+    }
+
+    /// The flown config's shield at most and speed, once it's flown 3 s.
+    fn note_config(&mut self, world: &World, hero: &Hero, now: Ms) {
+        let Some(config) = world.config else { return };
+        let since = match self.flown {
+            Some((c, since)) if c == config => since,
+            _ => {
+                self.flown = Some((config, now));
+                now
+            }
+        };
+        if now >= since + CONFIG_SETTLE {
+            let seen = (self.configs)
+                .entry((hero.ship_type.clone(), config))
+                .or_default();
+            (seen.max_shield, seen.speed) = (hero.shield_max.into(), hero.speed.into());
+        }
+    }
+
+    /// The mines on the map: ours (laid within 400 of where we dropped one around then) or not.
+    fn note_mines(&mut self, world: &World, now: Ms) {
+        self.drops.retain(|&(at, _)| at + OWN_MINE_KEPT > now);
+        let (drops, mines) = (&self.drops, &mut self.mines);
+        mines.retain(|hash, _| world.entities.contains_key(hash));
+        for e in world.entities.values().filter(|e| e.kind == "mine") {
+            (mines.entry(e.hash.clone()))
+                .or_insert_with(|| tactics::own_mine((e.x, e.y), now, drops));
+        }
+    }
+
+    /// The nearest enemy mine (damage ones only, or any), from `here`.
+    fn enemy_mine(&self, world: &World, here: (i32, i32), damage_only: bool) -> f64 {
+        (world.entities.values())
+            .filter(|e| e.kind == "mine" && self.mines.get(&e.hash) == Some(&false))
+            .filter(|e| !damage_only || e.detail.parse().is_ok_and(tactics::damage_mine))
+            .map(|e| distance(here, (e.x, e.y)))
+            .fold(f64::MAX, f64::min)
+    }
+
+    /// A mine of ours asked for now, to tell it from the enemy's.
+    fn drop_mine(&mut self, mine: &str, here: (i32, i32), now: Ms, orders: &mut Orders) {
+        orders.use_items.push(mine.to_owned());
+        self.drops.push((now, here));
+    }
+
+    /// The fight's hits counted: players hitting us (and their threat), damage taken (any hit
+    /// counts in the race's window) and dealt to players.
     fn count(&mut self, world: &World, hero: &Hero, hits: &[HeroHit], now: Ms) {
         let player = |id| world.ships.get(&id).is_some_and(|s| !s.npc);
         for h in hits.iter().filter(|h| h.at >= self.since) {
@@ -473,6 +729,8 @@ impl PvpDefense {
                     self.hit_by.insert(h.attacker);
                     self.last_hit = Some((h.attacker, h.at));
                     self.taken += damage;
+                    let was = self.threat.get(&h.attacker).copied();
+                    (self.threat).insert(h.attacker, tactics::add_threat(was, damage, h.at));
                 }
                 self.race.push_back((h.at, damage, Side::In));
             } else if player(h.victim) {
@@ -546,6 +804,9 @@ impl PvpDefense {
         self.hp.note(hero.hitpoints, now);
         self.shield.note(hero.shield.into(), now);
         self.ignored.retain(|_, until| now < *until);
+        self.learn_volleys(world, hero, &hits);
+        self.note_config(world, hero, now);
+        self.note_mines(world, now);
         if self.hold.is_some() && self.holding(world, hero, s, &hits, now, orders) {
             return true;
         }
@@ -560,7 +821,7 @@ impl PvpDefense {
             tracing::info!(
                 "pvp defense: fighting {name} ({id}), taking over the module slot to fight back"
             );
-            self.activate(id, now);
+            self.activate(id, now, true);
         }
         self.count(world, hero, &hits, now);
         if let Some(ship) = self.attacker.and_then(|id| world.ships.get(&id)) {
@@ -616,8 +877,51 @@ impl PvpDefense {
         true
     }
 
+    /// A ship running Disruptor's Redirect, with Hold fire on a Disruptor redirect on.
+    fn redirecting(world: &World, s: &PvpDefenseSettings, id: i32) -> bool {
+        s.hold_fire_on_redirect && world.has_effect(id, ShipEffect::DisruptorRedirect)
+    }
+
+    /// The attackers we may shoot: enemies within 2000 that hit or target us, none redirecting.
+    fn targets<'a>(
+        &'a self,
+        world: &'a World,
+        hero: &'a Hero,
+        s: &'a PvpDefenseSettings,
+        now: Ms,
+    ) -> impl Iterator<Item = &'a Ship> + 'a {
+        (self.attackers(world, hero, TARGET_RANGE, now)).filter(move |ship| {
+            ship.kind(hero.faction) == ShipKind::Enemy && !Self::redirecting(world, s, ship.user_id)
+        })
+    }
+
+    /// Scored targeting's candidates.
+    fn cands(&self, world: &World, hero: &Hero, s: &PvpDefenseSettings, now: Ms) -> Vec<Cand> {
+        let here = hero.motion.at(now);
+        (self.targets(world, hero, s, now))
+            .map(|ship| {
+                let (hp, shield) = (
+                    ship.hull.map_or(1, |(hp, _)| hp),
+                    ship.shield.map_or(0, |(s, _)| s),
+                );
+                Cand {
+                    id: ship.user_id,
+                    hp: hp as f64,
+                    shield: shield.into(),
+                    hp_share: ship.hull_share(),
+                    dist: distance(here, ship.motion.at(now)),
+                    threat: (self.threat.get(&ship.user_id))
+                        .map_or(0.0, |&t| tactics::threat(t, now)),
+                    faster: ship.motion.speed() > f64::from(hero.speed),
+                    tank: world.has_modifier(ship.user_id, effect::INVINCIBILITY)
+                        || world.has_effect(ship.user_id, ShipEffect::CitadelFortify),
+                }
+            })
+            .collect()
+    }
+
     /// The attacker to shoot: the latest to hit us (else the one kept), or every second the
-    /// weakest or the nearest attacker; a new one firing at us when it's gone.
+    /// weakest, the nearest or the best scored; a new one firing at us when it's gone.
     fn target(
         &mut self,
         world: &World,
@@ -633,6 +937,11 @@ impl PvpDefense {
                 .filter(|id| !self.ignored.contains_key(id))
                 .or(kept),
             _ if kept.is_some() && now < self.retarget_at => kept,
+            TargetChoice::Scored => {
+                self.retarget_at = now + RETARGET;
+                let cands = self.cands(world, hero, s, now);
+                self.scorer.pick(&cands, kept, now).or(kept)
+            }
             choice => {
                 self.retarget_at = now + RETARGET;
                 let here = hero.motion.at(now);
@@ -640,8 +949,7 @@ impl PvpDefense {
                     TargetChoice::Nearest => distance(here, s.motion.at(now)),
                     _ => s.hull_share(),
                 };
-                (self.attackers(world, hero, MAX_ENGAGE_RANGE, now))
-                    .filter(|s| s.kind(hero.faction) == ShipKind::Enemy)
+                (self.targets(world, hero, s, now))
                     .min_by(|a, b| key(a).total_cmp(&key(b)))
                     .map(|s| s.user_id)
                     .or(kept)
@@ -791,53 +1099,261 @@ impl PvpDefense {
         }
     }
 
+    /// The config: with Switch ship config, the other one once ours is below 17% shield and the
+    /// other's fuller (kept for the fight), else the flee config at 14% HP or the fight config;
+    /// never into a config with (almost) no shield but as Switch into a no-shield config allows.
+    fn config(&mut self, world: &World, hero: &Hero, s: &PvpDefenseSettings, now: Ms) -> u8 {
+        let current = world.config.filter(|c| (1..=2).contains(c));
+        if let Some(c) = current {
+            let i = usize::from(c - 1);
+            self.config_shield[i] = hero.shield_share();
+            if due(self.shield_switch_at, SHIELD_SWITCH_GAP, now)
+                && tactics::switch_for_shield(
+                    self.config_shield[i],
+                    self.config_shield[1 - i],
+                    tactics::SWITCH_CONFIG_SHIELD,
+                )
+            {
+                let other = 3 - c;
+                tracing::info!(
+                    "pvp defense: shield at {:.0}%, switching to config {other}",
+                    self.config_shield[i] * 100.0
+                );
+                (self.shield_config, self.shield_switch_at) = (Some(other), Some(now));
+            }
+        }
+        let wanted = self
+            .shield_config
+            .unwrap_or(if hero.hull_share() <= FLEE_MODE_HP {
+                s.flee_mode.config
+            } else {
+                s.fight_mode.config
+            });
+        match current {
+            Some(c) if c != wanted => match self.guard(world, hero, s, wanted, c, false, now) {
+                Some(why) => {
+                    tracing::debug!("pvp defense: staying in config {c}: {why:?}");
+                    c
+                }
+                None => wanted,
+            },
+            _ => wanted,
+        }
+    }
+
+    /// What a config showed, for the flown ship.
+    fn seen(&self, hero: &Hero, config: u8) -> ConfigSeen {
+        (self.configs.get(&(hero.ship_type.clone(), config)))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// A config's shield generators and lasers by the hangar (`None`: not known).
+    fn fit(world: &World, config: u8) -> Option<(u32, u32, bool)> {
+        let equipment = world.equipment.as_ref()?;
+        let fit = equipment.configs.get(usize::from(config.checked_sub(1)?))?;
+        let loot = |id: &i64| world.inventory.get(id).map(|i| i.loot.as_str());
+        let row = |name: &str| fit.ship.get(name).map_or(&[][..], Vec::as_slice);
+        let gens = row("generators");
+        let shields = (gens.iter().filter_map(loot))
+            .filter(|l| l.starts_with("equipment_generator_shield_"))
+            .count();
+        let unknown = gens.iter().any(|id| loot(id).is_none());
+        let lasers = (row("lasers").iter().filter_map(loot))
+            .filter(|l| l.starts_with("equipment_weapon_laser_"))
+            .count();
+        Some((shields as u32, lasers as u32, unknown))
+    }
+
+    /// Why a switch from `current` into `target` is refused, if it is (`flee`: into the flee
+    /// config, fleeing). A config neither flown nor in the hangar's fit isn't refused [Orbiter:
+    /// the hangar isn't always read].
+    #[allow(clippy::too_many_arguments)]
+    fn guard(
+        &self,
+        world: &World,
+        hero: &Hero,
+        s: &PvpDefenseSettings,
+        target: u8,
+        current: u8,
+        flee: bool,
+        now: Ms,
+    ) -> Option<Refusal> {
+        let (t, c) = (self.seen(hero, target), self.seen(hero, current));
+        if t.max_shield.is_nan() && Self::fit(world, target).is_none() {
+            return None;
+        }
+        let has_shield = Self::fit(world, target).and_then(|(shields, _, unknown)| {
+            if shields > 0 {
+                Some(true)
+            } else {
+                (!unknown).then_some(false)
+            }
+        });
+        let target_shield = if has_shield == Some(false) {
+            0.0
+        } else {
+            t.max_shield
+        };
+        let current_shield = if c.max_shield.is_nan() && hero.shield_max > 0 {
+            f64::from(hero.shield_max)
+        } else {
+            c.max_shield
+        };
+        let why = tactics::config_guard(
+            target_shield,
+            has_shield,
+            current_shield,
+            (t.speed, c.speed),
+            flee,
+        )?;
+        if why != Refusal::NoShield || flee || s.config_guard != ConfigGuard::AllowDamage {
+            return Some(why);
+        }
+        // Allow damage: the no-shield config's burst.
+        let foe = self.attacker.and_then(|id| world.ships.get(&id))?;
+        let here = hero.motion.at(now);
+        let in_range = distance(here, foe.motion.at(now)) <= LASER_RANGE;
+        let lasers =
+            (Self::fit(world, 1).zip(Self::fit(world, 2))).map(|((_, a, _), (_, b, _))| (a, b));
+        let learned = (self.seen(hero, 1).volley, self.seen(hero, 2).volley);
+        let (v1, v2) = tactics::guard_volleys(learned, lasers);
+        let pick = |config: u8| if config == 1 { v1 } else { v2 };
+        let volleys = (pick(target), pick(current));
+        if let Some(why) = tactics::damage_switch_refusal(
+            volleys,
+            hero.hull_share(),
+            in_range,
+            hero.shield_share(),
+            BURST_SHIELD_SPENT,
+        ) {
+            return Some(why);
+        }
+        let window = (now.saturating_sub(self.since).clamp(3000, RACE_WINDOW)) as f64 / 1000.0;
+        let dps = |side| {
+            (self.race.iter())
+                .filter(|&&(at, _, sd)| sd == side && at + RACE_WINDOW >= now)
+                .map(|&(_, d, _)| d)
+                .sum::<f64>()
+                / window
+        };
+        let enemy =
+            (foe.hull.map_or(0, |(hp, _)| hp) + foe.shield.map_or(0, |(s, _)| i64::from(s))) as f64;
+        let multiplier = loaded(world, "ammunition_laser_").map_or(0, |l| laser_multiplier(&l));
+        let (kill, die) = tactics::damage_race(
+            enemy,
+            hero.hitpoints as f64,
+            (dps(Side::In), dps(Side::Laser), dps(Side::Other)),
+            volleys,
+            if multiplier > 0 { multiplier } else { 4 },
+        );
+        let near = self.attackers(world, hero, ATTACKER_RANGE, now).count();
+        tactics::race_refusal(kill, die, BURST_RACE_MARGIN, near)
+    }
+
+    /// Hold fire on a Disruptor redirect: the target running Redirect, the nearest other attacker
+    /// instead, else no fire until it ends. `true` while holding.
+    fn hold_fire(&mut self, world: &World, hero: &Hero, s: &PvpDefenseSettings, now: Ms) -> bool {
+        let Some(id) = self.attacker.filter(|&id| Self::redirecting(world, s, id)) else {
+            self.held_on_redirect = false;
+            return false;
+        };
+        let here = hero.motion.at(now);
+        let other = (self.targets(world, hero, s, now))
+            .filter(|ship| ship.user_id != id)
+            .nearest(here, |ship| ship.motion.at(now))
+            .map(|ship| ship.user_id);
+        if let Some(other) = other {
+            tracing::info!("pvp defense: {id} redirects, shooting {other} instead");
+            (self.attacker, self.held_on_redirect) = (Some(other), false);
+            return false;
+        }
+        if !self.held_on_redirect {
+            tracing::info!("pvp defense: {id} redirects, holding fire until it ends");
+            self.held_on_redirect = true;
+        }
+        true
+    }
+
     /// Fights `id`: config, ammo, items, P.E.T., movement, attack.
     fn fight(&mut self, world: &World, profile: &Profile, id: i32, now: Ms, orders: &mut Orders) {
         let Some(hero) = &world.hero else { return };
         let s = &profile.behaviours.pvp_defense;
+        let holding = self.hold_fire(world, hero, s, now);
+        let id = self.attacker.unwrap_or(id);
         let ship = &world.ships[&id];
         let (here, there) = (hero.motion.at(now), ship.motion.at(now));
         let hp = hero.hull_share();
         let formation = self.formation(world, hero, s, ship, now);
         // The config, with Switch ship config only; the formation its own, not the mode's.
         if s.switch_config {
-            let mode = if hp <= FLEE_MODE_HP {
-                s.flee_mode
-            } else {
-                s.fight_mode
-            };
             orders.mode = Some(ShipMode {
-                config: mode.config,
+                config: self.config(world, hero, s, now),
                 formation: Some(formation),
             });
         }
-        // Ammo: DCR-250 first, then DCR-250 and PLT-3030 in turn every 5 s.
-        let rocket = s.use_dcr.then(|| {
-            let dcr = match self.rocket {
-                Some((dcr, at)) if now <= at + ROCKET_SWAP => dcr,
-                Some((dcr, _)) => !dcr,
-                None => true,
-            };
-            if self.rocket.is_none_or(|(was, _)| was != dcr) {
-                self.rocket = Some((dcr, now));
+        // Ammo: DCR-250 first, then DCR-250 and the damage rocket in turn every 5 s.
+        let damage = damage_rocket(world, s);
+        let dcr = s.use_dcr && allowed(&s.rockets, DCR);
+        let rocket = match (dcr, damage) {
+            (true, Some(damage)) => {
+                let on_dcr = match self.rocket {
+                    Some((dcr, at)) if now <= at + ROCKET_SWAP => dcr,
+                    Some((dcr, _)) => !dcr,
+                    None => true,
+                };
+                if self.rocket.is_none_or(|(was, _)| was != on_dcr) {
+                    self.rocket = Some((on_dcr, now));
+                }
+                Some(if on_dcr { DCR } else { damage })
             }
-            (if dcr { DCR } else { PLT }).to_owned()
-        });
+            (true, None) => Some(DCR),
+            (false, damage) => damage,
+        };
+        let near = |range| {
+            (self.attackers(world, hero, range, now)).count()
+                + (world.ships.values())
+                    .filter(|o| {
+                        !o.npc
+                            && o.kind(hero.faction) == ShipKind::Enemy
+                            && !self.hit_by.contains(&o.user_id)
+                            && !o.fires_at(hero.user_id)
+                            && distance(here, o.motion.at(now)) <= range
+                    })
+                    .count()
+        };
+        let slug = (!s.cannon_ammo.is_empty())
+            .then(|| {
+                let order = slugs(near(GROUP_RANGE) >= 2);
+                let order: Vec<&str> = order.iter().map(String::as_str).collect();
+                first_allowed(world, &s.cannon_ammo, &order).map(str::to_owned)
+            })
+            .flatten();
+        let laser = laser(world, s, hero.shield_share(), Some(ship))
+            .or_else(|| loaded(world, "ammunition_laser_"));
         let fought = NpcRow {
             kill: true,
             radius: RADIUS,
-            laser: Some(laser(world, s).to_owned()),
-            rocket,
+            laser: laser.clone(),
+            rocket: rocket
+                .map(str::to_owned)
+                .or_else(|| loaded(world, "ammunition_rocket_")),
+            launcher: first_allowed(world, &s.launcher_ammo, &LAUNCHERS)
+                .map(str::to_owned)
+                .or_else(|| loaded(world, "ammunition_rocketlauncher_")),
+            particle: slug.or_else(|| loaded(world, "ammunition_slug_")),
             flags: vec![NpcFlag::NoSab],
             ..NpcRow::default()
         };
         let away = distance(here, there);
-        self.items(world, hero, s, id, hp, away, now, orders);
+        let kiting = formation == Formation::Diamond;
+        self.items(world, hero, s, id, hp, away, kiting, now, orders);
+        self.techs(world, hero, s, id, false, now, orders);
         self.pet(s, hp, now);
         // Movement every 500 ms, the last point kept meanwhile.
         if due(self.moved_at, MOVE_GAP, now) {
             self.moved_at = Some(now);
-            self.point = Some(if formation == Formation::Diamond {
+            self.point = Some(if kiting {
                 let rsb = world
                     .menu
                     .get(RSB)
@@ -853,19 +1369,23 @@ impl PvpDefense {
             .get_or_insert_with(|| NpcKiller::new(u64::from(id.unsigned_abs())));
         killer.host = Host {
             row: Some(row_for(npc_key(&ship.name), fought)),
+            laser,
             rsb: Some(false),
             ..Host::default()
         };
+        if holding {
+            killer.aim(None);
+            orders.stop_firing = true;
+            return;
+        }
         killer.aim(Some(id));
         orders.stop_firing = false;
         let areas = obstacles(world, profile);
         killer.fight(world, profile, &areas, now, Fight::Still, orders);
     }
 
-    /// The items: after 600 ms, the first of ISH, Orcus, Battle Repair Bot, Shield Backup,
-    /// Energy Leech, the Spectrum's ability, EMP that should go; else SMB within its distance,
-    /// else Precision Targeter, Chain Impulse or the blob in the lasers' range; then PLD-8 while
-    /// attacking.
+    /// The items: after 600 ms, the first of ISH, Orcus, Energy Leech, the Spectrum's ability,
+    /// Fortify, EMP that should go; else SMB within its distance; then PLD-8 while attacking.
     #[allow(clippy::too_many_arguments)]
     fn items(
         &mut self,
@@ -875,6 +1395,7 @@ impl PvpDefense {
         id: i32,
         hp: f64,
         away: f64,
+        kiting: bool,
         now: Ms,
         orders: &mut Orders,
     ) {
@@ -883,6 +1404,7 @@ impl PvpDefense {
         }
         let attacking = world.attacking == Some(id);
         let hurt = self.hp.fell(now, HURT);
+        let hit = hurt || self.shield.fell(now, HURT);
         let ish_on = world
             .menu
             .get(ISH)
@@ -894,14 +1416,23 @@ impl PvpDefense {
             && targeted(world, hero)
             && hurt;
         let ready = |item: &'static str| world.ready(item).then_some(item);
-        let shield_spent = hero.shield_share() < BACKUP_SHIELD && self.shield.fell(now, HURT);
+        let here = hero.motion.at(now);
+        let fortify = s.use_ship_ability
+            && hp <= ABILITY_HP
+            && hit
+            && !self.flee_likely(world, hero, s, now)
+            && tactics::root_ok(
+                s,
+                self.nearest_hostile(world, hero, now),
+                self.enemy_mine(world, here, false),
+                kiting,
+            );
         let first = [
             (s.use_ish && hp <= ISH_HP && away < ISH_RANGE && hurt).then(|| ready(ISH)),
             (s.use_orcus && hp <= ORCUS_HP && attacking).then(|| ready(ORCUS)),
-            (hp <= REPAIR_BOT_HP && hurt).then(|| tech(world, s, PvpTech::BattleRepairBot)),
-            shield_spent.then(|| tech(world, s, PvpTech::BackupShields)),
             (hp <= LEECH_HP && attacking).then(|| tech(world, s, PvpTech::EnergyLeech)),
             (s.use_ship_ability && hp <= ABILITY_HP).then(|| ready(SPECTRUM)),
+            fortify.then(|| ready(FORTIFY)),
             emp.then(|| ready(EMP)),
         ]
         .into_iter()
@@ -916,28 +1447,139 @@ impl PvpDefense {
             }
             return;
         }
-        let offence = [
-            PvpTech::PrecisionTargeter,
-            PvpTech::ChainImpulse,
-            PvpTech::ExplosiveChargingBlob,
-        ];
-        let next = if s.use_smb && away <= SMB_RANGE && world.ready(SMB) {
-            Some(SMB)
-        } else if attacking && away <= LASER_RANGE {
-            (offence.into_iter()).find_map(|t| tech(world, s, t))
-        } else {
-            None
-        };
-        if let Some(item) = next {
-            orders.use_items.push(item.to_owned());
+        if s.use_smb && away <= SMB_RANGE && world.ready(SMB) {
+            orders.use_items.push(SMB.to_owned());
             self.item_at = Some(now);
         }
-        if attacking && world.ready(PLD8) && due(self.pld_at, PLD_GAP, now) {
+        if attacking
+            && allowed(&s.rockets, PLD8)
+            && world.ready(PLD8)
+            && due(self.pld_at, PLD_GAP, now)
+        {
             orders.use_items.push(PLD8.to_owned());
             self.pld_at = Some(now);
         }
     }
 
+    /// A flee by the attacker count is coming: Flee at this many attackers reached within 1500.
+    fn flee_likely(&self, world: &World, hero: &Hero, s: &PvpDefenseSettings, now: Ms) -> bool {
+        s.flee_at_attackers > 0
+            && self.attackers(world, hero, ATTACKER_RANGE, now).count()
+                >= s.flee_at_attackers as usize
+    }
+
+    /// The nearest enemy player or attacker.
+    fn nearest_hostile(&self, world: &World, hero: &Hero, now: Ms) -> f64 {
+        let here = hero.motion.at(now);
+        (world.ships.values())
+            .filter(|o| {
+                !o.npc
+                    && (o.kind(hero.faction) == ShipKind::Enemy
+                        || self.hit_by.contains(&o.user_id)
+                        || o.fires_at(hero.user_id))
+            })
+            .map(|o| distance(here, o.motion.at(now)))
+            .fold(f64::MAX, f64::min)
+    }
+
+    /// A tech or special ammo the lists allow, ready and not asked for in the last 500 ms.
+    fn fire(
+        &mut self,
+        world: &World,
+        s: &PvpDefenseSettings,
+        item: &'static str,
+        now: Ms,
+        orders: &mut Orders,
+    ) -> bool {
+        let listed = if item.starts_with("ammunition_") {
+            allowed(&s.rockets, item)
+        } else {
+            true
+        };
+        if !listed || !world.ready(item) || !due(self.asked.get(item).copied(), TECH_GAP, now) {
+            return false;
+        }
+        self.asked.insert(item, now);
+        orders.use_items.push(item.to_owned());
+        true
+    }
+
+    /// The first ready item of a ticked tech.
+    fn fire_tech(
+        &mut self,
+        world: &World,
+        s: &PvpDefenseSettings,
+        which: PvpTech,
+        now: Ms,
+        orders: &mut Orders,
+    ) -> bool {
+        s.techs.contains(&which)
+            && (tech_items(which).iter()).any(|item| self.fire(world, s, item, now, orders))
+    }
+
+    /// The techs and special rockets, each when it should go: Shield Backup with our shield at
+    /// 15% under fire, Battle Repair Bot at half HP under fire, the Anti-mine Transmitter with an
+    /// enemy damage mine within 400 (not under the Insta-shield), Speed Burst or Burning Trail
+    /// fleeing a chaser within 700; then, attacking, Precision Targeter, and within 600 Chain
+    /// Impulse, the blob, K-300M, SP-100X (SR-5 within 525 against a shielded target while ours
+    /// is low), R-IC3 within 800 on a runner or a target at 35% HP.
+    #[allow(clippy::too_many_arguments)]
+    fn techs(
+        &mut self,
+        world: &World,
+        hero: &Hero,
+        s: &PvpDefenseSettings,
+        id: i32,
+        fleeing: bool,
+        now: Ms,
+        orders: &mut Orders,
+    ) {
+        let Some(foe) = world.ships.get(&id) else {
+            return;
+        };
+        let here = hero.motion.at(now);
+        let away = distance(here, foe.motion.at(now));
+        let hit = self.hp.fell(now, HURT) || self.shield.fell(now, HURT);
+        let running = (self.target_dist).is_some_and(|was| away > was + 20.0) && away > RUNNER;
+        self.target_dist = Some(away);
+        if hero.shield_share() <= BACKUP_SHIELD && hit {
+            self.fire_tech(world, s, PvpTech::BackupShields, now, orders);
+        }
+        if hero.hull_share() <= REPAIR_BOT_HP && hit {
+            self.fire_tech(world, s, PvpTech::BattleRepairBot, now, orders);
+        }
+        if !world.hero_has(effect::INVINCIBILITY)
+            && self.enemy_mine(world, here, true) <= ANTI_MINE_RANGE
+        {
+            self.fire_tech(world, s, PvpTech::AntiMineTransmitter, now, orders);
+        }
+        if fleeing && away <= CHASER_RANGE {
+            self.fire_tech(world, s, PvpTech::SpeedBurst, now, orders);
+            self.fire_tech(world, s, PvpTech::BurningTrail, now, orders);
+        }
+        if fleeing || world.attacking != Some(id) {
+            return;
+        }
+        self.fire_tech(world, s, PvpTech::PrecisionTargeter, now, orders);
+        if away <= LASER_RANGE {
+            self.fire_tech(world, s, PvpTech::ChainImpulse, now, orders);
+            self.fire_tech(world, s, PvpTech::ExplosiveChargingBlob, now, orders);
+            self.fire(world, s, K300M, now, orders);
+            self.fire(world, s, SP100X, now, orders);
+            let foe_shield = foe
+                .shield
+                .map_or(0.0, |(sh, max)| ratio(sh.into(), max.max(sh).into()));
+            if away <= SR5_RANGE
+                && foe_shield > SR5_ENEMY_SHIELD
+                && hero.shield_share() < SR5_OWN_SHIELD
+            {
+                self.fire(world, s, SR5, now, orders);
+            }
+        }
+        if (running || foe.hull_share() <= RIC_ENEMY_HP) && away <= RIC_RANGE {
+            self.fire(world, s, RIC3, now, orders);
+        }
+    }
     /// The P.E.T., every 5 s: HP-Link at 75% HP, else Guard.
     fn pet(&mut self, s: &PvpDefenseSettings, hp: f64, now: Ms) {
         if !due(self.pet_at, PET_GAP, now) {
@@ -1012,9 +1654,11 @@ impl PvpDefense {
     }
 
     /// Where to flee to (and whether it's a portal): through the portal toward home, else the one
-    /// leading away from the chaser; on our own X-1 and X-8 the base when it's near or nearer
-    /// than the portal. `None`: straight away.
+    /// leading away from the chaser, never back where attackers were left nor where we came
+    /// from while another will do; on our own X-1 and X-8 the base when it's near or nearer than
+    /// the portal. `None`: straight away.
     fn escape(
+        &self,
         world: &World,
         hero: &Hero,
         chaser: Option<(i32, i32)>,
@@ -1026,12 +1670,16 @@ impl PvpDefense {
         let home = company::home_map(hero.faction);
         let jumps = |from| home.and_then(|home| atlas.jumps_through(from, home, |_| true));
         let gates: Vec<Gate> = (safety::escape_portals(world).into_iter())
-            .map(|at| Gate {
-                at,
-                toward_home: (atlas.leads_to(map, at.0, at.1))
-                    .and_then(jumps)
-                    .zip(jumps(map))
-                    .is_some_and(|(there, here)| there < here),
+            .map(|at| {
+                let to = atlas.leads_to(map, at.0, at.1);
+                Gate {
+                    at,
+                    toward_home: (to.and_then(jumps))
+                        .zip(jumps(map))
+                        .is_some_and(|(there, here)| there < here),
+                    hostile: to.is_some_and(|to| self.hostile_maps.contains(&to)),
+                    came_from: to.is_some() && to == self.came_from,
+                }
             })
             .collect();
         let portal = pick_gate(&gates, here, chaser).map(|g| g.at);
@@ -1046,11 +1694,13 @@ impl PvpDefense {
         base.map(|b| (b, false)).or(portal.map(|p| (p, true)))
     }
 
-    /// Fleeing: in the flee config and WHEEL, a mine every 4 s, Speed Burst and Burning Trail
-    /// with the chaser near. Away: 1000 straight off the attacker every 500 ms, over once nobody
-    /// targets the hero, it is 1500 away or after 15 s. Portal: to the portal and through it
-    /// (over on the other side), or to the base (over once nobody targets the hero), given up
-    /// after a minute.
+    /// Fleeing: in the flee config and WHEEL, a mine every 4 s, the techs (Speed Burst and
+    /// Burning Trail with the chaser near). Away: 1000 straight off the attacker every 500 ms,
+    /// over once nobody targets the hero, it is 1500 away or after 15 s. Portal: to the portal,
+    /// jumping within 500 and (Keep flying through the portal while jumping) flying on 1500 past
+    /// it away from the chaser while the jump charges, else circling it; over on the other side
+    /// (the map left hostile when an attacker was within 2000). The base: over once nobody
+    /// targets the hero. Either given up after a minute.
     fn fleeing(
         &mut self,
         world: &World,
@@ -1063,32 +1713,49 @@ impl PvpDefense {
         let Some(flee) = &self.flee else { return false };
         let (since, from, jumped_at, to) = (flee.since, flee.map, flee.jumped_at, flee.to);
         if world.map_id != from {
+            if let Some(from) = from {
+                if self.hostile_near {
+                    tracing::info!("pvp defense: attackers left on {from}, not going back");
+                    self.hostile_maps.insert(from);
+                }
+                self.came_from = Some(from);
+            }
             self.stand_down("fled through the portal", Some((s, now)));
             return self.hold.is_some();
         }
+        let here = hero.motion.at(now);
+        self.hostile_near = (world.ships.values()).any(|o| {
+            enemy(o, hero, &self.ignored, now) && distance(here, o.motion.at(now)) <= TARGET_RANGE
+        });
         if self.mine_at.is_none_or(|at| now > at + MINE_GAP) {
             if let Some(mine) = flee_mine(world, s) {
-                orders.use_items.push(mine.to_owned());
+                self.drop_mine(mine, here, now, orders);
             }
             self.mine_at = Some(now);
         }
-        let here = hero.motion.at(now);
         let chaser = (self.attacker.and_then(|id| world.ships.get(&id))).map(|s| s.motion.at(now));
         let away = chaser.map_or(9999.0, |there| distance(here, there));
-        if away <= CHASER_RANGE && due(self.item_at, ITEM_GAP, now) {
-            let speed = [PvpTech::SpeedBurst, PvpTech::BurningTrail];
-            if let Some(item) = speed.into_iter().find_map(|t| tech(world, s, t)) {
-                orders.use_items.push(item.to_owned());
-                self.item_at = Some(now);
-            }
+        if let Some(id) = self.attacker {
+            self.techs(world, hero, s, id, true, now, orders);
         }
+        let config = match world.config {
+            Some(c) if c != s.flee_mode.config => {
+                let refused = self.guard(world, hero, s, s.flee_mode.config, c, true, now);
+                if refused.is_some() {
+                    c
+                } else {
+                    s.flee_mode.config
+                }
+            }
+            _ => s.flee_mode.config,
+        };
         orders.mode = Some(ShipMode {
-            config: s.flee_mode.config,
+            config,
             formation: Some(Formation::Wheel),
         });
         let to = to.unwrap_or_else(|| {
             let to = (s.escape_method == EscapeMethod::Portal)
-                .then(|| Self::escape(world, hero, chaser, now))
+                .then(|| self.escape(world, hero, chaser, now))
                 .flatten();
             if let Some(flee) = &mut self.flee {
                 flee.to = Some(to);
@@ -1097,8 +1764,22 @@ impl PvpDefense {
         });
         let why = match to {
             Some((portal, true)) => {
-                orders.move_to = Some(portal);
-                if distance(here, portal) <= JUMP_RANGE && due(jumped_at, JUMP_RETRY, now) {
+                let near = distance(here, portal);
+                let charging = !due(jumped_at, JUMP_CHARGE, now);
+                orders.move_to = Some(if s.run_through_portal && charging {
+                    // On past it, away from the chaser (else on the way we came).
+                    along(portal, chaser.unwrap_or(here), -RUN_THROUGH)
+                } else if near > PORTAL_CIRCLE {
+                    portal
+                } else {
+                    let (dx, dy) = (f64::from(here.0 - portal.0), f64::from(here.1 - portal.1));
+                    let angle = dy.atan2(dx) + 1.0;
+                    (
+                        portal.0 + (angle.cos() * PORTAL_CIRCLE) as i32,
+                        portal.1 + (angle.sin() * PORTAL_CIRCLE) as i32,
+                    )
+                });
+                if near <= JUMP_RANGE && due(jumped_at, JUMP_RETRY, now) {
                     orders.jump = true;
                     if let Some(flee) = &mut self.flee {
                         flee.jumped_at = Some(now);
@@ -1181,7 +1862,7 @@ impl PvpDefense {
             HoldStep::Resume => {
                 let id = back.unwrap_or_default();
                 tracing::info!("pvp defense: {id} came back, resuming the fight");
-                self.activate(id, now);
+                self.activate(id, now, false);
                 false
             }
             HoldStep::Release => {
@@ -1438,11 +2119,11 @@ mod tests {
         assert!(!d.tick(&world, &profile, 18_200, &mut Orders::default()));
     }
 
-    #[test]
-    fn flees_through_the_portal_toward_home() {
+    /// The hero low on 1-3, a gate home at (2000, 11 500) and a nearer one away from it, an enemy
+    /// 500 off firing.
+    fn portal_world() -> World {
         use crate::game::testing::{gate, hero, spawn, with_hero};
         use orbiter_protocol::{ShipCreateCommand, ShipInitializationCommand};
-        // MMO on 1-3: the gate to 1-2 leads home, the nearer one to 1-4 doesn't.
         let mut world = with_hero(ShipInitializationCommand {
             x: 16_000,
             y: 11_000,
@@ -1465,14 +2146,20 @@ mod tests {
             },
         );
         world.ships.get_mut(&2).unwrap().laser_target = Some(1);
+        world
+    }
+
+    #[test]
+    fn flees_through_the_portal_toward_home() {
+        let mut world = portal_world();
         let profile = on();
         let mut d = PvpDefense::default();
         let mut orders = Orders::default();
         assert!(d.tick(&world, &profile, 0, &mut orders));
         assert_eq!(orders.move_to, Some((2000, 11_500)));
         assert!(!orders.jump);
-        // At the portal: through it.
-        world.hero.as_mut().unwrap().motion = crate::game::world::Motion::still(2050, 11_500);
+        // Within 500 of the portal: through it.
+        world.hero.as_mut().unwrap().motion = crate::game::world::Motion::still(2450, 11_500);
         let mut orders = Orders::default();
         assert!(d.tick(&world, &profile, 500, &mut orders));
         assert!(orders.jump);
@@ -1480,6 +2167,143 @@ mod tests {
         world.map_id = Some(2);
         assert!(!d.tick(&world, &profile, 4000, &mut Orders::default()));
         assert!(!d.active());
+    }
+
+    #[test]
+    fn flies_on_past_the_portal_while_the_jump_charges() {
+        let run = |through: bool| {
+            let mut world = portal_world();
+            let mut profile = on();
+            profile.behaviours.pvp_defense.run_through_portal = through;
+            let mut d = PvpDefense::default();
+            assert!(d.tick(&world, &profile, 0, &mut Orders::default()));
+            world.hero.as_mut().unwrap().motion = crate::game::world::Motion::still(2050, 11_500);
+            let mut orders = Orders::default();
+            assert!(d.tick(&world, &profile, 500, &mut orders));
+            assert!(orders.jump);
+            let mut orders = Orders::default();
+            assert!(d.tick(&world, &profile, 1000, &mut orders));
+            orders.move_to.unwrap()
+        };
+        // On: 1500 past it, away from the chaser (east of it).
+        let (x, _) = run(true);
+        assert!((400..=600).contains(&x), "{x}");
+        // Off: circling it.
+        let at = run(false);
+        assert!(distance(at, (2000, 11_500)) <= 151.0, "{at:?}");
+    }
+
+    #[test]
+    fn holds_fire_on_a_redirect_or_shoots_another_attacker() {
+        let mut world = world_with(&[(2, 1500, "ship_goliath", 2), (4, 1800, "ship_goliath", 2)]);
+        world.ships.get_mut(&2).unwrap().laser_target = Some(1);
+        world.ships.get_mut(&4).unwrap().laser_target = Some(1);
+        world.ships.get_mut(&4).unwrap().hull = Some((90, 100));
+        world.ships.get_mut(&2).unwrap().hull = Some((40, 100));
+        let mut profile = on();
+        profile.behaviours.pvp_defense.style = DefenseStyle::Fight;
+        let mut d = PvpDefense::default();
+        let mut orders = Orders::default();
+        assert!(d.tick(&world, &profile, 0, &mut orders));
+        assert_eq!(d.attacker, Some(2));
+        assert!(!orders.stop_firing);
+        // 2 redirects: 4 instead.
+        world.effects.insert(2, [81].into());
+        let mut orders = Orders::default();
+        assert!(d.tick(&world, &profile, 100, &mut orders));
+        assert_eq!(d.attacker, Some(4));
+        assert!(!orders.stop_firing);
+        // 4 gone: no fire until it ends.
+        world.ships.remove(&4);
+        let mut orders = Orders::default();
+        assert!(d.tick(&world, &profile, 1200, &mut orders));
+        assert_eq!(d.attacker, Some(2));
+        assert!(orders.stop_firing);
+        world.effects.remove(&2);
+        let mut orders = Orders::default();
+        assert!(d.tick(&world, &profile, 1300, &mut orders));
+        assert!(!orders.stop_firing);
+        // Off: fired at all the same.
+        profile.behaviours.pvp_defense.hold_fire_on_redirect = false;
+        world.effects.insert(2, [81].into());
+        let mut orders = Orders::default();
+        assert!(d.tick(&world, &profile, 2500, &mut orders));
+        assert!(!orders.stop_firing);
+    }
+
+    #[test]
+    fn the_ammo_row_follows_the_lists() {
+        let mut world = world_with(&[(2, 1500, "ship_goliath", 2)]);
+        give(&mut world, RSB, 100);
+        give(&mut world, IDB, 1500);
+        give(&mut world, RB, 5000);
+        give(&mut world, UCB, 10_000);
+        give(&mut world, "ammunition_laser_sab-50", 10_000);
+        let mut s = PvpDefenseSettings::default();
+        let foe = world.ships.get(&2).cloned().map(|mut f| {
+            f.shield = Some((50, 100));
+            f
+        });
+        let pick = |world: &World, s: &PvpDefenseSettings, own| laser(world, s, own, foe.as_ref());
+        // Too few RSB: IDB-125 while 1000 are left, then RB-214, then x4.
+        assert_eq!(pick(&world, &s, 1.0).as_deref(), Some(IDB));
+        world.menu.get_mut(IDB).unwrap().count = 900;
+        assert_eq!(pick(&world, &s, 1.0).as_deref(), Some(RB));
+        world.menu.get_mut(RB).unwrap().count = 1000;
+        assert_eq!(pick(&world, &s, 1.0).as_deref(), Some(UCB));
+        // RSB once 200 are left.
+        world.menu.get_mut(RSB).unwrap().count = 500;
+        assert_eq!(pick(&world, &s, 1.0).as_deref(), Some(RSB));
+        // Use SAB: our shield below half, theirs at a tenth or more.
+        s.use_rsb = false;
+        s.use_sab = true;
+        assert_eq!(
+            pick(&world, &s, 0.3).as_deref(),
+            Some("ammunition_laser_sab-50")
+        );
+        assert_eq!(pick(&world, &s, 0.6).as_deref(), Some(UCB));
+        // Not allowed: the best allowed one we have; none ticked, the loaded one stays.
+        s.laser_ammo.retain(|a| a != UCB);
+        assert_eq!(pick(&world, &s, 0.6).as_deref(), Some(IDB));
+        s.laser_ammo.clear();
+        assert_eq!(pick(&world, &s, 0.6), None);
+        // DCR-250 and the damage rocket in turn every 5 s.
+        world.ships.get_mut(&2).unwrap().laser_target = Some(1);
+        give(&mut world, DCR, 100);
+        give(&mut world, DAMAGE_ROCKETS[0], 100);
+        let mut profile = on();
+        profile.behaviours.pvp_defense.style = DefenseStyle::Fight;
+        let mut d = PvpDefense::default();
+        assert!(d.tick(&world, &profile, 0, &mut Orders::default()));
+        assert_eq!(d.rocket, Some((true, 0)));
+        assert!(d.tick(&world, &profile, 5000, &mut Orders::default()));
+        assert_eq!(d.rocket, Some((true, 0)));
+        assert!(d.tick(&world, &profile, 5100, &mut Orders::default()));
+        assert_eq!(d.rocket, Some((false, 5100)));
+        assert!(d.tick(&world, &profile, 10_200, &mut Orders::default()));
+        assert_eq!(d.rocket, Some((true, 10_200)));
+    }
+
+    #[test]
+    fn fortifies_only_with_nobody_close() {
+        let fortified = |x: i32, use_fortify: bool| {
+            let mut world = world_with(&[(2, x, "ship_goliath", 2)]);
+            world.ships.get_mut(&2).unwrap().laser_target = Some(1);
+            give(&mut world, FORTIFY, 1);
+            let mut profile = on();
+            profile.behaviours.pvp_defense.style = DefenseStyle::Fight;
+            profile.behaviours.pvp_defense.use_fortify = use_fortify;
+            let mut d = PvpDefense::default();
+            assert!(d.tick(&world, &profile, 0, &mut Orders::default()));
+            world.hero.as_mut().unwrap().hitpoints = 500;
+            let mut orders = Orders::default();
+            assert!(d.tick(&world, &profile, 1000, &mut orders));
+            orders.use_items.iter().any(|i| i == FORTIFY)
+        };
+        // 800 off: rooted; 600 off, or Use Fortify off: not.
+        assert!(fortified(1800, true));
+        assert!(!fortified(1600, true));
+        assert!(!fortified(1800, false));
     }
 
     #[test]
