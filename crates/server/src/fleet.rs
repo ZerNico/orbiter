@@ -24,6 +24,7 @@ use crate::api::{
 };
 use crate::captcha::{self, Captcha, ManualSolver};
 use crate::clock::unix_ms;
+use crate::game::modules::{collect, npc_killer};
 use crate::game::{self, Problem};
 use crate::login::{self, Dosid, GameSession};
 use crate::nana::{self, NanaSettings};
@@ -1881,20 +1882,23 @@ impl Fleet {
     }
 
     /// A box type met in the game: every profile's box table gets a row for it, so it can be
-    /// chosen. Not collected until it is.
+    /// chosen. Not collected until it is; a row with no wait takes the bundled table's.
     fn saw_box_type(&self, kind: &str) {
         let mut state = self.state.lock().unwrap();
         if kind.is_empty()
-            || state
-                .profiles
-                .values()
-                .all(|p| p.collect.boxes.contains_key(kind))
+            || state.profiles.values().all(|p| {
+                (p.collect.boxes.get(kind))
+                    .is_some_and(|row| collect::unseeded_wait(kind, row.wait_ms).is_none())
+            })
         {
             return;
         }
         let mut profiles = state.profiles.clone();
         for profile in profiles.values_mut() {
-            profile.collect.boxes.entry(kind.to_owned()).or_default();
+            let row = profile.collect.boxes.entry(kind.to_owned()).or_default();
+            if let Some(wait) = collect::unseeded_wait(kind, row.wait_ms) {
+                row.wait_ms = wait;
+            }
         }
         // Not fatal: the row comes again with the next box of the kind.
         let _ = self.save_profiles(&mut state, profiles);
@@ -1902,13 +1906,15 @@ impl Fleet {
 
     /// An NPC seen: a row for it in every profile's NPC table (numbered variants share one,
     /// see [`game::modules::npc_key`]). On `map`, it's noted on the row, for the table's map
-    /// filter.
+    /// filter; a row still at the generic radius takes the bundled table's.
     fn saw_npc(&self, name: &str, map: Option<u32>) {
         let key = game::modules::npc_key(name);
         let mut state = self.state.lock().unwrap();
         let known = |p: &Profile| {
-            (p.npc_killer.npcs.get(&key))
-                .is_some_and(|row| map.is_none_or(|m| row.maps.contains(&m)))
+            (p.npc_killer.npcs.get(&key)).is_some_and(|row| {
+                map.is_none_or(|m| row.maps.contains(&m))
+                    && npc_killer::unseeded_radius(&key, row.radius).is_none()
+            })
         };
         if key.is_empty() || state.profiles.values().all(known) {
             return;
@@ -1916,6 +1922,9 @@ impl Fleet {
         let mut profiles = state.profiles.clone();
         for profile in profiles.values_mut() {
             let row = profile.npc_killer.npcs.entry(key.clone()).or_default();
+            if let Some(radius) = npc_killer::unseeded_radius(&key, row.radius) {
+                row.radius = radius;
+            }
             if let Some(map) = map
                 && let Err(at) = row.maps.binary_search(&map)
             {
@@ -3546,6 +3555,29 @@ mod tests {
         assert_eq!(names(&fleet), ["main"]);
         assert_eq!(fleet.state.lock().unwrap().profiles["main"], wide);
         assert_eq!(view(&fleet, &id).profile, "main");
+    }
+
+    #[tokio::test]
+    async fn a_seen_npc_takes_the_bundled_radius_and_a_seen_box_its_wait() {
+        let dir = TestDir::new();
+        let fleet = fleet_at(&dir).await;
+        // A row's radius is the bundled table's (the bundled NPC table), and the
+        // numbered variant shares its row; a box type takes its wait the same way.
+        fleet.saw_npc("-=[ Devolarium ]=- 7", Some(7));
+        fleet.saw_box_type("PIRATE_BOOTY");
+        let state = fleet.state.lock().unwrap();
+        let profile = &state.profiles[DEFAULT_PROFILE];
+        let row = &profile.npc_killer.npcs["-=[ Devolarium ]=- *"];
+        assert_eq!((row.radius, row.maps.clone()), (536, vec![7]));
+        assert_eq!(profile.collect.boxes["PIRATE_BOOTY"].wait_ms, 5500);
+        drop(state);
+        // A box type the table doesn't know keeps the default (none).
+        fleet.saw_box_type("BONUS_BOX");
+        let state = fleet.state.lock().unwrap();
+        assert_eq!(
+            state.profiles[DEFAULT_PROFILE].collect.boxes["BONUS_BOX"].wait_ms,
+            0
+        );
     }
 
     #[tokio::test]
