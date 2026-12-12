@@ -15,7 +15,11 @@ gates: { [key in string]: GateRow },
 /**
  * The enabled gates spun and placed, highest priority first.
  */
-spin: GateSpinSettings, collectBoxes: boolean, 
+spin: GateSpinSettings, 
+/**
+ * Only the gates Kronos still needs finished are spun, until it's complete.
+ */
+spinForKronos: boolean, collectBoxes: boolean, 
 /**
  * Collect what's left before taking the next wave's portal.
  */

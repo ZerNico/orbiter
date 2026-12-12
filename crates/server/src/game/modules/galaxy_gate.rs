@@ -165,10 +165,17 @@ fn jumped_out(world: &World, gate: &Abg, row: &GateRow) -> bool {
             .is_some_and(|i| i32::from(i.wave) >= row.jump_out_wave)
 }
 
-/// The enabled gates the spinner builds, highest priority first (Kronos can't be spun).
-fn to_spin(profile: &Profile) -> Vec<&'static str> {
+/// The enabled gates the spinner builds, highest priority first (Kronos can't be spun). Spinning
+/// for Kronos, while it's known to be short: only those it still needs finished.
+fn to_spin(world: &World, profile: &Profile, for_kronos: bool) -> Vec<&'static str> {
+    let kronos = for_kronos.then(|| world.gg.kronos_short()).flatten();
     let mut gates: Vec<_> = (GATES.iter())
         .filter(|g| g.gate.key != "kronos")
+        .filter(|g| {
+            kronos
+                .as_ref()
+                .is_none_or(|short| short.contains(&g.gate.key))
+        })
         .map(|g| (g, row(profile, g)))
         .filter(|(_, r)| r.enabled)
         .collect();
@@ -185,6 +192,8 @@ pub struct GalaxyGates {
     /// Outside with no gate to run.
     idle: bool,
     spinner: GateSpinner,
+    /// Spinning for Kronos, and it needs none of the enabled gates.
+    kronos_done: bool,
 }
 
 impl GalaxyGates {
@@ -241,7 +250,11 @@ impl GateKind for GalaxyGates {
             self.info_asked = Some(now);
             orders.gg = Some(GgOrder::Info);
         }
-        let spin = to_spin(profile);
+        let for_kronos = profile.galaxy_gate.spin_for_kronos;
+        let spin = to_spin(world, profile, for_kronos);
+        // Spinning for Kronos with its parts done for every enabled gate: nothing spun.
+        self.kronos_done =
+            for_kronos && spin.is_empty() && !to_spin(world, profile, false).is_empty();
         (self.spinner).tick(world, &profile.galaxy_gate.spin, &spin, now, orders);
         self.idle = gate_of(world.map_id).is_none() && pick(world, profile).is_none();
         self.idle
@@ -249,6 +262,7 @@ impl GateKind for GalaxyGates {
 
     fn status(&self) -> Option<String> {
         self.idle.then(|| match self.spinner.status() {
+            _ if self.kronos_done => "No gate ready, Kronos needs none of the enabled gates".into(),
             Some(spinning) => format!("No gate ready, spinning: {spinning}"),
             None => "No gate enabled".into(),
         })
@@ -449,7 +463,10 @@ mod tests {
             ..GateRow::default()
         };
         profile.galaxy_gate.gates.insert("kronos".into(), kronos);
-        assert_eq!(to_spin(&profile), ["kappa", "alpha"]);
+        assert_eq!(
+            to_spin(&World::default(), &profile, false),
+            ["kappa", "alpha"]
+        );
         let mut world = world(1);
         world.hero.as_mut().unwrap().uridium = 2_000_000;
         world.gg.gates.get_mut("alpha").unwrap().lives = 0;
@@ -477,6 +494,62 @@ mod tests {
         let mut orders = Orders::default();
         gate.tick(&world, &profile, 9000, &mut orders);
         assert_eq!(orders.gg, None);
+    }
+
+    #[test]
+    fn spinning_for_kronos_only_the_gates_it_still_needs_are_spun() {
+        use crate::game::world::{GgProgress, progress_gate};
+        let mut profile = profile();
+        for (gate, priority) in [("delta", 20), ("kappa", 50), ("lambda", 60)] {
+            let row = GateRow {
+                enabled: true,
+                priority,
+                ..GateRow::default()
+            };
+            profile.galaxy_gate.gates.insert(gate.into(), row);
+        }
+        let all = ["delta", "kappa", "lambda", "alpha"];
+        let mut world = World::default();
+        // Not known yet: as without it.
+        assert_eq!(to_spin(&world, &profile, true), all);
+        let progress = [
+            ("alpha", 4, 4),
+            ("beta", 3, 3),
+            ("gamma", 1, 1),
+            ("delta", 1, 1),
+            ("epsilon", 0, 4),
+            ("zeta", 0, 1),
+            ("kappa", 1, 2),
+            ("lambda", 2, 5),
+        ]
+        .map(|(name, current, total)| GgProgress {
+            name: name.into(),
+            gate: progress_gate(name),
+            current,
+            total,
+        });
+        let kronos = GgGate {
+            id: 12,
+            parts: 12,
+            total: 21,
+            progress: progress.to_vec(),
+            ..GgGate::default()
+        };
+        world.gg.gates.insert("kronos".into(), kronos);
+        // Alpha and Delta done for Kronos: Kappa, then Lambda.
+        assert_eq!(to_spin(&world, &profile, true), ["kappa", "lambda"]);
+        assert_eq!(to_spin(&world, &profile, false), all);
+        // Kappa and Lambda done too: none of the enabled gates.
+        let kronos = world.gg.gates.get_mut("kronos").unwrap();
+        for p in &mut kronos.progress {
+            if matches!(p.gate, Some("kappa" | "lambda")) {
+                p.current = p.total;
+            }
+        }
+        assert!(to_spin(&world, &profile, true).is_empty());
+        // Built: spun as usual again.
+        world.gg.gates.get_mut("kronos").unwrap().parts = 21;
+        assert_eq!(to_spin(&world, &profile, true), all);
     }
 
     #[test]

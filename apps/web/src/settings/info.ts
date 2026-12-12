@@ -177,6 +177,8 @@ export const INFO = {
   "gateSpin.x5UntilPercent":
     "Use x5 batches while the gate is below this completion; single spins after",
   "gateSpin.waitMs": "Delay between spin requests",
+  "galaxyGate.spinForKronos":
+    "Kronos is built from finished gates (4 Alpha, 3 Beta, 1 Gamma, 1 Delta, 4 Epsilon, 1 Zeta, 2 Kappa, 5 Lambda). On, only the enabled gates Kronos still needs are spun, in priority order. Once Kronos is complete, or before its progress is known, all enabled gates are spun",
   "galaxyGate.collectBeforeJump":
     "Needs Collect boxes. Once the next-wave portal is up, collect every box left on the map before jumping, one box at a time until it is collected or given up. Off: jump as soon as the portal is up and leave the boxes",
   "galaxyGate.dragTopLeft":

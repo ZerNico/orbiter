@@ -3,11 +3,11 @@
 use orbiter_protocol::Message;
 
 use super::parts::{
-    age, cards, choice, coin, credits, fill, gate_icon, go, have, initials, loading, menu, plain,
-    primary, table, toggle, uridium,
+    age, cards, chip, choice, coin, credits, fill, gate_icon, go, have, initials, loading, menu,
+    plain, primary, table, toggle, uridium,
 };
 use crate::api::Look;
-use crate::api::{Cell, GatesAction, Item, Kpi, Section, Timer, Tone, WindowPage};
+use crate::api::{Cell, Chip, GatesAction, Item, Kpi, Line, Section, Timer, Tone, WindowPage};
 use crate::game::behaviours::dispatch::DispatchOrder;
 use crate::game::behaviours::gate_dispatch::GateOrder;
 use crate::game::bot::Orders;
@@ -140,6 +140,19 @@ pub(super) fn galaxy_gates(page: &mut WindowPage, world: &World, now: Ms) {
         .push(Kpi::new("Spins", world.gg.spins.to_string()).sub("this session"));
     page.kpis
         .push(Kpi::new("Gates done", world.gg.completed.to_string()));
+    let days: Vec<Chip> = [
+        (world.gg.gate_day, "Galaxy Gate day"),
+        (world.gg.bonus_day, "Bonus rewards day"),
+    ]
+    .into_iter()
+    .filter(|(on, _)| *on)
+    .map(|(_, day)| chip(day, Tone::Ok))
+    .collect();
+    page.kpis.push(Kpi {
+        value: days.is_empty().then(|| "–".into()),
+        chips: days,
+        ..Kpi::new("Today", "")
+    });
     let amounts: Vec<i64> = if world.gg.amounts.is_empty() {
         vec![1, 5, 10, 100]
     } else {
@@ -191,6 +204,16 @@ pub(super) fn galaxy_gates(page: &mut WindowPage, world: &World, now: Ms) {
             });
             if g.lives > 0 {
                 it.meta.push(("Lives".into(), g.lives.to_string()));
+            }
+            // Kronos: the gates finished for its parts.
+            if gate == "kronos" {
+                it.lines = (g.progress.iter())
+                    .map(|p| Line {
+                        label: p.gate.map_or_else(|| p.name.clone(), capital),
+                        fill: Some(fill(p.current, p.total, Tone::Run)),
+                        ..Line::default()
+                    })
+                    .collect();
             }
             if complete {
                 it = it.tone(Tone::Ok).chip("Complete", Tone::Ok).act(go(
@@ -441,6 +464,36 @@ mod tests {
             icons(GameWindow::GateDispatch),
             [Some("gate/4".to_owned()), None]
         );
+    }
+
+    #[test]
+    fn kronos_shows_its_gates_and_the_page_the_days() {
+        use crate::game::world::{GgGate, GgProgress};
+        let mut world = World::default();
+        let entry = |name: &str, gate, current| GgProgress {
+            name: name.into(),
+            gate,
+            current,
+            total: 4,
+        };
+        let kronos = GgGate {
+            id: 12,
+            progress: vec![entry("alpha", Some("alpha"), 2), entry("odd", None, 4)],
+            ..Default::default()
+        };
+        world.gg.gates.insert("kronos".into(), kronos);
+        let v = view(GameWindow::GalaxyGates, &world, None, &context(), 0);
+        let today = v.page.kpis.iter().find(|k| k.label == "Today").unwrap();
+        assert_eq!(today.value.as_deref(), Some("–"));
+        let s = v.page.sections.iter().find(|s| s.title == "Gates").unwrap();
+        let lines: Vec<_> = (s.items[0].lines.iter())
+            .map(|l| (l.label.as_str(), l.fill.as_ref().unwrap().tone))
+            .collect();
+        assert_eq!(lines, [("Alpha", Tone::Run), ("odd", Tone::Ok)]);
+        world.gg.bonus_day = true;
+        let v = view(GameWindow::GalaxyGates, &world, None, &context(), 0);
+        let today = v.page.kpis.iter().find(|k| k.label == "Today").unwrap();
+        assert_eq!(today.chips[0].text, "Bonus rewards day");
     }
 
     #[test]

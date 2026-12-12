@@ -81,6 +81,7 @@ impl World {
                 self.gg.sale = info.spinOnSale;
                 self.gg.spin_cost = i64::from(info.energy_cost.max(0));
                 self.gg.free = info.samples;
+                (self.gg.gate_day, self.gg.bonus_day) = (info.galaxyGateDay, info.bonusRewardsDay);
                 let amounts: BTreeSet<i64> = (info.spinAmounts.iter())
                     .filter(|&&n| n > 0)
                     .map(|&n| i64::from(n))
@@ -91,17 +92,24 @@ impl World {
                 let gates: BTreeMap<String, GgGate> = (info.gates.iter().flatten())
                     .filter(|g| !g.mode.is_empty())
                     .map(|g| {
-                        let total: i64 = (g.multiGateProgressModules.iter().flatten())
-                            .map(|p| i64::from(p.total.max(0)))
-                            .sum();
+                        let progress: Vec<GgProgress> = (g.multiGateProgressModules.iter())
+                            .flatten()
+                            .map(|p| GgProgress {
+                                name: p.name.clone(),
+                                gate: progress_gate(&p.name),
+                                current: i64::from(p.current.max(0)),
+                                total: i64::from(p.total.max(0)),
+                            })
+                            .collect();
                         let gate = GgGate {
                             id: g.id,
                             parts: i64::from(g.currPart.max(0)),
-                            total,
+                            total: progress.iter().map(|p| p.total).sum(),
                             lives: g.livesLeft.max(0),
                             multiplier: g.multiplier.max(0),
                             finished: g.state == GalaxyGateBuilderGateModuleGateState::FINISHED,
                             wave: g.currWave,
+                            progress,
                         };
                         (g.mode.clone(), gate)
                     })
@@ -312,9 +320,27 @@ pub struct Gg {
     /// The last gate completion the log said (`log_msg_gg_completed_<gate>`): its key, the map
     /// the hero was on then, and when.
     pub completed_log: Option<(String, Option<u32>, Ms)>,
+    /// Galaxy Gate day and bonus rewards day (`galaxyGateDay`, `bonusRewardsDay`).
+    pub gate_day: bool,
+    pub bonus_day: bool,
 }
 
 impl Gg {
+    /// The gates Kronos still needs finished, by key: `None` while that isn't known (no Kronos,
+    /// or none of its entries names a gate) or once it's complete (every entry full, or Kronos
+    /// built or on the map).
+    pub fn kronos_short(&self) -> Option<Vec<&'static str>> {
+        let kronos = self.gates.get("kronos")?;
+        if kronos.built("kronos") || kronos.lives > 0 {
+            return None;
+        }
+        let short: Vec<&'static str> = (kronos.progress.iter())
+            .filter(|p| p.current < p.total)
+            .filter_map(|p| p.gate)
+            .collect();
+        (!short.is_empty()).then_some(short)
+    }
+
     /// The gate with this builder id.
     fn gate_mut(&mut self, id: i8) -> Option<&mut GgGate> {
         self.gates.values_mut().find(|g| g.id == id)
@@ -358,6 +384,44 @@ pub struct GgGate {
     pub finished: bool,
     /// The wave it's on.
     pub wave: i16,
+    /// Kronos's parts by the gates finished for them (`multiGateProgressModules`).
+    pub progress: Vec<GgProgress>,
+}
+
+/// A gate Kronos takes finished, how many times of how many: its name as the server said it,
+/// and the gate's key where known.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct GgProgress {
+    pub name: String,
+    pub gate: Option<&'static str>,
+    pub current: i64,
+    pub total: i64,
+}
+
+/// The gate a Kronos progress entry names: by key (`alpha`, `GG Alpha`, `gg_alpha`), symbol
+/// (`α`) or builder id (`1`); `None` for no gate, or more than one.
+pub fn progress_gate(name: &str) -> Option<&'static str> {
+    const KEYS: [(&str, char); 8] = [
+        ("alpha", 'α'),
+        ("beta", 'β'),
+        ("gamma", 'γ'),
+        ("delta", 'δ'),
+        ("epsilon", 'ε'),
+        ("zeta", 'ζ'),
+        ("kappa", 'κ'),
+        ("lambda", 'λ'),
+    ];
+    let name = name.trim().to_lowercase();
+    if let Ok(id) = name.parse::<i8>() {
+        return KEYS.iter().map(|k| k.0).find(|&k| gg_gate(k).0 == id);
+    }
+    let mut named = (KEYS.iter())
+        .filter(|(key, symbol)| name.contains(key) || name.contains(*symbol))
+        .map(|k| k.0);
+    match (named.next(), named.next()) {
+        (Some(key), None) => Some(key),
+        _ => None,
+    }
 }
 
 impl GgGate {
@@ -593,5 +657,106 @@ impl SkylabReceipt {
         } else {
             TransportAnswer::Unclear
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use orbiter_protocol::{
+        GalaxyGateBuilderGateModule, GalaxyGateBuilderInfoCommand,
+        GalaxyGateBuilderMultiGateProgressModule,
+    };
+
+    fn entry(
+        name: &str,
+        current: i16,
+        total: i16,
+    ) -> Option<Box<GalaxyGateBuilderMultiGateProgressModule>> {
+        Some(Box::new(GalaxyGateBuilderMultiGateProgressModule {
+            current,
+            total,
+            name: name.into(),
+        }))
+    }
+
+    #[test]
+    fn kronos_keeps_its_progress_by_gate_and_the_days() {
+        let kronos = GalaxyGateBuilderGateModule {
+            id: 12,
+            mode: "kronos".into(),
+            currPart: 9,
+            multiGateProgressModules: vec![
+                entry("alpha", 4, 4),
+                entry("GG Beta", 1, 3),
+                entry("γ", 1, 1),
+                entry("4", 0, 1),
+                entry("gg_epsilon", 0, 4),
+                entry("zeta", 1, 1),
+                entry("kappa", 2, 2),
+                entry("lambda", 0, 5),
+            ],
+            ..Default::default()
+        };
+        let mut world = World::default();
+        world.apply(
+            &Message::GalaxyGateBuilderInfoCommand(GalaxyGateBuilderInfoCommand {
+                gates: vec![Some(Box::new(kronos))],
+                galaxyGateDay: true,
+                bonusRewardsDay: true,
+                ..Default::default()
+            }),
+            0,
+        );
+        assert!(world.gg.gate_day && world.gg.bonus_day);
+        let kronos = &world.gg.gates["kronos"];
+        assert_eq!(kronos.total, 21);
+        let gates: Vec<_> = kronos.progress.iter().map(|p| p.gate).collect();
+        assert_eq!(
+            gates,
+            [
+                "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "kappa", "lambda"
+            ]
+            .map(Some)
+        );
+        assert_eq!(
+            world.gg.kronos_short(),
+            Some(vec!["beta", "delta", "epsilon", "lambda"])
+        );
+    }
+
+    #[test]
+    fn a_progress_name_maps_to_one_gate_or_none() {
+        assert_eq!(progress_gate(" Lambda "), Some("lambda"));
+        assert_eq!(progress_gate("κ"), Some("kappa"));
+        assert_eq!(progress_gate("8"), Some("lambda"));
+        assert_eq!(progress_gate("kronos"), None);
+        assert_eq!(progress_gate("alpha_beta"), None);
+        assert_eq!(progress_gate("12"), None);
+    }
+
+    #[test]
+    fn kronos_complete_or_unnamed_is_not_short() {
+        let mut gg = Gg::default();
+        assert_eq!(gg.kronos_short(), None);
+        let full = GgProgress {
+            name: "alpha".into(),
+            gate: Some("alpha"),
+            current: 4,
+            total: 4,
+        };
+        let unnamed = GgProgress {
+            name: "?".into(),
+            current: 0,
+            total: 3,
+            ..GgProgress::default()
+        };
+        let kronos = GgGate {
+            total: 7,
+            progress: vec![full, unnamed],
+            ..GgGate::default()
+        };
+        gg.gates.insert("kronos".into(), kronos);
+        assert_eq!(gg.kronos_short(), None);
     }
 }

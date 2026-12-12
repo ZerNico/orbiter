@@ -1001,6 +1001,8 @@ pub struct GalaxyGateSettings {
     pub gates: BTreeMap<String, GateRow>,
     /// The enabled gates spun and placed, highest priority first.
     pub spin: GateSpinSettings,
+    /// Only the gates Kronos still needs finished are spun, until it's complete.
+    pub spin_for_kronos: bool,
     pub collect_boxes: bool,
     /// Collect what's left before taking the next wave's portal.
     pub collect_before_jump: bool,
@@ -1037,6 +1039,7 @@ impl Default for GalaxyGateSettings {
         Self {
             gates: BTreeMap::new(),
             spin: GateSpinSettings::default(),
+            spin_for_kronos: false,
             collect_boxes: true,
             collect_before_jump: true,
             drag_top_left: true,
