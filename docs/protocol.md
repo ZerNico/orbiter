@@ -21,9 +21,10 @@ official launcher does, and downloads just the files the extractor reads (about 
 pins the new spec, tests the protocol crate with it (putting the old one back if that fails),
 and checks that the server still builds; commit the spec and its `NOTICE`.
 
-The same step writes the data Orbiter bundles from the client: the NPCs' and the maps' names by id
-and the NPCs on each map (`crates/server/src/game/data/npc_names.json`, `map_names.json` and
-`npc_spawns.json`), from the `game.xml`, `maps-config.xml` and `spacemap-config.xml` in the
+The same step writes the data Orbiter bundles from the client: the NPCs' and the maps' names by id,
+the maps drawn at another scale than 1 (`scaleFactor`: half or double the normal 21000 × 13500) and
+the NPCs on each map (`crates/server/src/game/data/npc_names.json`, `map_names.json`,
+`map_scales.json` and `npc_spawns.json`), from the `game.xml`, `maps-config.xml` and `spacemap-config.xml` in the
 client's `xml_assets_all.bundle` (a Unity asset bundle; the client never
 downloads it), read by `orbiter-protocol data <client> <folder>`. Commit them too.
 `orbiter-protocol text <bundle> <name>` prints any text of a bundle, like `lib_maps`. To see what the

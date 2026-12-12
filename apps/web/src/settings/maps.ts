@@ -1,6 +1,7 @@
 // The maps the bot knows, by id: their names and sizes.
 
 import type { ZoneGrid } from "../generated/ZoneGrid";
+import scales from "../../../../crates/server/src/game/data/map_scales.json";
 
 /** As the server's `map_name`. */
 export function mapName(id: number) {
@@ -25,15 +26,11 @@ export const MAPS = [
   308,
 ].toSorted((a, b) => mapName(a).localeCompare(mapName(b)));
 
-const LARGE_MAPS = [16, 29, 91, 93, 94];
-const SMALL_MAPS = [81, 82, 201, 202, 203, 229, 401, 402, 403, 404, 415, 455];
-
-/** A map's size in map units, as the server's `map_size`: 21000 × 13500, twice that for
- * the large maps, half for the small ones. */
+/** A map's size in map units, as the server's `map_size`: 21000 × 13500 times the client's
+ * scale for the map (`map_scales.json`, from its `maps-config.xml`). */
 export function mapSize(id: number): [number, number] {
-  if (LARGE_MAPS.includes(id)) return [42000, 27000];
-  const small = SMALL_MAPS.includes(id) || (id >= 101 && id <= 121) || (id >= 494 && id <= 498);
-  return small ? [10500, 6750] : [21000, 13500];
+  const scale = (scales as Record<string, number>)[id] ?? 1;
+  return [Math.round(21000 * scale), Math.round(13500 * scale)];
 }
 
 /** The set cells as rectangles in map units, each row's run of neighbours one. */

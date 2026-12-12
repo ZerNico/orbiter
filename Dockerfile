@@ -10,6 +10,8 @@ COPY apps/desktop/package.json apps/desktop/
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile --filter @orbiter/web
 COPY apps/web apps/web
+# The map scales the zone editor shares with the server.
+COPY crates/server/src/game/data/map_scales.json crates/server/src/game/data/
 RUN pnpm -C apps/web build
 
 FROM rust:1.95-slim-trixie AS server

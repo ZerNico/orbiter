@@ -179,30 +179,25 @@ pub fn known_leads_to(map: u32, x: i32, y: i32) -> Option<u32> {
         .map(|&(.., to)| to)
 }
 
-/// Most maps' width and height (the server never says).
+/// A scale 1 map's width and height (the server never says).
 pub const NORMAL_MAP: (i32, i32) = (21000, 13500);
-/// The large maps' width and height: 4-4, 4-5, 5-1, 5-3 and 5-4.
-pub const LARGE_MAP: (i32, i32) = (42000, 27000);
-/// The small maps' width and height: the Fiesta Gate's, Kristallon Apotheosis' and some event and
-/// gate maps.
+/// The client's half size maps' (Fiesta Gate, Kristallon Apotheosis, some event and gate maps).
 pub const SMALL_MAP: (i32, i32) = (10500, 6750);
+/// The client's double size maps' (4-4, 4-5, 5-1, 5-3, 5-4 and some event maps).
+pub const LARGE_MAP: (i32, i32) = (42000, 27000);
 
-const LARGE_MAPS: [u32; 5] = [16, 29, 91, 93, 94];
-const SMALL_MAPS: [u32; 12] = [81, 82, 201, 202, 203, 229, 401, 402, 403, 404, 415, 455];
+/// The maps the client draws at another scale than 1, by id, from its `maps-config.xml`
+/// (`pnpm proto:update` writes them). Bundled, as the client ships it in its install.
+static MAP_SCALES: std::sync::LazyLock<std::collections::HashMap<u32, f64>> =
+    std::sync::LazyLock::new(|| {
+        serde_json::from_str(include_str!("data/map_scales.json")).expect("the bundled map scales")
+    });
 
-/// A map's width and height by its id.
+/// A map's width and height by its id: the normal size times the client's scale for it.
 pub fn map_size(map: u32) -> (i32, i32) {
-    if LARGE_MAPS.contains(&map) {
-        LARGE_MAP
-    } else if SMALL_MAPS.contains(&map)
-        || (101..=121).contains(&map)
-        || (494..=498).contains(&map)
-        || (510..=519).contains(&map)
-    {
-        SMALL_MAP
-    } else {
-        NORMAL_MAP
-    }
+    let scale = MAP_SCALES.get(&map).copied().unwrap_or(1.0);
+    let at = |side: i32| (f64::from(side) * scale).round() as i32;
+    (at(NORMAL_MAP.0), at(NORMAL_MAP.1))
 }
 
 impl Atlas {
@@ -410,11 +405,11 @@ mod tests {
         for small in [81, 101, 121, 229, 455] {
             assert_eq!(map_size(small), SMALL_MAP);
         }
-        for large in [16, 29, 91, 93, 94] {
+        for large in [16, 29, 91, 93, 94, 430, 445] {
             assert_eq!(map_size(large), LARGE_MAP);
         }
-        // 1-1, 5-2, 1-BL and a Galaxy Gate.
-        for normal in [1, 92, 306, 51] {
+        // 1-1, 5-2, 1-BL, a Galaxy Gate, and 112 (scale 1 in the client).
+        for normal in [1, 92, 306, 51, 112] {
             assert_eq!(map_size(normal), NORMAL_MAP);
         }
         // Every known gate lies on its map.

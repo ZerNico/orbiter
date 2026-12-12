@@ -6,7 +6,7 @@
 //   <client folder>  read from that client by `orbiter-protocol extract` and `data`
 //   <spec .json>     that file (the spec only)
 //
-// It writes the NPC and map names and the NPCs' maps (`crates/server/src/game/data/`, from the
+// It writes the NPC and map names, the maps' scales and the NPCs' maps (`crates/server/src/game/data/`, from the
 // client's game.xml, maps-config.xml and spacemap-config.xml), then `crates/protocol/spec/` and its NOTICE, and builds and tests the protocol crate
 // with the new spec; if that fails, the old spec is put back.
 import { spawnSync } from "node:child_process";
@@ -25,8 +25,8 @@ const CLIENT_FILES = [
   "DarkOrbit_Data/StreamingAssets/aa/BuildTarget/xml_assets_all.bundle",
 ];
 const DATA = join(ROOT, "crates/server/src/game/data");
-const DATA_FILES = ["npc_names.json", "map_names.json", "npc_spawns.json"].map((file) =>
-  join(DATA, file),
+const DATA_FILES = ["npc_names.json", "map_names.json", "map_scales.json", "npc_spawns.json"].map(
+  (file) => join(DATA, file),
 );
 
 const fail = (message) => {

@@ -41,8 +41,8 @@ enum Command {
         out: Option<PathBuf>,
     },
     /// Writes the data Orbiter bundles from the client's XML files: `npc_names.json` (from
-    /// `game.xml`), `map_names.json` (from `maps-config.xml`) and `npc_spawns.json` (from
-    /// `spacemap-config.xml`).
+    /// `game.xml`), `map_names.json` and `map_scales.json` (from `maps-config.xml`) and
+    /// `npc_spawns.json` (from `spacemap-config.xml`).
     Data {
         /// The client folder, with DarkOrbit_Data.
         client: PathBuf,
@@ -88,6 +88,7 @@ fn main() -> Result<()> {
             };
             let npcs = xml::npc_names(text("game")?);
             let maps = xml::map_names(text("maps-config")?);
+            let scales = xml::map_scales(text("maps-config")?);
             let spawns = xml::npc_spawns(text("spacemap-config")?);
             anyhow::ensure!(
                 !npcs.is_empty() && !maps.is_empty() && !spawns.is_empty(),
@@ -97,6 +98,8 @@ fn main() -> Result<()> {
                 let text = serde_json::to_string_pretty(&names)? + "\n";
                 write(Some(out.join(file)), &text)?;
             }
+            let text = serde_json::to_string_pretty(&scales)? + "\n";
+            write(Some(out.join("map_scales.json")), &text)?;
             let text = serde_json::to_string_pretty(&spawns)? + "\n";
             write(Some(out.join("npc_spawns.json")), &text)
         }

@@ -36,6 +36,18 @@ pub fn map_names(xml: &str) -> BTreeMap<u32, String> {
         .collect()
 }
 
+/// The maps drawn at another scale than 1 (`scaleFactor`: 0.5 a half size map, 2 a double
+/// size one) by id, from `maps-config.xml`.
+pub fn map_scales(xml: &str) -> BTreeMap<u32, f64> {
+    (tags(xml, "map").into_iter())
+        .filter_map(|attributes| {
+            let id = attribute(attributes, "id")?.parse().ok()?;
+            let scale: f64 = attribute(attributes, "scaleFactor")?.trim().parse().ok()?;
+            (scale > 0.0 && scale != 1.0).then_some((id, scale))
+        })
+        .collect()
+}
+
 /// The NPCs (ids) on each map (id), from `spacemap-config.xml`'s `<npcs>`: `<map ref="…">` with
 /// an `<npc id="…"/>` each (the space map's tooltip).
 pub fn npc_spawns(xml: &str) -> BTreeMap<u32, Vec<u32>> {
@@ -162,5 +174,20 @@ mod tests {
         let names = super::map_names(xml);
         assert_eq!(names.len(), 2);
         assert_eq!((names[&1].as_str(), names[&51].as_str()), ("1-1", "GG α"));
+    }
+
+    #[test]
+    fn reads_map_scales() {
+        let xml = r#"<maps>
+  <map id="1" name="1-1" scaleFactor="1"/>
+  <map id="16" name="4-4" scaleFactor="2"><x/></map>
+  <map id="494" name="Fiesta I" scaleFactor="0.5" music="0"/>
+  <map id="2" name="1-2"/>
+</maps>"#;
+        let scales = super::map_scales(xml);
+        assert_eq!(
+            scales.into_iter().collect::<Vec<_>>(),
+            [(16, 2.0), (494, 0.5)]
+        );
     }
 }
