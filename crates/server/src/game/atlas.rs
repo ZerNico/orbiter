@@ -183,7 +183,8 @@ pub fn known_leads_to(map: u32, x: i32, y: i32) -> Option<u32> {
 pub const NORMAL_MAP: (i32, i32) = (21000, 13500);
 /// The large maps' width and height: 4-4, 4-5, 5-1, 5-3 and 5-4.
 pub const LARGE_MAP: (i32, i32) = (42000, 27000);
-/// The small maps' width and height: the Fiesta Gate's and some event and gate maps.
+/// The small maps' width and height: the Fiesta Gate's, Kristallon Apotheosis' and some event and
+/// gate maps.
 pub const SMALL_MAP: (i32, i32) = (10500, 6750);
 
 const LARGE_MAPS: [u32; 5] = [16, 29, 91, 93, 94];
@@ -193,7 +194,10 @@ const SMALL_MAPS: [u32; 12] = [81, 82, 201, 202, 203, 229, 401, 402, 403, 404, 4
 pub fn map_size(map: u32) -> (i32, i32) {
     if LARGE_MAPS.contains(&map) {
         LARGE_MAP
-    } else if SMALL_MAPS.contains(&map) || (101..=121).contains(&map) || (494..=498).contains(&map)
+    } else if SMALL_MAPS.contains(&map)
+        || (101..=121).contains(&map)
+        || (494..=498).contains(&map)
+        || (510..=519).contains(&map)
     {
         SMALL_MAP
     } else {
@@ -398,6 +402,10 @@ mod tests {
     fn maps_are_sized_by_id() {
         for fiesta in 494..=498 {
             assert_eq!(map_size(fiesta), SMALL_MAP);
+        }
+        // Kristallon Apotheosis, half size as the client's map config has it.
+        for apotheosis in 510..=519 {
+            assert_eq!(map_size(apotheosis), SMALL_MAP);
         }
         for small in [81, 101, 121, 229, 455] {
             assert_eq!(map_size(small), SMALL_MAP);
