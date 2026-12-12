@@ -1,9 +1,11 @@
 // The PvP Module's and Trainwreck's settings, the shared PvP settings both read, and PvP Defense's.
 
 import type { ReactNode } from "react";
+import type { DecisionMode } from "../generated/DecisionMode";
 import type { DefenseStyle } from "../generated/DefenseStyle";
 import type { EscapeMethod } from "../generated/EscapeMethod";
 import type { FleeMine } from "../generated/FleeMine";
+import type { FormationMode } from "../generated/FormationMode";
 import type { PvpDefenseSettings } from "../generated/PvpDefenseSettings";
 import type { PvpHelperSettings } from "../generated/PvpHelperSettings";
 import type { PvpSettings } from "../generated/PvpSettings";
@@ -518,6 +520,8 @@ export function Trainwreck({
 }
 
 const STYLES: Record<DefenseStyle, string> = { flee: "Flee", fight: "Fight", mixed: "Mixed" };
+const DECIDERS: Record<DecisionMode, string> = { rules: "Rules", neural: "Neural" };
+const FORMATION_PICKERS: Record<FormationMode, string> = { optimize: "Optimize", neural: "Neural" };
 const FLEE_MINES: Record<FleeMine, string> = { slow: "Slow", damage: "Damage", none: "None" };
 const ESCAPES: Record<EscapeMethod, string> = { away: "Away", portal: "Portal" };
 const TARGETS: Record<TargetChoice, string> = {
@@ -594,8 +598,15 @@ export function PvpDefense({ d, set }: { d: PvpDefenseSettings; set: Setter<PvpD
       {rows([
         ["postFightHoldS", "Hold after a fight for", 0, 300, 5],
         ["skipGgMaps", "Skip galaxy gate maps"],
-        ["switchConfig", "Switch ship config"],
       ])}
+      <Choice
+        label="Who decides in a fight"
+        info="behaviours.pvpDefense.decisionMode"
+        value={d.decisionMode}
+        names={DECIDERS}
+        onChange={(decisionMode) => decisionMode && set({ decisionMode })}
+      />
+      {rows([["switchConfig", "Switch ship config"]])}
       <ShipModeField
         label="Fight config"
         value={d.fightMode}
@@ -605,6 +616,13 @@ export function PvpDefense({ d, set }: { d: PvpDefenseSettings; set: Setter<PvpD
         label="Flee config"
         value={d.fleeMode}
         onChange={(fleeMode) => set({ fleeMode })}
+      />
+      <Choice
+        label="Who picks the formation"
+        info="behaviours.pvpDefense.formationMode"
+        value={d.formationMode}
+        names={FORMATION_PICKERS}
+        onChange={(formationMode) => formationMode && set({ formationMode })}
       />
       {rows([
         ["useRsb", "Use RSB"],
