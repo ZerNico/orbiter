@@ -403,6 +403,7 @@ mod tests {
                 },
             )]
             .into(),
+            ..Quest::default()
         };
         let mut world = World::default();
         // Held: Saimons (6). On offer: Lordakias (2) x5, Saimons x20, Saimons x10, players.
@@ -572,6 +573,7 @@ mod tests {
                 (2, cond(2, C::KILL_NPC, &["15"], 3)),
             ]
             .into(),
+            ..Quest::default()
         };
         let read = legion;
         world.quest_list.insert(

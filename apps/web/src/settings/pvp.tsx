@@ -1,6 +1,7 @@
 // The PvP Module's and Trainwreck's settings, the shared PvP settings both read, and PvP Defense's.
 
 import type { ReactNode } from "react";
+import type { ConfigGuard } from "../generated/ConfigGuard";
 import type { DecisionMode } from "../generated/DecisionMode";
 import type { DefenseStyle } from "../generated/DefenseStyle";
 import type { EscapeMethod } from "../generated/EscapeMethod";
@@ -14,6 +15,7 @@ import type { PvpTech } from "../generated/PvpTech";
 import type { TargetChoice } from "../generated/TargetChoice";
 import type { TrainwreckSettings } from "../generated/TrainwreckSettings";
 import { withItem } from "../ui/list";
+import { itemName } from "../ui/names";
 import {
   Checkbox,
   Choice,
@@ -27,7 +29,7 @@ import {
   Toggles,
 } from "./fields";
 import type { InfoKey } from "./info";
-import { LASERS } from "./npc-killer";
+import { LASERS, LAUNCHERS, PARTICLES, ROCKETS } from "./npc-killer";
 
 /** Numbers: [key, label, min, max, step]; switches: [key, label]. */
 type Row<T> =
@@ -528,7 +530,23 @@ const TARGETS: Record<TargetChoice, string> = {
   firstAttacker: "First attacker",
   lowestHp: "Lowest HP",
   nearest: "Nearest",
+  scored: "Scored",
 };
+const GUARDS: Record<ConfigGuard, string> = { strict: "Strict", allowDamage: "Allow damage" };
+/** The rockets PvP Defense loads, then DCR-250 and the specials it fires when ready. */
+const DEFENSE_ROCKETS = [
+  ...ROCKETS,
+  ...["dcr-250", "pld-8", "r-ic3", "k-300m", "sp-100x", "sr-5"].map(
+    (n) => `ammunition_specialammo_${n}`,
+  ),
+];
+/** PvP Defense's ammo allow-lists: key, label, info, the items. */
+const AMMO_LISTS = [
+  ["laserAmmo", "Laser ammo allowed", "behaviours.pvpDefense.laserAmmo", LASERS],
+  ["rockets", "Rockets allowed", "behaviours.pvpDefense.rockets", DEFENSE_ROCKETS],
+  ["launcherAmmo", "Rocket launcher ammo allowed", "behaviours.pvpDefense.launcherAmmo", LAUNCHERS],
+  ["cannonAmmo", "Particle cannon slugs allowed", "behaviours.pvpDefense.cannonAmmo", PARTICLES],
+] as const;
 const TECHS: Record<PvpTech, string> = {
   energyLeech: "Energy Leech",
   backupShields: "Shield Backup",
@@ -538,6 +556,7 @@ const TECHS: Record<PvpTech, string> = {
   explosiveChargingBlob: "Explosive Charging Blob",
   speedBurst: "Speed Burst",
   burningTrail: "Burning Trail",
+  antiMineTransmitter: "Anti-mine Transmitter",
 };
 
 /**
@@ -583,6 +602,10 @@ export function PvpDefense({ d, set }: { d: PvpDefenseSettings; set: Setter<PvpD
         useMines: "behaviours.pvpDefense.useMines",
         fleeAtAttackers: "behaviours.pvpDefense.fleeAtAttackers",
         finishOff: "behaviours.pvpDefense.finishOff",
+        useSab: "behaviours.pvpDefense.useSab",
+        useFortify: "behaviours.pvpDefense.useFortify",
+        runThroughPortal: "behaviours.pvpDefense.runThroughPortal",
+        holdFireOnRedirect: "behaviours.pvpDefense.holdFireOnRedirect",
       }}
     />
   );
@@ -624,9 +647,30 @@ export function PvpDefense({ d, set }: { d: PvpDefenseSettings; set: Setter<PvpD
         names={FORMATION_PICKERS}
         onChange={(formationMode) => formationMode && set({ formationMode })}
       />
+      <Choice
+        label="Switch into a no-shield config"
+        info="behaviours.pvpDefense.configGuard"
+        value={d.configGuard}
+        names={GUARDS}
+        onChange={(configGuard) => configGuard && set({ configGuard })}
+      />
       {rows([
         ["useRsb", "Use RSB"],
         ["useDcr", "Use DCR-250"],
+      ])}
+      {AMMO_LISTS.map(([key, label, info, items]) => (
+        <Toggles
+          key={key}
+          label={label}
+          info={info}
+          options={items}
+          name={itemName}
+          value={d[key]}
+          onToggle={(item, on) => set((now) => ({ [key]: withItem(now[key], item, on) }))}
+        />
+      ))}
+      {rows([
+        ["useSab", "Use SAB-50 when our shield is low"],
         ["useIsh", "Use ISH"],
         ["useEmp", "Use EMP"],
         ["useMines", "Use mines"],
@@ -650,6 +694,7 @@ export function PvpDefense({ d, set }: { d: PvpDefenseSettings; set: Setter<PvpD
       {rows([
         ["useOrcus", "Use Orcus"],
         ["useShipAbility", "Use ship ability"],
+        ["useFortify", "Ship ability: rooting abilities (Fortify)"],
         ["petGuardOnAttack", "PET Guard when attacked"],
         ["petHpLink", "Use PET HP-Link"],
         ["fleeHpPercent", "Flee below HP", 0, 100, 5],
@@ -663,7 +708,10 @@ export function PvpDefense({ d, set }: { d: PvpDefenseSettings; set: Setter<PvpD
         names={ESCAPES}
         onChange={(escapeMethod) => escapeMethod && set({ escapeMethod })}
       />
-      {rows([["finishOff", "Finish off instead of fleeing"]])}
+      {rows([
+        ["runThroughPortal", "Keep flying through the portal while jumping"],
+        ["finishOff", "Finish off instead of fleeing"],
+      ])}
       <Choice
         label="Target to shoot"
         info="behaviours.pvpDefense.targetChoice"
@@ -671,7 +719,10 @@ export function PvpDefense({ d, set }: { d: PvpDefenseSettings; set: Setter<PvpD
         names={TARGETS}
         onChange={(targetChoice) => targetChoice && set({ targetChoice })}
       />
-      {rows([["antiPush", "Use anti-push"]])}
+      {rows([
+        ["holdFireOnRedirect", "Hold fire on a Disruptor redirect"],
+        ["antiPush", "Use anti-push"],
+      ])}
     </>
   );
 }

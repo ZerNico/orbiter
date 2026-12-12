@@ -150,7 +150,7 @@ impl RotationRule {
 }
 
 /// What a rule waits for, in their default
-/// priority. Galaxy Gates is always due; the Vortex of Greed comes after it.
+/// priority. Galaxy Gates is always due; the Vortex of Greed and Daily Quests come after it.
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -170,6 +170,7 @@ pub enum RuleKind {
     DeepSpaceEchoes,
     GalaxyGates,
     VortexOfGreed,
+    DailyQuests,
     /// A gate with an availability key, for the tests.
     #[cfg(test)]
     #[ts(skip)]
@@ -177,7 +178,7 @@ pub enum RuleKind {
 }
 
 impl RuleKind {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::UrgentQuest,
         Self::VortexOfTerror,
         Self::TrinityTrials,
@@ -193,6 +194,7 @@ impl RuleKind {
         Self::DeepSpaceEchoes,
         Self::GalaxyGates,
         Self::VortexOfGreed,
+        Self::DailyQuests,
     ];
 
     pub fn label(self) -> &'static str {
@@ -231,6 +233,7 @@ impl RuleKind {
             Self::MimesisMutiny => Some("mimesis_mutiny"),
             Self::DeepSpaceEchoes => Some("deep_space_echoes"),
             Self::VortexOfGreed => Some("vortex_of_greed"),
+            Self::DailyQuests => Some("daily_quests"),
             #[cfg(test)]
             Self::TestGate => Some("test_gate"),
         }
@@ -262,6 +265,7 @@ impl RuleKind {
             Self::DeepSpaceEchoes => Some(ModuleKind::DeepSpaceEchoes),
             Self::KristallonApotheosis => Some(ModuleKind::KristallonApotheosis),
             Self::VortexOfGreed => Some(ModuleKind::VortexOfGreed),
+            Self::DailyQuests => Some(ModuleKind::DailyQuests),
             _ => None,
         }
     }

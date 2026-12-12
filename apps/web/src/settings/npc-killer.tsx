@@ -56,6 +56,7 @@ export const LASERS = ids("laser", [
   "job-100",
   "pib-100",
   "idb-125",
+  "rb-214",
 ]);
 export const ROCKETS = ids("rocket", [
   "r-310",
@@ -76,7 +77,7 @@ export const LAUNCHERS = ids("rocketlauncher", [
   "cbr",
   "bdr1212",
 ]);
-const PARTICLES = ["ths", "cos", "els"].flatMap((kind) =>
+export const PARTICLES = ["ths", "cos", "els"].flatMap((kind) =>
   ids(
     "slug",
     ["d01", "c02", "b03", "a04"].map((grade) => `${kind}-${grade}`),

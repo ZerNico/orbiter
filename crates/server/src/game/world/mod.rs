@@ -14,7 +14,6 @@
 //! later, the beacon reaches us later), so the prediction stays unless it is more than
 //! [`DESYNC`] off.
 
-mod config_stats;
 mod events;
 mod hangar;
 mod hero;
@@ -24,7 +23,6 @@ mod quests;
 mod social;
 mod trade;
 
-pub use config_stats::{ConfigStats, laser_multiplier};
 pub use events::{
     Apotheosis, ApotheosisPhase, DseShip, Ebg, Escort, Expedition, ExpeditionInfo, FiestaPoints,
     FiestaWindow, Plutus, PlutusStatus, Schedule, TrekMission, TrinityDrop, TrinityWindow, VogInfo,
@@ -376,6 +374,8 @@ pub struct World {
     pub asset_hulls: BTreeMap<i32, (i64, i64)>,
     /// The quests the server said were completed on this connection (`QuestCompletedCommand`).
     pub completed_quests: BTreeSet<i32>,
+    /// The quests the server said were failed on this connection (`QuestFailedCommand`).
+    pub failed_quests: BTreeSet<i32>,
     /// The Deep Space Echoes (`Expedition*Command`).
     pub expedition: Expedition,
     /// The Skylab, as it last said (`Skylab*Command`).
@@ -502,8 +502,6 @@ pub struct World {
     pub event_pages: super::events::Kept,
     /// The game's chat, through Orbiter's own client (see [`super::chat`]).
     pub chat: super::chat::Chat,
-    /// Each ship config's shield, speed and laser volley, learned flying it.
-    pub config_stats: ConfigStats,
 }
 
 /// The laser ammo on the item bar that's left (and the one selected, even out of it), then the
@@ -930,7 +928,6 @@ impl World {
         self.apply_quests(message, now);
         self.apply_trade(message, now);
         self.apply_events(message, now);
-        self.apply_config_stats(message, now);
         self.forget(now);
     }
 

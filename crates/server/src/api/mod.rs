@@ -687,6 +687,7 @@ mod tests {
                 "Deep Space Echoes",
                 "Galaxy Gates",
                 "Vortex of Greed",
+                "Daily Quests",
             ]
         );
     }
@@ -798,7 +799,8 @@ mod tests {
                 | RuleKind::DeepSpaceEchoes
                 | RuleKind::GalaxyGates
                 | RuleKind::VortexOfGreed
-                | RuleKind::TestGate => 15,
+                | RuleKind::DailyQuests
+                | RuleKind::TestGate => 16,
             },
         );
     }

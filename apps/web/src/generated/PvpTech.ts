@@ -3,4 +3,4 @@
 /**
  * A tech item PvP Defense may use.
  */
-export type PvpTech = "energyLeech" | "backupShields" | "battleRepairBot" | "precisionTargeter" | "chainImpulse" | "explosiveChargingBlob" | "speedBurst" | "burningTrail";
+export type PvpTech = "energyLeech" | "backupShields" | "battleRepairBot" | "precisionTargeter" | "chainImpulse" | "explosiveChargingBlob" | "speedBurst" | "burningTrail" | "antiMineTransmitter";

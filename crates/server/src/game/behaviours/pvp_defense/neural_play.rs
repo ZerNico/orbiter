@@ -6,14 +6,17 @@
 //! flees as the rules do. Running stays at least 3 s, and a change between fighting and running
 //! needs two decisions in a row; finish off overrides a run; a run with no escape kites at 800.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use super::neural::{
     AMMO, CHOICES, CONFIG, DEFAULT_ACT, FIRE, FORMATION, HEADS, ITEM, Model, OUT, STANCE, TARGET,
     describe, is_run, offset,
 };
 use super::neural_obs::{self, Enemy, MapKind, Picture, State, Tracker, frac};
-use super::{CLOAKS, DDM, Flee, PvpDefense, SLM, SMB, Side, flee_mine, flown};
+use super::tactics::threat;
+use super::{
+    CLOAKS, DDM, Flee, LEECH_LASERS, PvpDefense, SLM, SMB, first_allowed, flee_mine, flown, laser,
+};
 use crate::api::{
     DefenseStyle, EscapeMethod, Formation, FormationMode, Profile, PvpDefenseSettings, PvpTech,
     ShipKind, ShipMode, TargetChoice, fraction,
@@ -21,7 +24,7 @@ use crate::api::{
 use crate::game::behaviours::pet::gear;
 use crate::game::bot::{Fire, Orders};
 use crate::game::geometry::{Nearest, along, distance};
-use crate::game::items::{EMP, ISH, LCB, LEECH, RSB, SAB, X4};
+use crate::game::items::{EMP, ISH, LCB, LEECH, RSB};
 use crate::game::modules::npc_killer::{Fight, Host, row_for};
 use crate::game::modules::{NpcKiller, npc_key};
 use crate::game::pathfinder::obstacles;
@@ -41,8 +44,6 @@ const CLOSING: f64 = 50.0;
 const FIGHT_KITE_MAX: f64 = 500.0;
 /// Orbiting this far off in fight_orbit.
 const ORBIT: u32 = 450;
-/// Attackers this near when a flee jumps: the map left is hostile.
-const THREAT_RANGE: f64 = 2000.0;
 /// A held fire is let go with the target this near (and us not cloaked).
 const HOLD_RANGE: f64 = 900.0;
 /// A refused item is left out this long.
@@ -56,25 +57,8 @@ const CONFIG_GAP: Ms = 5000;
 const JUMP_CHARGE: Ms = 3250;
 /// The base or a portal this near on our own maps: safe.
 const SAFE_RADIUS: f64 = 600.0;
-/// The hostile maps are forgotten after this long between fights.
-const HOSTILE_KEPT: Ms = 120_000;
-/// Fortify is never used with an enemy this near, nor while running.
-const FORTIFY_SAFE: f64 = 700.0;
-/// A config switch into one with no shield: never below this HP, nor unless the other's
-/// volley beats ours by this, nor with the shield above this; and only when the race is won by
-/// this margin.
-const NO_SHIELD_SHARE: f64 = 0.1;
-const FLEE_SPEED_GAIN: f64 = 1.1;
-const DAMAGE_SWITCH_GAIN: f64 = 1.15;
-const DAMAGE_SWITCH_MIN_HP: f64 = 0.5;
-const SHIELD_SPENT: f64 = 0.15;
-const RACE_MARGIN: f64 = 0.9;
 /// The lasers' reach.
 const LASER_RANGE: f64 = 600.0;
-const CBO: &str = "ammunition_laser_cbo-100";
-const IDB: &str = "ammunition_laser_idb-125";
-/// IDB-125 only while this many are left.
-const IDB_MIN: i64 = 1000;
 
 /// The item head's items, by choice (none, the abilities and HP-Link have none).
 const NET_ITEMS: [Option<&str>; 8] = [
@@ -394,22 +378,9 @@ pub struct Neural {
     backoff: [Ms; 11],
     /// The players in this fight (the first attacker, and any that hit us).
     attackers: BTreeSet<i32>,
-    /// Decayed damage each player did us, and when it last hit.
-    threat: BTreeMap<i32, (f64, Ms)>,
     last_hit: Option<Ms>,
     last_dealt: Option<Ms>,
-    /// Each config's shield share as last seen this fight.
-    config_shield: [f64; 2],
-    /// Maps we fled with attackers near, and the map of the flee under way.
-    hostile_maps: BTreeSet<u32>,
-    hostile_at_jump: bool,
-    last_tick: Ms,
     mine_at: Option<Ms>,
-}
-
-/// The decayed threat now.
-fn decayed((v, at): (f64, Ms), now: Ms) -> f64 {
-    v * (-(now.saturating_sub(at) as f64) / 5000.0).exp()
 }
 
 /// The hull's share of a ship, 1 unknown.
@@ -420,12 +391,13 @@ fn hull_of(ship: &Ship) -> f64 {
     }
 }
 
-/// The net's target choice; scored targeting is the lowest HP until Orbiter has it.
+/// The net's target choice.
 fn target_choice(i: usize) -> TargetChoice {
     match i {
         0 => TargetChoice::FirstAttacker,
+        1 => TargetChoice::LowestHp,
         2 => TargetChoice::Nearest,
-        _ => TargetChoice::LowestHp,
+        _ => TargetChoice::Scored,
     }
 }
 
@@ -442,179 +414,12 @@ fn net_formation(i: usize) -> Option<Formation> {
     })
 }
 
-/// Lasers, shield generators and unknown items fitted in config `i` (0 or 1).
-fn gear_counts(world: &World, i: usize) -> Option<[usize; 3]> {
-    let fit = &world.equipment.as_ref()?.configs.get(i)?.ship;
-    if fit.is_empty() {
-        return None;
-    }
-    let mut c = [0; 3];
-    for id in fit.values().flatten() {
-        match world.inventory.get(id).map(|item| item.loot.as_str()) {
-            None => c[2] += 1,
-            Some(loot) if loot.starts_with("equipment_weapon_laser_") => c[0] += 1,
-            Some(loot) if loot.contains("generator_shield") => c[1] += 1,
-            Some(_) => {}
-        }
-    }
-    Some(c)
-}
-
-/// Config `i` fits shield generators: yes, no, or not known.
-fn fits_shield(world: &World, i: usize) -> Option<bool> {
-    let c = gear_counts(world, i)?;
-    if c[1] > 0 {
-        Some(true)
-    } else if c[2] > 0 {
-        None
-    } else {
-        Some(false)
-    }
-}
-
-/// Config `i`'s lasers, when every item is known.
-fn lasers(world: &World, i: usize) -> Option<usize> {
-    gear_counts(world, i).filter(|c| c[2] == 0).map(|c| c[0])
-}
-
-/// Each config's volley; one unknown from the other's by the lasers fitted.
-fn guard_volleys(a: f64, b: f64, la: Option<usize>, lb: Option<usize>) -> [f64; 2] {
-    let (Some(la), Some(lb)) = (la, lb) else {
-        return [a, b];
-    };
-    let (la, lb) = (la as f64, lb as f64);
-    match (a.is_nan(), b.is_nan()) {
-        (false, false) => [a, b],
-        (true, true) => [la, lb],
-        (true, false) => [if lb > 0.0 { b * la / lb } else { f64::NAN }, b],
-        (false, true) => [a, if la > 0.0 { a * lb / la } else { f64::NAN }],
-    }
-}
-
 impl PvpDefense {
-    /// Config `i`'s (0 or 1) maximum shield: 0 with no generator, else as learned.
-    fn config_shield_max(world: &World, ship: &str, i: usize) -> f64 {
-        if fits_shield(world, i) == Some(false) {
-            return 0.0;
-        }
-        world.config_stats.max_shield(ship, i as u8 + 1)
-    }
-
-    /// Why config `to` (1 or 2) is masked: a switch into one with no shield, from one with,
-    /// that doesn't clearly win (or isn't a faster flee); `None`: allowed.
-    fn config_refusal(
-        &self,
-        world: &World,
-        hero: &Hero,
-        to: u8,
-        fleeing: bool,
-        s: &PvpDefenseSettings,
-        now: Ms,
-    ) -> Option<&'static str> {
-        let from = world.config.filter(|&c| c == 1 || c == 2)?;
-        if to == from {
-            return None;
-        }
-        let (t, f) = (usize::from(to - 1), usize::from(from - 1));
-        let ship = hero.ship_type.as_str();
-        let stats = &world.config_stats;
-        let target_shield = Self::config_shield_max(world, ship, t);
-        let mut now_shield = Self::config_shield_max(world, ship, f);
-        if now_shield.is_nan() && hero.shield_max > 0 {
-            now_shield = f64::from(hero.shield_max);
-        }
-        if target_shield.is_nan() && fits_shield(world, t) != Some(true) && now_shield > 0.0 {
-            return Some("unknown target");
-        }
-        let flee_speed = fleeing && to == s.flee_mode.config;
-        let blocked = !(target_shield.is_nan() || now_shield.is_nan())
-            && now_shield > 0.0
-            && target_shield <= now_shield * NO_SHIELD_SHARE
-            && (!flee_speed || stats.speed(ship, to) < stats.speed(ship, from) * FLEE_SPEED_GAIN);
-        if !blocked {
-            return None;
-        }
-        if fleeing {
-            return Some("no shield");
-        }
-        // Allow damage: when the other config's damage wins the race.
-        let foe = self.attacker.and_then(|id| world.ships.get(&id));
-        let here = hero.motion.at(now);
-        let in_range = foe.is_some_and(|f| distance(here, f.motion.at(now)) <= LASER_RANGE);
-        let v = guard_volleys(
-            stats.volley(ship, 1),
-            stats.volley(ship, 2),
-            lasers(world, 0),
-            lasers(world, 1),
-        );
-        let unknown = v[t].is_nan() || v[f].is_nan();
-        if !unknown && v[t] < v[f] * DAMAGE_SWITCH_GAIN {
-            return Some("no shield, not stronger");
-        }
-        if hero.hull_share() < DAMAGE_SWITCH_MIN_HP {
-            return Some("no shield, low hp");
-        }
-        if !in_range {
-            return Some("no shield, out of range");
-        }
-        if hero.shield_share() > SHIELD_SPENT {
-            return Some(if unknown {
-                "no shield, damage unknown"
-            } else {
-                "no shield, shield not spent"
-            });
-        }
-        let window = (now
-            .saturating_sub(self.since)
-            .clamp(3000, super::RACE_WINDOW)) as f64
-            / 1000.0;
-        let dps = |side| {
-            (self.race.iter())
-                .filter(|&&(at, _, sd)| sd == side && at + super::RACE_WINDOW >= now)
-                .map(|&(_, d, _)| d)
-                .sum::<f64>()
-                / window
-        };
-        let (dps_in, laser_out, other_out) = (dps(Side::In), dps(Side::Laser), dps(Side::Other));
-        let multiplier = (world.menu.iter())
-            .find(|(id, item)| item.selected && id.starts_with("ammunition_laser_"))
-            .map_or(0, |(id, _)| crate::game::world::laser_multiplier(id));
-        let ratio = if v[t] > 0.0 && v[f] > 0.0 {
-            v[t] / v[f]
-        } else {
-            f64::NAN
-        };
-        let out = if laser_out <= 0.0 || ratio.is_nan() {
-            if v[t] > 0.0 {
-                v[t] * f64::from(if multiplier > 0 { multiplier } else { 4 }) + other_out
-            } else {
-                f64::NAN
-            }
-        } else {
-            laser_out * ratio + other_out
-        };
-        let enemy = foe.map_or(f64::NAN, |f| {
-            let hp = f.hull.map_or(f64::NAN, |(hp, _)| hp as f64);
-            hp + f.shield.map_or(0.0, |(s, _)| f64::from(s))
-        });
-        let kill = if out > 0.0 { enemy / out } else { f64::NAN };
-        let die = if dps_in > 0.0 {
-            hero.hitpoints as f64 / dps_in
-        } else {
-            f64::INFINITY
-        };
-        if self
-            .attackers(world, hero, super::ATTACKER_RANGE, now)
-            .count()
-            > 1
-        {
-            Some("no shield, outnumbered")
-        } else if kill.is_nan() {
-            Some("no shield, race unknown")
-        } else if kill <= RACE_MARGIN * die {
-            None
-        } else {
-            Some("no shield, race lost")
+    /// Config `c`'s (1 or 2) maximum shield: 0 with no generator fitted, else as seen.
+    fn config_shield_max(&self, world: &World, hero: &Hero, c: u8) -> f64 {
+        match Self::fit(world, c) {
+            Some((0, _, false)) => 0.0,
+            _ => self.seen(hero, c).max_shield,
         }
     }
 
@@ -676,11 +481,7 @@ impl PvpDefense {
                     max_hp,
                     max_shield,
                     speed: s.motion.speed(),
-                    threat: self
-                        .neural
-                        .threat
-                        .get(&s.user_id)
-                        .map_or(0.0, |&t| decayed(t, now)),
+                    threat: (self.threat.get(&s.user_id)).map_or(0.0, |&t| threat(t, now)),
                     locks_us: locks,
                     fires_us: locks,
                     cloaked: s.cloaked,
@@ -747,6 +548,7 @@ impl PvpDefense {
         &self,
         world: &World,
         hero: &Hero,
+        s: &PvpDefenseSettings,
         mobility: bool,
         now: Ms,
     ) -> Option<Ability> {
@@ -759,29 +561,32 @@ impl PvpDefense {
         let situation = self.ability_situation(world, hero, mobility, now);
         let here = hero.motion.at(now);
         let running = mobility || self.neural.act.is_some_and(|a| a[STANCE] != 0);
-        let nearest_enemy = (world.ships.values())
-            .filter(|p| {
-                !p.npc
-                    && p.user_id != hero.user_id
-                    && (self.fight_attacker(p, hero) || p.kind(hero.faction) == ShipKind::Enemy)
-            })
-            .map(|p| distance(here, p.motion.at(now)))
-            .fold(f64::MAX, f64::min);
+        let root_ok = || {
+            let (hostile, mine) = (
+                self.nearest_hostile(world, hero, now),
+                self.enemy_mine(world, here, false),
+            );
+            super::tactics::root_ok(s, hostile, mine, running)
+        };
         let usable = |a: &Ability| {
             let on = world.menu.get(&a.id).is_some_and(|i| {
                 i.selected || i.timer.is_some_and(|(on, until, _)| on && now < until)
             });
-            !on && world.ready(&a.id)
-                && (!a.spec.roots || (!running && nearest_enemy >= FORTIFY_SAFE))
+            !on && world.ready(&a.id) && (!a.spec.roots || root_ok())
         };
         pick_ability(&owned, &situation, usable)
     }
 
     /// The picture of the fight now.
-    fn neural_picture(&self, world: &World, hero: &Hero, enemies: Vec<Enemy>, now: Ms) -> Picture {
+    fn neural_picture(
+        &self,
+        world: &World,
+        hero: &Hero,
+        s: &PvpDefenseSettings,
+        enemies: Vec<Enemy>,
+        now: Ms,
+    ) -> Picture {
         let n = &self.neural;
-        let ship = hero.ship_type.as_str();
-        let stats = &world.config_stats;
         let here = hero.motion.at(now);
         let cfg = world
             .config
@@ -795,7 +600,9 @@ impl PvpDefense {
             ..Picture::default()
         };
         let live_max = f64::from(hero.shield_max);
-        let learned = cfg.map_or(f64::NAN, |c| Self::config_shield_max(world, ship, c));
+        let learned = cfg.map_or(f64::NAN, |c| {
+            self.config_shield_max(world, hero, c as u8 + 1)
+        });
         p.max_shield = if hero.shield_max > 0 || cfg.is_none() {
             live_max
         } else if learned.is_nan() {
@@ -808,22 +615,21 @@ impl PvpDefense {
         p.shield_pct = frac(p.shield, p.max_shield);
         p.cfg2 = cfg == Some(1);
         if let Some(c) = cfg {
-            let other = Self::config_shield_max(world, ship, 1 - c);
+            let other = self.config_shield_max(world, hero, 2 - c as u8);
             p.other_max_shield = if other.is_nan() { p.max_shield } else { other };
             p.other_cfg_shield_pct = if p.other_max_shield <= 0.0 {
                 0.0
-            } else if n.config_shield[1 - c].is_nan() {
+            } else if self.config_shield[1 - c].is_nan() {
                 1.0
             } else {
-                n.config_shield[1 - c]
+                self.config_shield[1 - c]
             };
-            p.base_speed = stats.speed(ship, c as u8 + 1);
+            p.base_speed = self.seen(hero, c as u8 + 1).speed;
         }
+        let (c1, c2) = (self.seen(hero, 1), self.seen(hero, 2));
         p.speed = f64::from(hero.speed);
-        p.speed_cfg1 = stats.speed(ship, 1);
-        p.speed_cfg2 = stats.speed(ship, 2);
-        p.volley_cfg1 = stats.volley(ship, 1);
-        p.volley_cfg2 = stats.volley(ship, 2);
+        (p.speed_cfg1, p.speed_cfg2) = (c1.speed, c2.speed);
+        (p.volley_cfg1, p.volley_cfg2) = (c1.volley, c2.volley);
         // Frozen, snared and the hero's own Insta-shield come from effects the game no longer
         // sends: never on.
         p.untargetable = world.has_modifier(hero.user_id, effect::INVINCIBILITY);
@@ -871,8 +677,8 @@ impl PvpDefense {
         } else {
             0.0
         };
-        p.ability_ready = self.neural_ability(world, hero, false, now).is_some();
-        p.mobility_ready = self.neural_ability(world, hero, true, now).is_some();
+        p.ability_ready = self.neural_ability(world, hero, s, false, now).is_some();
+        p.mobility_ready = self.neural_ability(world, hero, s, true, now).is_some();
         [
             p.hull_offense,
             p.hull_defense,
@@ -889,7 +695,7 @@ impl PvpDefense {
         let chaser = self
             .nearest_attacker(world, hero, now)
             .map(|s| s.motion.at(now));
-        if let Some((to, portal)) = Self::escape(world, hero, chaser, now) {
+        if let Some((to, portal)) = self.escape(world, hero, chaser, now) {
             p.flee_dx = f64::from(to.0 - here.0);
             p.flee_dy = f64::from(to.1 - here.1);
             p.flee_dist = p.flee_dx.hypot(p.flee_dy);
@@ -908,7 +714,7 @@ impl PvpDefense {
         p.in_safe_zone = p.map_kind == MapKind::Home
             && (base.is_some_and(|d| d <= SAFE_RADIUS) || p.portal_dist <= SAFE_RADIUS);
         p.follows = n.follows;
-        p.hostile_gates = n.hostile_maps.len() as u32;
+        p.hostile_gates = self.hostile_maps.len() as u32;
         if world.map_id.is_some() {
             let (w, h) = world.size();
             let (x, y) = (f64::from(here.0), f64::from(here.1));
@@ -970,7 +776,7 @@ impl PvpDefense {
         orders: &mut Orders,
     ) -> bool {
         let s = &profile.behaviours.pvp_defense;
-        self.neural_reset(world, now);
+        self.neural_reset(world);
         self.neural_note(world, hero, hits, now);
         let enemies = self.neural_enemies(world, hero, now);
         self.neural.tracker.watch(now as f64 / 1000.0, &enemies);
@@ -980,20 +786,17 @@ impl PvpDefense {
         self.neural_act(world, profile, hero, now, orders)
     }
 
-    /// A new fight: everything forgotten but the hostile maps (those too after two minutes).
-    fn neural_reset(&mut self, world: &World, now: Ms) {
+    /// A new fight (activation): the net's memory forgotten (the threats, scorer and hostile
+    /// maps are kept as the rules keep them).
+    fn neural_reset(&mut self, world: &World) {
         if self.neural.fight == Some(self.since) {
             return;
         }
-        let quiet = now.saturating_sub(self.neural.last_tick) > HOSTILE_KEPT;
-        let hostile = std::mem::take(&mut self.neural.hostile_maps);
         self.neural = Neural {
             fight: Some(self.since),
-            hostile_maps: if quiet { BTreeSet::new() } else { hostile },
             map: world.map_id,
             follow_counted: true,
             prev_dist: f64::NAN,
-            config_shield: [f64::NAN; 2],
             config: world.config,
             ..Default::default()
         };
@@ -1011,26 +814,19 @@ impl PvpDefense {
             {
                 self.neural.last_hit = Some(h.at);
                 self.neural.attackers.insert(h.attacker);
-                let was = self
-                    .neural
-                    .threat
-                    .get(&h.attacker)
-                    .map_or(0.0, |&t| decayed(t, h.at));
-                (self.neural.threat).insert(h.attacker, (was + f64::from(h.damage), h.at));
             } else if h.attacker == hero.user_id && player(h.victim) {
                 self.neural.last_dealt = Some(h.at);
             }
         }
+        if let Some(c) = world.config.filter(|&c| c == 1 || c == 2) {
+            self.config_shield[usize::from(c - 1)] = hero.shield_share();
+        }
         let n = &mut self.neural;
-        n.last_tick = now;
         if world.config != n.config {
             if n.config.is_some() {
                 n.config_changed = Some(now);
             }
             n.config = world.config;
-        }
-        if let Some(c) = world.config.filter(|&c| c == 1 || c == 2) {
-            n.config_shield[usize::from(c - 1)] = hero.shield_share();
         }
         let jumping = self
             .flee
@@ -1043,24 +839,10 @@ impl PvpDefense {
             None
         };
         if world.map_id != n.map {
-            // Fled through: the map left with attackers near is hostile.
-            if let Some(left) = n.map
-                && n.hostile_at_jump
-                && self.flee.is_some()
-            {
-                n.hostile_maps.insert(left);
-            }
             n.map = world.map_id;
             n.follow_counted = false;
         }
         let here = hero.motion.at(now);
-        let near = |range: f64| {
-            (world.ships.values())
-                .any(|s| self.fight_attacker(s, hero) && distance(here, s.motion.at(now)) <= range)
-        };
-        let hostile = near(THREAT_RANGE);
-        let n = &mut self.neural;
-        n.hostile_at_jump = hostile;
         if !n.follow_counted
             && (world.ships.values()).any(|s| !s.npc && n.attackers.contains(&s.user_id))
         {
@@ -1091,16 +873,19 @@ impl PvpDefense {
         now: Ms,
         orders: &mut Orders,
     ) {
-        let picture = self.neural_picture(world, hero, enemies, now);
+        let picture = self.neural_picture(world, hero, s, enemies, now);
         self.neural.tracker.update(&picture);
         let obs = neural_obs::build(&picture, &self.neural.tracker);
         let mut mask = neural_obs::mask(&picture);
         self.neural_item_masks(world, s, &mut mask, now);
         let fleeing = self.flee.is_some();
         for (i, to) in [1u8, 2].into_iter().enumerate() {
-            if let Some(why) = self.config_refusal(world, hero, to, fleeing, s, now) {
+            let from = world.config.filter(|&c| (c == 1 || c == 2) && c != to);
+            if let Some(from) = from
+                && let Some(why) = self.guard(world, hero, s, to, from, fleeing, now)
+            {
                 mask[offset(CONFIG) + i] = false;
-                tracing::debug!("pvp defense: neural: config {to} masked ({why})");
+                tracing::debug!("pvp defense: neural: config {to} masked ({why:?})");
             }
         }
         if s.style != DefenseStyle::Mixed {
@@ -1114,7 +899,7 @@ impl PvpDefense {
         let mut act = model.act(&obs, &mask);
         let finishing =
             s.style != DefenseStyle::Flee && self.neural_finish_off(world, hero, s, &mut act, now);
-        if is_run(act[STANCE]) && Self::escape(world, hero, None, now).is_none() {
+        if is_run(act[STANCE]) && self.escape(world, hero, None, now).is_none() {
             tracing::debug!("pvp defense: neural: no escape, kiting");
             act[STANCE] = 3;
         }
@@ -1234,7 +1019,7 @@ impl PvpDefense {
                 .find(|c| world.ready(c))
                 .map(|c| (*c).to_owned()),
             8 | 9 => self
-                .neural_ability(world, hero, choice == 9, now)
+                .neural_ability(world, hero, s, choice == 9, now)
                 .map(|a| a.id),
             _ => None,
         };
@@ -1360,6 +1145,9 @@ impl PvpDefense {
     ) {
         let Some(hero) = &world.hero else { return };
         let s = &profile.behaviours.pvp_defense;
+        // Hold fire on a Disruptor redirect: another attacker, or no fire until it ends.
+        let holding = self.hold_fire(world, hero, s, now);
+        let id = self.attacker.unwrap_or(id);
         let ship = &world.ships[&id];
         let (here, there) = (hero.motion.at(now), ship.motion.at(now));
         let away = distance(here, there);
@@ -1391,8 +1179,11 @@ impl PvpDefense {
             orders.use_items.push(mine.to_owned());
             self.neural.mine_at = Some(now);
         }
-        let laser = self.neural_laser(world, act[AMMO], ship);
-        let rocket = s.use_dcr.then(|| self.rocket_now(now));
+        let mut fought = self.ammo_row(world, hero, s, ship, now);
+        fought.radius = ORBIT;
+        if let Some(laser) = self.neural_laser(world, hero, s, act[AMMO], ship) {
+            fought.laser = Some(laser);
+        }
         // HP-Link only by the net; Guard as the page says.
         if crate::game::world::due(self.pet_at, super::PET_GAP, now) && s.pet_guard_on_attack {
             (self.gear, self.pet_at) = (Some(gear::GUARD), Some(now));
@@ -1426,23 +1217,20 @@ impl PvpDefense {
         if fire >= 2 && !hero.cloaked && away <= HOLD_RANGE {
             fire = 0;
         }
-        let fought = crate::api::NpcRow {
-            kill: true,
-            radius: ORBIT,
-            laser: Some(laser.to_owned()),
-            rocket,
-            flags: vec![crate::api::NpcFlag::NoSab],
-            ..crate::api::NpcRow::default()
-        };
+        if holding {
+            fire = 3;
+        }
+        let laser = fought.laser.clone();
         let killer = self
             .killer
             .get_or_insert_with(|| NpcKiller::new(u64::from(id.unsigned_abs())));
         killer.host = Host {
             row: Some(row_for(npc_key(&ship.name), fought)),
+            laser,
             rsb: Some(false),
             ..Host::default()
         };
-        killer.aim(Some(id));
+        killer.aim((fire != 3).then_some(id));
         match fire {
             2 => {
                 // Rockets only.
@@ -1469,37 +1257,38 @@ impl PvpDefense {
         }
     }
 
-    /// The laser by the ammo head: x1 LCB-10; x4 UCB-100; with RSB-75 while it's ready; with
-    /// CBO-100 or SAB-50 on a shielded target too; IDB-125 before UCB-100 while plenty is left.
-    fn neural_laser(&self, world: &World, ammo: usize, target: &Ship) -> &'static str {
-        let has = |id: &str| {
-            world
-                .menu
-                .get(id)
-                .is_some_and(|i| i.available && i.count > 0)
-        };
-        if ammo == 0 {
-            return LCB;
-        }
-        if ammo >= 2
+    /// The laser by the ammo head, within the laser list: x1 LCB-10; x4 the rules' pick without
+    /// RSB and SAB (IDB-125, RB-214, UCB-100); x4_rsb RSB-75 while it's ready (Use RSB on);
+    /// x4_rsb_sab CBO-100 or SAB-50 on a shielded target too. `None`: the rules' laser.
+    fn neural_laser(
+        &self,
+        world: &World,
+        hero: &Hero,
+        s: &PvpDefenseSettings,
+        ammo: usize,
+        target: &Ship,
+    ) -> Option<String> {
+        let list = &s.laser_ammo;
+        let shielded = target.shield.is_some_and(|(sh, _)| sh > 0);
+        let rsb = s.use_rsb
             && world
                 .menu
                 .get(RSB)
-                .is_some_and(|i| i.count >= 1 && i.activatable)
-        {
-            return RSB;
-        }
-        let shielded = target.shield.is_some_and(|(s, _)| s > 0);
-        if ammo == 3
-            && shielded
-            && let Some(sab) = [CBO, SAB].into_iter().find(|id| has(id))
-        {
-            return sab;
-        }
-        if world.menu.get(IDB).is_some_and(|i| i.count >= IDB_MIN) {
-            return IDB;
-        }
-        X4
+                .is_some_and(|i| i.count >= 1 && i.activatable);
+        let pick = match ammo {
+            0 => first_allowed(world, list, &[LCB]),
+            _ if ammo >= 2 && rsb => first_allowed(world, list, &[RSB]),
+            3 if shielded => first_allowed(world, list, &LEECH_LASERS),
+            _ => None,
+        };
+        pick.map(str::to_owned).or_else(|| {
+            let plain = PvpDefenseSettings {
+                use_rsb: false,
+                use_sab: false,
+                ..s.clone()
+            };
+            laser(world, &plain, hero.shield_share(), Some(target))
+        })
     }
 
     /// Fire while fleeing (the fire head's 1 and up): at the chaser in the lasers' reach.
@@ -1594,14 +1383,17 @@ mod tests {
     #[test]
     fn the_picture_reads_the_world() {
         let mut world = attacked();
-        // Config 1 learned: a 1000 shield at 300 u/s, a 5000 volley.
-        (world.config_stats).see("ship", 1, 1000, Some(300), 0);
-        (world.config_stats).see("ship", 1, 1000, Some(300), 3000);
-        (world.config_stats).see_volley("ship", 1, 20_000, 4);
         world.hero.as_mut().unwrap().ship_type = "ship".into();
         world.hero.as_mut().unwrap().speed = 300;
         let profile = neural(DefenseStyle::Fight);
         let mut d = PvpDefense::default();
+        // Config 1 seen: a 1000 shield at 300 u/s, a 5000 volley.
+        let seen = super::super::ConfigSeen {
+            max_shield: 1000.0,
+            speed: 300.0,
+            volley: 5000.0,
+        };
+        d.configs.insert(("ship".into(), 1), seen);
         d.tick(&world, &profile, 0, &mut Orders::default());
         // A hit by the enemy: a threat, the last hit.
         world.note_hero_hit(2, 1, 10_000, None, 100);
@@ -1613,7 +1405,7 @@ mod tests {
         assert_eq!((e.id, e.dist, e.hp_pct), (2, 500.0, 0.5));
         assert!(e.locks_us && e.legit && !e.own_company);
         assert!((e.threat - 10_000.0).abs() < 1e-6);
-        let p = d.neural_picture(&world, &hero, enemies, 100);
+        let p = d.neural_picture(&world, &hero, &profile.behaviours.pvp_defense, enemies, 100);
         assert_eq!(p.max_shield, 1000.0);
         assert!(!p.cfg2);
         assert_eq!((p.speed_cfg1, p.volley_cfg1), (300.0, 5000.0));
@@ -1627,6 +1419,82 @@ mod tests {
         assert_eq!(p.map_edge, 1000.0);
         let obs = neural_obs::build(&p, &d.neural.tracker);
         assert!(obs.iter().all(|v| v.is_nan() || v.is_finite()));
+    }
+
+    fn give(world: &mut World, item: &str, count: i64) {
+        world.menu.insert(
+            item.into(),
+            MenuItem {
+                available: true,
+                activatable: true,
+                count,
+                ..MenuItem::default()
+            },
+        );
+    }
+
+    #[test]
+    fn the_target_head_maps_scored_to_the_scorer() {
+        assert_eq!(target_choice(0), TargetChoice::FirstAttacker);
+        assert_eq!(target_choice(1), TargetChoice::LowestHp);
+        assert_eq!(target_choice(2), TargetChoice::Nearest);
+        assert_eq!(target_choice(3), TargetChoice::Scored);
+    }
+
+    #[test]
+    fn the_ammo_head_keeps_to_the_laser_list() {
+        let mut world = attacked();
+        world.ships.get_mut(&2).unwrap().shield = Some((5000, 10_000));
+        for item in [
+            LCB,
+            RSB,
+            "ammunition_laser_sab-50",
+            "ammunition_laser_ucb-100",
+        ] {
+            give(&mut world, item, 5000);
+        }
+        let hero = world.hero.clone().unwrap();
+        let ship = world.ships[&2].clone();
+        let d = PvpDefense::default();
+        let mut s = PvpDefenseSettings::default();
+        let laser = |s: &PvpDefenseSettings, ammo| d.neural_laser(&world, &hero, s, ammo, &ship);
+        assert_eq!(laser(&s, 0).as_deref(), Some(LCB));
+        assert_eq!(laser(&s, 2).as_deref(), Some(RSB));
+        assert_eq!(laser(&s, 1).as_deref(), Some("ammunition_laser_ucb-100"));
+        // RSB with Use RSB only; SAB on a shielded target; nothing the list leaves out.
+        s.use_rsb = false;
+        assert_eq!(laser(&s, 2).as_deref(), Some("ammunition_laser_ucb-100"));
+        assert_eq!(laser(&s, 3).as_deref(), Some("ammunition_laser_sab-50"));
+        s.laser_ammo
+            .retain(|l| l != LCB && l != "ammunition_laser_sab-50");
+        assert_eq!(laser(&s, 0).as_deref(), Some("ammunition_laser_ucb-100"));
+        assert_eq!(laser(&s, 3).as_deref(), Some("ammunition_laser_ucb-100"));
+    }
+
+    #[test]
+    fn a_strict_guard_masks_the_no_shield_config() {
+        use crate::api::ConfigGuard;
+        let mut world = attacked();
+        world.hero.as_mut().unwrap().ship_type = "ship".into();
+        let mut profile = neural(DefenseStyle::Fight);
+        profile.behaviours.pvp_defense.config_guard = ConfigGuard::Strict;
+        let mut d = PvpDefense::default();
+        let seen = |shield| super::super::ConfigSeen {
+            max_shield: shield,
+            speed: 300.0,
+            volley: 5000.0,
+        };
+        d.configs.insert(("ship".into(), 1), seen(10_000.0));
+        d.configs.insert(("ship".into(), 2), seen(0.0));
+        let hero = world.hero.clone().unwrap();
+        let s = &profile.behaviours.pvp_defense;
+        assert!(d.guard(&world, &hero, s, 2, 1, false, 0).is_some());
+        for at in (0..5000).step_by(500) {
+            let mut orders = Orders::default();
+            d.tick(&world, &profile, at, &mut orders);
+            assert_eq!(d.neural.act.unwrap()[CONFIG], 0, "config 2 never picked");
+            assert_eq!(orders.mode.map(|m| m.config), Some(1));
+        }
     }
 
     #[test]
@@ -1715,16 +1583,5 @@ mod tests {
             hull_classes(&[own(&ABILITIES[5])]),
             [false, true, false, false]
         );
-    }
-
-    #[test]
-    fn volleys_fill_in_by_the_lasers_fitted() {
-        assert_eq!(
-            guard_volleys(100.0, f64::NAN, Some(10), Some(5)),
-            [100.0, 50.0]
-        );
-        let both = guard_volleys(f64::NAN, f64::NAN, Some(10), Some(5));
-        assert_eq!(both, [10.0, 5.0]);
-        assert!(guard_volleys(f64::NAN, 3.0, None, Some(1))[0].is_nan());
     }
 }

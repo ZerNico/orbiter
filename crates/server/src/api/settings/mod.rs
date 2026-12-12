@@ -53,6 +53,7 @@ pub struct Profile {
     pub palladium: PalladiumSettings,
     pub quest: QuestSettings,
     pub train_builder: TrainBuilderSettings,
+    pub daily_quests: DailyQuestsSettings,
     pub hitac: HitacSettings,
     /// The Behemoth, Invoke and Strokelight modules', which they share.
     pub blacklight: BlSettings,
@@ -141,6 +142,7 @@ impl Default for Profile {
             palladium: PalladiumSettings::default(),
             quest: QuestSettings::default(),
             train_builder: TrainBuilderSettings::default(),
+            daily_quests: DailyQuestsSettings::default(),
             hitac: HitacSettings::default(),
             blacklight: BlSettings::default(),
             spaceball: SpaceballSettings::default(),

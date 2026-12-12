@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
+use std::sync::LazyLock;
 
 use super::Patrol;
 use super::gate_combat::{self, GateTuning, edge_distance, flee_corner_distance};
@@ -121,6 +122,26 @@ pub fn npc_key(name: &str) -> String {
     } else {
         name.to_owned()
     }
+}
+
+/// The bundled NPC table: the radius each NPC
+/// is fought at by default, by its name as the game shows it.
+static RADII: LazyLock<HashMap<String, u32>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../data/npc_radii.json")).expect("the bundled NPC radii")
+});
+
+/// The bundled radius of the NPC a row is for, its key being [`npc_key`]'s (`Name *` for the
+/// numbered variants).
+pub fn bundled_radius(key: &str) -> Option<u32> {
+    let name = key.strip_suffix(" *").unwrap_or(key);
+    RADII.get(name).copied()
+}
+
+/// The radius a row should be seeded with: the bundled one, while the row still has the generic
+/// default (a new row, or one made before the table came).
+pub fn unseeded_radius(key: &str, radius: u32) -> Option<u32> {
+    let bundled = bundled_radius(key)?;
+    (radius == NpcRow::default().radius && radius != bundled).then_some(bundled)
 }
 
 /// How a gate's fight picks its NPC: the gate's own picker, or DarkBot's nearest, with `corner` its
@@ -1792,6 +1813,20 @@ mod tests {
     use crate::api::NpcRow;
     use crate::game::world::Motion;
     use orbiter_protocol::*;
+
+    #[test]
+    fn the_bundled_table_seeds_a_rows_radius() {
+        // By the row's key: numbered variants share it (`Name *`).
+        assert_eq!(bundled_radius("-=[ Streuner ]=- *"), Some(450));
+        assert_eq!(bundled_radius("..::{ Boss Devolarium }::.."), Some(575));
+        assert_eq!(bundled_radius("-=[ Not An Npc ]=-"), None);
+        // Only a row still at the generic radius takes it.
+        assert_eq!(unseeded_radius("-=[ Devolarium ]=-", 560), Some(536));
+        assert_eq!(unseeded_radius("-=[ Devolarium ]=-", 620), None);
+        assert_eq!(unseeded_radius("-=[ Devolarium ]=-", 536), None);
+        // The table's own 560: nothing to change.
+        assert_eq!(unseeded_radius("-=[ Barracuda ]=-", 560), None);
+    }
 
     /// A hero at 5000/5000 and two Streuners, one at 5600/5000 and one farther; Streuners
     /// killed, Lordakias not.

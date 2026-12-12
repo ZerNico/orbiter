@@ -1,5 +1,5 @@
-// The farming modules' settings on the Modules page: Quest, Train Builder, Cubikon, Hitac Assault
-// and Palladium.
+// The farming modules' settings on the Modules page: Quest, Daily Quests, Train Builder, Cubikon,
+// Hitac Assault and Palladium.
 
 import type { Company } from "../generated/Company";
 import type { CubikonCorner } from "../generated/CubikonCorner";
@@ -7,6 +7,7 @@ import type { CubikonCorners } from "../generated/CubikonCorners";
 import type { CubikonMap } from "../generated/CubikonMap";
 import type { CubikonRotation } from "../generated/CubikonRotation";
 import type { CubikonSettings } from "../generated/CubikonSettings";
+import type { DailyQuestsSettings } from "../generated/DailyQuestsSettings";
 import type { HitacSettings } from "../generated/HitacSettings";
 import { useState } from "react";
 import { call } from "../client";
@@ -94,6 +95,81 @@ export function Quest({
         }}
       />
       <QuestPicker take={q.take} toggle={toggle} />
+    </Section>
+  );
+}
+
+/** Daily Quests: the missions it works, of which kinds and rewards; locator, retries, rerolls. */
+export function DailyQuests({
+  d,
+  set,
+}: {
+  d: DailyQuestsSettings;
+  set: Setter<DailyQuestsSettings>;
+}) {
+  const setTasks = sub(set, "tasks");
+  const setRewards = sub(setTasks, "rewards");
+  const sources = [
+    ["seasonPass", "Season Pass", "dailyQuests.seasonPass"],
+    ["returnBattlePass", "Return Battle Pass", "dailyQuests.returnBattlePass"],
+    ["missionControl", "Mission Control", "dailyQuests.missionControl"],
+    ["daily", "Daily missions", undefined],
+    ["weekly", "Weekly missions", undefined],
+    ["season", "Season / one-off missions", "dailyQuests.season"],
+  ] as const;
+  const kinds = [
+    ["npcKills", "Destroy NPCs", undefined],
+    ["collecting", "Collect ore and boxes", undefined],
+    ["sellingOre", "Sell ore", "dailyQuests.tasks.sellingOre"],
+  ] as const;
+  const rewards = [
+    ["armoryTokens", "Armory tokens"],
+    ["echoKeys", "Echo keys"],
+  ] as const;
+  const rest = [
+    [
+      "usePetLocator",
+      "Find mission NPCs with the P.E.T. Enemy Locator",
+      "dailyQuests.usePetLocator",
+    ],
+    ["retryFailed", "Retry failed missions", "dailyQuests.retryFailed"],
+    ["rerollUnworkable", "Reroll missions it cannot do", "dailyQuests.rerollUnworkable"],
+  ] as const;
+  return (
+    <Section title="Daily Quests">
+      {sources.map(([key, label, info]) => (
+        <Checkbox key={key} checked={d[key]} info={info} onChange={(on) => set({ [key]: on })}>
+          {label}
+        </Checkbox>
+      ))}
+      <SubLabel group info="dailyQuests.tasks">
+        Mission kinds
+      </SubLabel>
+      {kinds.map(([key, label, info]) => (
+        <Checkbox
+          key={key}
+          checked={d.tasks[key]}
+          info={info}
+          onChange={(on) => setTasks({ [key]: on })}
+        >
+          {label}
+        </Checkbox>
+      ))}
+      <SubLabel info="dailyQuests.tasks.rewards">Reward type</SubLabel>
+      {rewards.map(([key, label]) => (
+        <Checkbox
+          key={key}
+          checked={d.tasks.rewards[key]}
+          onChange={(on) => setRewards({ [key]: on })}
+        >
+          {label}
+        </Checkbox>
+      ))}
+      {rest.map(([key, label, info]) => (
+        <Checkbox key={key} checked={d[key]} info={info} onChange={(on) => set({ [key]: on })}>
+          {label}
+        </Checkbox>
+      ))}
     </Section>
   );
 }

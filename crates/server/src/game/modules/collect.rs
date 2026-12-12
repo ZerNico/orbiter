@@ -2,7 +2,8 @@
 
 use orbiter_protocol::CollectBoxRequest;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::LazyLock;
 
 use crate::api::{BoxOrder, BoxSettings, Profile, ShipKind};
 use crate::game::behaviours::avoid_npcs;
@@ -38,6 +39,20 @@ const APPROACH_PROGRESS: f64 = 50.0;
 const DEFAULT_WAIT: Ms = 250;
 const WAIT_JITTER: Ms = 125;
 const MIN_WAIT: Ms = 100;
+
+/// The bundled box table: the box types that
+/// take longer than the default to open, by the game's wire names.
+static WAITS: LazyLock<HashMap<String, u32>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../data/box_waits.json")).expect("the bundled box waits")
+});
+
+/// The wait a box type's row should be seeded with: the bundled one, while the row has none.
+pub fn unseeded_wait(kind: &str, wait_ms: u32) -> Option<u32> {
+    if wait_ms != 0 {
+        return None;
+    }
+    WAITS.get(kind).copied()
+}
 
 /// The cloak CPUs (`equipment_extra_cpu_cl04k-xs`, `-m`…), used at most this often.
 const CLOAK_EVERY: Ms = 30_000;
@@ -719,6 +734,15 @@ mod tests {
     use orbiter_protocol::{
         AddBoxCommand, Message, RemoveCollectableCommand, ShipInitializationCommand,
     };
+
+    #[test]
+    fn the_bundled_table_seeds_a_box_rows_wait() {
+        assert_eq!(unseeded_wait("PIRATE_BOOTY", 0), Some(5500));
+        assert_eq!(unseeded_wait("Palladium", 0), Some(750));
+        // A type the table doesn't know, or a row already set: nothing to seed.
+        assert_eq!(unseeded_wait("BONUS_BOX", 0), None);
+        assert_eq!(unseeded_wait("PIRATE_BOOTY", 1000), None);
+    }
 
     fn add_box(world: &mut World, hash: &str, kind: &str, x: i32, now: Ms) {
         world.apply(

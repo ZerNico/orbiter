@@ -97,6 +97,19 @@ pub fn set_ores(names: &BTreeMap<i32, String>) {
     *ORES.write().unwrap() = ores;
 }
 
+/// The quests' titles, from the client's quest texts (`quest_title_<id>`).
+static TITLES: RwLock<BTreeMap<i32, String>> = RwLock::new(BTreeMap::new());
+
+/// The quests' titles, by id (fetched, or the cached copy).
+pub fn set_titles(titles: &BTreeMap<i32, String>) {
+    *TITLES.write().unwrap() = titles.clone();
+}
+
+/// A quest's title, where the client's quest texts name it.
+pub fn title(id: i32) -> Option<String> {
+    TITLES.read().unwrap().get(&id).cloned()
+}
+
 /// Whether the client's quest texts named their ores yet (fetched or cached): before, only
 /// [`MORE_ORES`] are known.
 pub fn ores_known() -> bool {
@@ -115,6 +128,19 @@ pub fn ore_type(id: &str) -> Option<i32> {
     let name = ore(id)?;
     let i = (ORE_NAMES.iter()).position(|n| n.eq_ignore_ascii_case(name))?;
     i32::try_from(i).ok()
+}
+
+/// The id quests name an ore (`OreType`) by, as the client's quest texts say.
+pub fn quest_ore_id(ore: i32) -> Option<i32> {
+    let name = ORE_NAMES.get(usize::try_from(ore).ok()?)?;
+    let found = (ORES.read().unwrap().iter())
+        .find(|(_, n)| n.eq_ignore_ascii_case(name))
+        .map(|(&id, _)| id);
+    found.or_else(|| {
+        (MORE_ORES.iter())
+            .find(|(_, n)| n.eq_ignore_ascii_case(name))
+            .map(|(id, _)| *id)
+    })
 }
 
 /// Where an ore lies about: the map numbers (of any company) or maps.
@@ -994,9 +1020,9 @@ pub fn views(world: &World) -> Vec<QuestView> {
     running.chain(listed).collect()
 }
 
-/// An owner's say over the Quest page, read in place of it (Train Builder's stages): its NPC
-/// table, push and working map settings, the maps it may pick (none: any), and no quest taken at
-/// the giver.
+/// An owner's say over the Quest page, read in place of it (Train Builder's stages, Daily
+/// Quests): its NPC table, push and working map settings, the maps it may pick (none: any),
+/// whether the P.E.T. locates the NPCs no map spawns regularly, and no quest taken at the giver.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct QuestHost {
     pub respect_npc_table: bool,
@@ -1004,6 +1030,7 @@ pub struct QuestHost {
     pub respect_working_map: bool,
     pub working_map: Option<u32>,
     pub maps: Vec<u32>,
+    pub pet_locator: bool,
 }
 
 /// The Quest page as worked.
@@ -1111,8 +1138,13 @@ pub struct QuestModule {
     /// quest at a time, so such a one keeps the chain's next from being taken.
     cancelled: BTreeMap<i32, Ms>,
     /// Only these quests (the Urgent quest, a Train Builder step): no other worked, none selected
-    /// in the HUD, none taken at the giver.
+    /// in the HUD (unless `track`), none taken at the giver.
     pub only: Option<BTreeSet<i32>>,
+    /// The quests in `only` are selected in the HUD as the profile's own are (Daily Quests'
+    /// Mission Control missions: only the selected one counts a kill).
+    pub track: bool,
+    /// A quest worked though not held (a pass's mission, always running): never selected.
+    pub direct: Option<Quest>,
     pub host: Option<QuestHost>,
     /// Push quests: the killer for players; the push map and since when; when last shooting;
     /// the player shot at.
@@ -1132,6 +1164,8 @@ impl QuestModule {
             targets: Targets::default(),
             farmed: None,
             host: None,
+            track: false,
+            direct: None,
             select: (None, 0),
             unselected: BTreeSet::new(),
             left_alone: BTreeSet::new(),
@@ -1164,6 +1198,24 @@ impl QuestModule {
     /// What's gone for now: the NPCs and boxes of the quests progressed.
     pub fn targets(&self) -> &Targets {
         &self.targets
+    }
+
+    /// The quests worked and what each still needs (`2001: Lordakia 3/10`), once picked.
+    pub fn line(&self) -> Option<&str> {
+        self.line.as_deref()
+    }
+
+    /// The quests held, and the one worked though not held.
+    fn all<'a>(&'a self, world: &'a World) -> impl Iterator<Item = &'a Quest> {
+        let direct = self.direct.as_ref().map(|d| d.id);
+        (world.quests.values())
+            .filter(move |q| Some(q.id) != direct)
+            .chain(self.direct.iter())
+    }
+
+    /// The quest `id`: the one worked though not held, else a held one.
+    fn find<'a>(&'a self, world: &'a World, id: i32) -> Option<&'a Quest> {
+        (self.direct.as_ref().filter(|d| d.id == id)).or_else(|| world.quests.get(&id))
     }
 
     /// The targets now; the farm's rows go with a change.
@@ -1318,17 +1370,13 @@ impl QuestModule {
 
     /// The quests it works, of those `keep` passes: those with something to do in space (with
     /// `push`, the push missions too); one with nothing is said to be left alone, once.
-    fn held<'w>(
-        &mut self,
-        world: &'w World,
-        push: bool,
-        keep: &dyn Fn(&Quest) -> bool,
-    ) -> Vec<&'w Quest> {
+    fn held(&mut self, world: &World, push: bool, keep: &dyn Fn(&Quest) -> bool) -> Vec<Quest> {
         let only = self.only.as_ref();
-        let mut out = Vec::new();
         let mine = |q: &&Quest| only.is_none_or(|o| o.contains(&q.id)) && keep(q);
-        for q in world.quests.values().filter(mine) {
-            if workable(q) || (push && pushable(q)) {
+        let mine: Vec<Quest> = self.all(world).filter(mine).cloned().collect();
+        let mut out = Vec::new();
+        for q in mine {
+            if workable(&q) || (push && pushable(&q)) {
                 out.push(q);
             } else if self.left_alone.insert(q.id) {
                 let players = (q.conditions.values()).any(|c| c.open() && player_kill(c.kind));
@@ -1419,18 +1467,17 @@ impl QuestModule {
     fn lead_with(&mut self, world: &World, lead: Option<i32>) {
         if lead != self.quest {
             self.select = (None, 0);
-            if let Some(q) = lead.and_then(|id| world.quests.get(&id)) {
+            let said = lead.and_then(|id| self.find(world, id)).map(|q| {
                 let conditions: Vec<String> = (q.conditions.values())
                     .map(|c| {
                         let state = if c.completed { "done" } else { "pending" };
                         format!("{:?}{:?}({state})", c.kind, c.matches)
                     })
                     .collect();
-                tracing::info!(
-                    "quest: leading with mission {} - conditions: {}",
-                    q.id,
-                    conditions.join(", ")
-                );
+                format!("{} - conditions: {}", q.id, conditions.join(", "))
+            });
+            if let Some(said) = said {
+                tracing::info!("quest: leading with mission {said}");
                 self.said_none = false;
             }
         }
@@ -1478,13 +1525,13 @@ impl Module for QuestModule {
             }
             return self.work_map;
         }
-        let field: Vec<&Quest> = held.iter().copied().filter(|q| workable(q)).collect();
+        let field: Vec<&Quest> = held.iter().filter(|q| workable(q)).collect();
         if field.is_empty() {
             self.line = None;
             let ids = held.iter().map(|q| q.id).collect();
             let lead = self.pick(world, &ids);
             self.lead_with(world, lead);
-            let Some(q) = lead.and_then(|id| world.quests.get(&id)) else {
+            let Some(q) = lead.and_then(|id| held.iter().find(|q| q.id == id)) else {
                 if !self.said_none {
                     self.said_none = true;
                     tracing::info!("quest: no mission left to work: waiting at a portal");
@@ -1516,7 +1563,7 @@ impl Module for QuestModule {
         let lost: BTreeSet<String> = (all.iter())
             .filter(|n| n.places == Places::Maps(BTreeSet::new()))
             .filter_map(|n| {
-                let q = world.quests.get(&n.quest)?;
+                let q = field.iter().find(|q| q.id == n.quest)?;
                 Some(targets_of(q, &|c| c.id == n.condition).kill)
             })
             .flatten()
@@ -1619,7 +1666,10 @@ impl Module for QuestModule {
         // The quest led with selected in the HUD: only the selected quest counts a kill.
         if world.quest_privileged == Some(id) {
             self.select = (None, 0);
-        } else if self.only.is_none() && !self.unselected.contains(&id) {
+        } else if (self.only.is_none() || self.track)
+            && self.direct.as_ref().is_none_or(|d| d.id != id)
+            && !self.unselected.contains(&id)
+        {
             let (at, tries) = self.select;
             if due(at, SELECT_GAP, now) {
                 if tries >= SELECT_TRIES {
@@ -1633,7 +1683,7 @@ impl Module for QuestModule {
             }
         }
         let pushing =
-            page(&self.host, profile).push.enabled && world.quests.get(&id).is_some_and(pushable);
+            page(&self.host, profile).push.enabled && self.find(world, id).is_some_and(pushable);
         if pushing {
             return self.push(world, profile, now, orders);
         }
@@ -1656,13 +1706,14 @@ impl Module for QuestModule {
         }
     }
 
-    /// With "Locate event NPCs with P.E.T." (its own page only), the lead quest's NPC no map
-    /// spawns regularly (an event's): for the Enemy Locator.
+    /// With "Locate event NPCs with P.E.T." (its own page's, or the owner's say), the lead quest's
+    /// NPC no map spawns regularly (an event's): for the Enemy Locator.
     fn pet_locate(&self, world: &World, profile: &Profile) -> Option<i32> {
-        if self.host.is_some() || !profile.quest.pet_locator {
+        let on = (self.host.as_ref()).map_or(profile.quest.pet_locator, |h| h.pet_locator);
+        if !on {
             return None;
         }
-        let q = world.quests.get(&self.quest?)?;
+        let q = self.find(world, self.quest?)?;
         // One only a summoner brings out (Icy): that summoner (the Ice Meteoroid) found instead.
         (q.conditions.values())
             .filter(|c| c.open() && shoot_type(c.kind))
@@ -1752,6 +1803,7 @@ mod tests {
             id: 7,
             kind: 2,
             conditions: conditions.into_iter().map(|c| (c.id, c)).collect(),
+            ..Quest::default()
         }
     }
 
@@ -1851,7 +1903,7 @@ mod tests {
         };
         world.quests = BTreeMap::from([(7, kill), (8, players.clone())]);
         let mut module = QuestModule::new(1);
-        let ids = |held: Vec<&Quest>| held.iter().map(|q| q.id).collect::<Vec<_>>();
+        let ids = |held: Vec<Quest>| held.iter().map(|q| q.id).collect::<Vec<_>>();
         module.only = Some(BTreeSet::from([8]));
         assert!(module.held(&world, false, &|_| true).is_empty());
         assert_eq!(module.left_alone, BTreeSet::from([8]));
