@@ -461,6 +461,64 @@ mod tests {
         assert_eq!(tick(&mut keeper, &world, 8001), [PetOrder::Repair]);
     }
 
+    /// As in a gate: out on Passive, owning Passive and Guard. Guard asked for once: the
+    /// server switches without a word.
+    #[test]
+    fn a_gear_asked_for_is_on_until_the_server_says_otherwise() {
+        let mut profile = Profile::default();
+        profile.pet.enabled = true;
+        profile.pet.gear = GUARD;
+        profile.behaviours.pet_gears.enabled = true;
+        let mut world = with_hero(ShipInitializationCommand {
+            userId: 7,
+            ..Default::default()
+        });
+        let select = |gear| {
+            Message::PetGearSelectCommand(PetGearSelectCommand {
+                gearType: Some(Box::new(PetGearTypeModule { typeValue: gear })),
+                optionalParams: vec![0],
+            })
+        };
+        let mut messages = vec![
+            Message::PetInitializationCommand(PetInitializationCommand {
+                hasPet: true,
+                hasFuel: true,
+                petIsAlive: true,
+            }),
+            Message::PetHeroActivationCommand(PetHeroActivationCommand {
+                ownerId: 7,
+                petId: 70,
+                ..Default::default()
+            }),
+            Message::PetGearResetCommand(PetGearResetCommand::default()),
+        ];
+        for gear in [PetGearType::PASSIVE, PetGearType::GUARD] {
+            messages.push(Message::PetGearAddCommand(PetGearAddCommand {
+                gearType: Some(Box::new(PetGearTypeModule { typeValue: gear })),
+                ..Default::default()
+            }));
+        }
+        messages.push(select(PetGearType::PASSIVE));
+        for message in &messages {
+            world.apply(message, 0);
+        }
+        let mut keeper = PetKeeper::default();
+        let mut tick = |world: &mut World, now| {
+            let mut orders = Orders::default();
+            keeper.tick(world, &profile, now, &mut orders);
+            let asked = orders.pet.clone();
+            crate::game::bot::send(orders, world, &profile, now);
+            asked
+        };
+        assert_eq!(tick(&mut world, 0), [PetOrder::Gear(GUARD)]);
+        assert_eq!(world.pet.gear, Some(GUARD));
+        assert!(tick(&mut world, 5000).is_empty());
+        assert!(tick(&mut world, 60_000).is_empty());
+        // Refused (the server's word, Passive): asked again.
+        world.apply(&select(PetGearType::PASSIVE), 61_000);
+        assert_eq!(tick(&mut world, 62_000), [PetOrder::Gear(GUARD)]);
+    }
+
     #[test]
     fn a_located_npc_takes_it_out_with_the_enemy_locator_if_on_its_list() {
         // The P.E.T. off on the page: out for locating all the same.

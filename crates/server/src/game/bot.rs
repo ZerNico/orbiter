@@ -53,7 +53,7 @@ use super::behaviours::group::{GroupKeeper, GroupOrder};
 use super::behaviours::logout::Logout;
 use super::behaviours::nova::NovaRotation;
 use super::behaviours::ore_seller::OreSeller;
-use super::behaviours::pet::{PetKeeper, PetOrder};
+use super::behaviours::pet::{PetKeeper, PetOrder, gear};
 use super::behaviours::pvp_defense::PvpDefense;
 use super::behaviours::pvp_helper::{PvpHelper, PvpHelperIdle};
 use super::behaviours::radiation::RadiationExit;
@@ -1459,6 +1459,15 @@ pub fn send(orders: Orders, world: &mut World, profile: &Profile, now: Ms) -> Ve
             clickY: lock.click_y,
             radius: 60,
         }));
+    }
+    // The server doesn't confirm a gear it switches to; a gear asked for is on until a
+    // `PetGearSelectCommand` says otherwise, not asked for again and again.
+    for order in &orders.pet {
+        match *order {
+            PetOrder::Gear(id) => world.pet.gear = Some(id),
+            PetOrder::Locate(_) => world.pet.gear = Some(gear::ENEMY_LOCATOR),
+            _ => {}
+        }
     }
     sent.extend(orders.pet.into_iter().map(pet_message));
     for item in orders.activate_items {

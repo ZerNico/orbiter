@@ -123,7 +123,7 @@ pub struct Pet {
     pub id: i32,
     /// The gears it has, by id, and whether each can be used (`PetGearActivationChangeCommand`).
     pub gears: BTreeMap<i16, bool>,
-    /// The gear the server says is on.
+    /// The gear on: the last asked for (`bot::send`), or the server's later word.
     pub gear: Option<i16>,
     /// Its hull now and at most (`PetStatusCommand`, `PetHitpointsUpdateCommand`).
     pub hp: Option<(i32, i32)>,
