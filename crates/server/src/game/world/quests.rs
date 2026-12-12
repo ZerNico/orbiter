@@ -48,6 +48,7 @@ impl World {
             }
             Message::QuestFailedCommand(failed) => {
                 self.quests.remove(&failed.id);
+                self.failed_quests.insert(failed.id);
             }
             Message::QuestCancelledCommand(cancelled) => {
                 self.quests.remove(&cancelled.id);
@@ -165,12 +166,14 @@ impl QuestSlim {
     }
 }
 
-/// A running quest: its type (`QuestType`) and every condition of its case tree, by id.
+/// A running quest: its type (`QuestType`), every condition of its case tree, by id, and what it
+/// pays (loot ids).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Quest {
     pub id: i32,
     pub kind: i16,
     pub conditions: BTreeMap<i32, QuestCondition>,
+    pub rewards: Vec<String>,
 }
 
 /// A quest's condition: what (`ConditionType`) of what (`matches`: NPC, ore or map ids…), how
@@ -245,7 +248,53 @@ impl Quest {
             id: q.id,
             kind: (q.types.iter().flatten().next()).map_or(0, |t| t.r#type as i16),
             conditions,
+            rewards: (q.rewards.iter().flatten())
+                .map(|r| r.lootId.clone())
+                .collect(),
         }
+    }
+
+    /// A pass's mission (Season Pass, Return Battle Pass): always running, nothing to accept. A
+    /// condition the definition gives no state is open; the progress the quest updates said for
+    /// it (`states`, by condition id: it's no running quest's) goes over the definition's.
+    pub fn of_mission(
+        q: &orbiter_protocol::QuestDefinitionModule,
+        states: &BTreeMap<i32, (i64, bool, bool)>,
+    ) -> Self {
+        fn stateless(c: &orbiter_protocol::QuestConditionModule, out: &mut Vec<i32>) {
+            if c.state.is_none() {
+                out.push(c.id);
+            }
+            for sub in c.subConditions.iter().flatten() {
+                stateless(sub, out);
+            }
+        }
+        fn case(c: &orbiter_protocol::QuestCaseModule, out: &mut Vec<i32>) {
+            for e in c.modifier.iter().flatten() {
+                if let Some(c) = &e.condition {
+                    stateless(c, out);
+                }
+                if let Some(c) = &e.questCase {
+                    case(c, out);
+                }
+            }
+        }
+        let mut quest = Self::of(q, true);
+        let mut open = Vec::new();
+        if let Some(root) = &q.rootCase {
+            case(root, &mut open);
+        }
+        for id in open {
+            if let Some(c) = quest.conditions.get_mut(&id) {
+                c.active = true;
+            }
+        }
+        for c in quest.conditions.values_mut() {
+            if let Some(&(progress, active, completed)) = states.get(&c.id) {
+                (c.progress, c.active, c.completed) = (progress, active, completed);
+            }
+        }
+        quest
     }
 }
 

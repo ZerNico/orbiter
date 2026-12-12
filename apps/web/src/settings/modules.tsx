@@ -32,7 +32,7 @@ import { EbgHagel } from "./ebg-hagel";
 import { PvpShared, Trainwreck } from "./pvp";
 import { BaseBuilder, BaseDefend, BaseDestroyer, Build } from "./bases";
 import { Blacklight } from "./blacklight";
-import { Cubikon, Hitac, Palladium, Quest, TrainBuilder } from "./farming";
+import { Cubikon, DailyQuests, Hitac, Palladium, Quest, TrainBuilder } from "./farming";
 import { GalaxyTrekDailies } from "./galaxy-trek";
 import {
   DeepSpaceEchoes,
@@ -86,6 +86,13 @@ const ENTRIES: {
         set={section(save, "quest")}
         toggle={(id, on) => section(save, "quest")((now) => ({ take: withItem(now.take, id, on) }))}
       />
+    ),
+  },
+  {
+    kind: "dailyQuests",
+    group: "Farming",
+    render: ({ profile, save }) => (
+      <DailyQuests d={profile.dailyQuests} set={section(save, "dailyQuests")} />
     ),
   },
   {

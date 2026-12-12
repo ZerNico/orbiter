@@ -374,6 +374,8 @@ pub struct World {
     pub asset_hulls: BTreeMap<i32, (i64, i64)>,
     /// The quests the server said were completed on this connection (`QuestCompletedCommand`).
     pub completed_quests: BTreeSet<i32>,
+    /// The quests the server said were failed on this connection (`QuestFailedCommand`).
+    pub failed_quests: BTreeSet<i32>,
     /// The Deep Space Echoes (`Expedition*Command`).
     pub expedition: Expedition,
     /// The Skylab, as it last said (`Skylab*Command`).

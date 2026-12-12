@@ -558,6 +558,7 @@ impl Fleet {
         // Without, the ores stay unknown until fetched (and tests' fleets leave theirs alone).
         if !quest_text.data.ores.is_empty() {
             game::modules::quest::set_ores(&quest_text.data.ores);
+            game::modules::quest::set_titles(&quest_text.data.titles);
         }
         // Not fatal: the defaults until saved again.
         let captcha_settings = data.read_or_default(CAPTCHA_FILE);
@@ -1657,6 +1658,7 @@ impl Fleet {
             text.ores.len()
         );
         game::modules::quest::set_ores(&text.ores);
+        game::modules::quest::set_titles(&text.titles);
         let mut state = self.state.lock().unwrap();
         state.quest_text = fetched;
         self.data.write_or_warn(QUEST_TEXT_FILE, &state.quest_text);

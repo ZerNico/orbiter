@@ -8,6 +8,7 @@ import type { BlSettings } from "./BlSettings";
 import type { CollectSettings } from "./CollectSettings";
 import type { ConfigSettings } from "./ConfigSettings";
 import type { CubikonSettings } from "./CubikonSettings";
+import type { DailyQuestsSettings } from "./DailyQuestsSettings";
 import type { DeepSpaceEchoesSettings } from "./DeepSpaceEchoesSettings";
 import type { EbgHagelSettings } from "./EbgHagelSettings";
 import type { EternalBlacklightSettings } from "./EternalBlacklightSettings";
@@ -73,7 +74,7 @@ configs: ConfigSettings, galaxyGate: GalaxyGateSettings, follow: FollowSettings,
 /**
  * The PvP and Trainwreck modules' shared PvP settings.
  */
-pvp: PvpSettings, trainwreck: TrainwreckSettings, palladium: PalladiumSettings, quest: QuestSettings, trainBuilder: TrainBuilderSettings, hitac: HitacSettings, 
+pvp: PvpSettings, trainwreck: TrainwreckSettings, palladium: PalladiumSettings, quest: QuestSettings, trainBuilder: TrainBuilderSettings, dailyQuests: DailyQuestsSettings, hitac: HitacSettings, 
 /**
  * The Behemoth, Invoke and Strokelight modules', which they share.
  */

@@ -466,6 +466,25 @@ export const INFO = {
     "Work only the missions ticked to take below (and, with Take event quests, the event missions). Other missions the account holds are left alone.",
   "quest.takeEvents":
     "Take the event missions the quest giver offers, so an event's mission chain goes on by itself, each next mission taken once the last is done or failed.",
+  "dailyQuests.seasonPass": "Work the Season Pass's missions (always running, nothing to accept)",
+  "dailyQuests.returnBattlePass":
+    "Work the Return Battle Pass's missions (always running, nothing to accept)",
+  "dailyQuests.missionControl":
+    "Work the daily and weekly missions the account holds from Mission Control, taking them at the quest giver once a day",
+  "dailyQuests.season":
+    "The Season Pass's season missions and the Return Battle Pass's one-off missions",
+  "dailyQuests.tasks":
+    "Damage, travel distance and ammo-use missions fill up on their own while these are worked",
+  "dailyQuests.tasks.sellingOre":
+    "Sell an ore through the Ore Seller (it must be on). Prometium, Endurium and Terbium are mined first when the hold has too little; a refined ore is sold only from what the hold has. A mission that takes any ore never sells Seprom, Promerium or Osmium; palladium is sold on 5-2",
+  "dailyQuests.tasks.rewards":
+    "Mission Control only: take and work just the missions that pay one of the ticked rewards. Nothing ticked: any reward. Season Pass and Return Battle Pass missions are not filtered",
+  "dailyQuests.usePetLocator":
+    "Find a mission's NPCs that only an event spawns with the P.E.T.'s Enemy Locator: the P.E.T. is taken out for it and the ship flies to where it points. Off leaves the P.E.T.'s gear alone",
+  "dailyQuests.retryFailed":
+    'Take a Mission Control mission again at the quest giver after the server failed it (a death on a "don\'t get killed" one). Up to 3 times a day each',
+  "dailyQuests.rerollUnworkable":
+    "Use a pass's free reroll on a daily or weekly mission to kill or damage players or upgrade lasers with ore. Never one that costs uridium",
   "quest.petLocator":
     "Find NPCs that only an event spawns (the Ice Meteoroid, say) with the P.E.T.'s Enemy Locator: the P.E.T. is taken out for it even with the P.E.T. off, and the ship flies to where it points. Needs the Enemy Locator gear.",
   "quest.maps":

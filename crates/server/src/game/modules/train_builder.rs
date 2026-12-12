@@ -506,6 +506,7 @@ impl TrainBuilder {
             respect_working_map,
             working_map,
             maps: Vec::new(),
+            pet_locator: false,
         }
     }
 
@@ -1888,6 +1889,7 @@ mod tests {
             id,
             kind: STARTER,
             conditions: conditions.into_iter().map(|c| (c.id, c)).collect(),
+            ..Quest::default()
         }
     }
 
