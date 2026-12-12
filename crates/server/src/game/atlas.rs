@@ -180,22 +180,25 @@ pub fn known_leads_to(map: u32, x: i32, y: i32) -> Option<u32> {
 }
 
 /// Most maps' width and height (the server never says).
-pub const NORMAL_MAP: (i32, i32) = (21000, 13100);
+pub const NORMAL_MAP: (i32, i32) = (21000, 13500);
+/// The large maps' width and height: 4-4, 4-5, 5-1, 5-3 and 5-4.
+pub const LARGE_MAP: (i32, i32) = (42000, 27000);
+/// The small maps' width and height: the Fiesta Gate's and some event and gate maps.
+pub const SMALL_MAP: (i32, i32) = (10500, 6750);
 
-/// A map's width and height: a large one (with gates or stations beyond [`NORMAL_MAP`]) is
-/// twice the size.
-pub fn sized(large: bool) -> (i32, i32) {
-    if large {
-        (NORMAL_MAP.0 * 2, NORMAL_MAP.1 * 2)
+const LARGE_MAPS: [u32; 5] = [16, 29, 91, 93, 94];
+const SMALL_MAPS: [u32; 12] = [81, 82, 201, 202, 203, 229, 401, 402, 403, 404, 415, 455];
+
+/// A map's width and height by its id.
+pub fn map_size(map: u32) -> (i32, i32) {
+    if LARGE_MAPS.contains(&map) {
+        LARGE_MAP
+    } else if SMALL_MAPS.contains(&map) || (101..=121).contains(&map) || (494..=498).contains(&map)
+    {
+        SMALL_MAP
     } else {
         NORMAL_MAP
     }
-}
-
-/// A map's width and height by its known gates (as [`crate::game::world::World::size`] has
-/// the map the hero is on).
-pub fn map_size(map: u32) -> (i32, i32) {
-    sized((KNOWN.iter()).any(|&(m, x, y, _)| m == map && (x > NORMAL_MAP.0 || y > NORMAL_MAP.1)))
 }
 
 impl Atlas {
@@ -389,6 +392,28 @@ mod tests {
 
     fn gate(map: u32, x: i32, to: u32) -> Gate {
         Gate { map, x, y: 0, to }
+    }
+
+    #[test]
+    fn maps_are_sized_by_id() {
+        for fiesta in 494..=498 {
+            assert_eq!(map_size(fiesta), SMALL_MAP);
+        }
+        for small in [81, 101, 121, 229, 455] {
+            assert_eq!(map_size(small), SMALL_MAP);
+        }
+        for large in [16, 29, 91, 93, 94] {
+            assert_eq!(map_size(large), LARGE_MAP);
+        }
+        // 1-1, 5-2, 1-BL and a Galaxy Gate.
+        for normal in [1, 92, 306, 51] {
+            assert_eq!(map_size(normal), NORMAL_MAP);
+        }
+        // Every known gate lies on its map.
+        for &(map, x, y, _) in KNOWN {
+            let (w, h) = map_size(map);
+            assert!(x <= w && y <= h, "gate at {x}/{y} off map {map}");
+        }
     }
 
     #[test]

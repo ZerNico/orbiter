@@ -1108,7 +1108,7 @@ mod tests {
         assert!(!orders.jump);
         assert_eq!(status(&qz), "waiting");
         let to = orders.move_to.expect("roaming the start zone");
-        assert!(distance(to, (10_500, 6550)) <= 500.0, "{to:?}");
+        assert!(distance(to, (5250, 3375)) <= 500.0, "{to:?}");
         // Only a Plague Rocket left, not fought: still no way out.
         npc(&mut w, 12, "Seeker Rocket", 3000);
         assert!(!tick(&mut qz, &w, &profile, 70_000).jump);
@@ -1234,7 +1234,7 @@ mod tests {
         w.ships.clear();
         tick(&mut qz, &w, &profile, 1000);
         assert_eq!(status(&qz), "ending");
-        assert_eq!(qz.kind().idle_point(&w), (10_500, 6550));
+        assert_eq!(qz.kind().idle_point(&w), (5250, 3375));
         // Just in, nothing yet: waiting for the first wave.
         let mut fresh = Quarantine::new(1);
         tick(&mut fresh, &w, &profile, 0);

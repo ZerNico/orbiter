@@ -26,6 +26,7 @@ pub mod ore_seller;
 pub mod pet;
 pub mod pvp_defense;
 pub mod pvp_helper;
+pub mod radiation;
 pub mod repair;
 pub mod revive;
 pub mod rotation;

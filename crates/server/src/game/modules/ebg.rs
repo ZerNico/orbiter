@@ -1070,7 +1070,7 @@ mod tests {
         assert_eq!(orders.mode, Some(profile.eternal_blacklight.suicide_mode));
         assert!(orders.stop_firing || w.attacking.is_none());
         assert_eq!(orders.fire, None);
-        assert_eq!(orders.move_to, Some((10_500, 6550)));
+        assert_eq!(orders.move_to, Some((10_500, 6750)));
         assert!(ebg.pet_away(&w));
         assert_eq!(status(&ebg), "[EBG] inside: suiciding (center)");
     }

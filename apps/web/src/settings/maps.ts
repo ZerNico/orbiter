@@ -25,9 +25,15 @@ export const MAPS = [
   308,
 ].toSorted((a, b) => mapName(a).localeCompare(mapName(b)));
 
-/** A map's size in map units: 21000 × 13100, or twice that for 4-4 and 4-5. */
+const LARGE_MAPS = [16, 29, 91, 93, 94];
+const SMALL_MAPS = [81, 82, 201, 202, 203, 229, 401, 402, 403, 404, 415, 455];
+
+/** A map's size in map units, as the server's `map_size`: 21000 × 13500, twice that for
+ * the large maps, half for the small ones. */
 export function mapSize(id: number): [number, number] {
-  return id === 16 || id === 29 ? [42000, 26200] : [21000, 13100];
+  if (LARGE_MAPS.includes(id)) return [42000, 27000];
+  const small = SMALL_MAPS.includes(id) || (id >= 101 && id <= 121) || (id >= 494 && id <= 498);
+  return small ? [10500, 6750] : [21000, 13500];
 }
 
 /** The set cells as rectangles in map units, each row's run of neighbours one. */
