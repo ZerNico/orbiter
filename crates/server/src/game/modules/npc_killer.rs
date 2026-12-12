@@ -229,7 +229,7 @@ struct GateNpc {
     current: bool,
     /// It would be picked.
     eligible: bool,
-    /// It fires at the hero.
+    /// It fires at the hero, lately ([`Ship::firing_at`]).
     on_hero: bool,
     /// It runs for a corner.
     runs: bool,
@@ -755,7 +755,7 @@ impl NpcKiller {
                     current,
                     eligible: shooting
                         || self.candidate(world, profile, &row, ship, areas, size, now),
-                    on_hero: hero.is_some() && ship.laser_target == hero,
+                    on_hero: hero.is_some_and(|h| ship.firing_at(h, now)),
                     runs,
                     reach: reach(&row),
                 }
@@ -2622,7 +2622,7 @@ mod tests {
         let npcs = [(1, (5500, 5000)), (2, (6200, 5000))];
         for (combat, first) in [(DARKBOT, 1), (GateCombat::Gate, 2)] {
             let (mut world, mut k) = gate((5000, 5000), &npcs, combat);
-            world.ships.get_mut(&2).unwrap().laser_target = Some(7);
+            fire(&mut world, 2, 0);
             assert_eq!(
                 k.best(&world, &p, &pathfinder::obstacles(&world, &p), 0),
                 Some(first),
@@ -2666,6 +2666,47 @@ mod tests {
             k.best(&world, &p, &pathfinder::obstacles(&world, &p), 0),
             Some(1)
         );
+    }
+
+    /// `id` fires at the hero (7), last at `at`.
+    fn fire(world: &mut World, id: i32, at: Ms) {
+        let ship = world.ships.get_mut(&id).unwrap();
+        (ship.laser_target, ship.laser_at) = (Some(7), Some(at));
+    }
+
+    #[test]
+    fn with_the_corner_rule_the_nearer_cornered_npcs_go_first_not_one_gone_quiet_far_off() {
+        let p = Profile::default();
+        // Fiesta II (10500 x 6750), the hero up left: 1 and 2 low in the top-left corner, 3 and
+        // 4 low in the bottom-right one, still locked on the hero from before they ran (no
+        // abort came) but quiet for 15 s.
+        let npcs = [
+            (1, (200, 150)),
+            (2, (300, 100)),
+            (3, (10450, 6700)),
+            (4, (10400, 6650)),
+        ];
+        let (mut world, mut k) = gate((2500, 2000), &npcs, CORNER);
+        world.map_id = Some(495);
+        for id in 1..=4 {
+            hull(&mut world, id, 10);
+        }
+        for id in [3, 4] {
+            fire(&mut world, id, 5000);
+        }
+        let now = 20_000;
+        let pick = k.best(&world, &p, &pathfinder::obstacles(&world, &p), now);
+        assert_eq!(pick, Some(2));
+        assert!(k.corner_attack() && k.cornered.contains(&3));
+        // Still shooting at the hero: not cornered, fought first.
+        let (mut world, mut k) = gate((2500, 2000), &npcs, CORNER);
+        world.map_id = Some(495);
+        for id in 1..=4 {
+            hull(&mut world, id, 10);
+        }
+        fire(&mut world, 3, now - 1000);
+        let pick = k.best(&world, &p, &pathfinder::obstacles(&world, &p), now);
+        assert_eq!(pick, Some(3));
     }
 
     #[test]
