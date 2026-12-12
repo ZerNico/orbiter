@@ -55,6 +55,7 @@ export const MODULES: Record<ModuleKind, string> = {
   strokelight: "Strokelight",
   quest: "Quest",
   trainBuilder: "Train Builder",
+  dailyQuests: "Daily Quests",
   treacherousDomain: "Treacherous Domain",
   hades: "Hades Gate",
   lowGate: "LoW Gate",

@@ -538,6 +538,7 @@ mod tests {
             id: 9,
             kind: 8,
             conditions: [(1, c)].into(),
+            ..Quest::default()
         }
     }
 

@@ -325,7 +325,8 @@ fn availability(
         | RuleKind::GalaxyTrek
         | RuleKind::MimesisMutiny
         | RuleKind::DeepSpaceEchoes
-        | RuleKind::VortexOfGreed => {
+        | RuleKind::VortexOfGreed
+        | RuleKind::DailyQuests => {
             unreachable!("a gate kind")
         }
         #[cfg(test)]
@@ -540,9 +541,9 @@ struct Turn<'a> {
 }
 
 /// A gate entered as an instance: the enter-within timer runs for its rule. Every gate kind
-/// but Galaxy Trek Dailies', which has no instance of its own.
+/// but Galaxy Trek Dailies' and Daily Quests', which have no instance of their own.
 fn has_instance(kind: RuleKind) -> bool {
-    kind.is_gate() && kind != RuleKind::GalaxyTrek
+    kind.is_gate() && !matches!(kind, RuleKind::GalaxyTrek | RuleKind::DailyQuests)
 }
 
 /// The enter-within timer of a gate rule: the time its module ran without the gate entered.
@@ -1349,9 +1350,16 @@ mod tests {
     #[test]
     fn the_first_due_rule_wins_and_galaxy_gates_is_always_due() {
         let mut plan = RotationPlan::default();
-        // The gates last but the Vortex of Greed.
-        let last: Vec<_> = plan.rules.iter().rev().take(2).map(|r| r.kind).collect();
-        assert_eq!(last, [RuleKind::VortexOfGreed, RuleKind::GalaxyGates]);
+        // The gates last but the Vortex of Greed and Daily Quests.
+        let last: Vec<_> = plan.rules.iter().rev().take(3).map(|r| r.kind).collect();
+        assert_eq!(
+            last,
+            [
+                RuleKind::DailyQuests,
+                RuleKind::VortexOfGreed,
+                RuleKind::GalaxyGates
+            ]
+        );
         enable(&mut plan, RuleKind::NpcEvent, "event");
         enable(&mut plan, RuleKind::GalaxyGates, "gates");
         let setup = setup(plan.clone());
@@ -2296,6 +2304,7 @@ mod tests {
                 RuleKind::GalaxyGates,
                 RuleKind::NpcEvent,
                 RuleKind::VortexOfGreed,
+                RuleKind::DailyQuests,
             ]
         );
     }

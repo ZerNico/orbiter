@@ -2481,24 +2481,44 @@ fn pass_status(status: Option<i32>, tier: &str) -> String {
     }
 }
 
-/// The Return Battle Pass's missions asked for: by the pass's id once the game said it, else
-/// its view (which says it); each with the next request number.
-fn recall_missions_request(w: &World) -> Message {
-    use orbiter_protocol as p;
+/// The Return Battle Pass's id, once the game said it (its missions, or its view).
+pub fn recall_special_id(w: &World) -> Option<i32> {
     let l = &w.event_pages.last;
-    let view = l.RecallBattlePassViewCommand.as_ref().map(|(v, _)| v);
     let info = l
         .RecallBattlePassMissionInfoCommand
         .as_ref()
-        .map(|(i, _)| i);
-    let special = (info.map(|i| i.specialId).into_iter())
-        .chain(view.map(|v| v.specialId))
-        .find(|&id| id > 0);
-    let request = (info.map(|i| i.requestId).into_iter())
-        .chain(view.map(|v| v.requestId))
-        .max()
-        .unwrap_or(0)
-        + 1;
+        .map(|(i, _)| i.specialId);
+    let view = l
+        .RecallBattlePassViewCommand
+        .as_ref()
+        .map(|(v, _)| v.specialId);
+    info.into_iter().chain(view).find(|&id| id > 0)
+}
+
+/// The next Return Battle Pass request number: past the highest the game answered.
+pub fn recall_request_id(w: &World) -> i32 {
+    let l = &w.event_pages.last;
+    let info = l
+        .RecallBattlePassMissionInfoCommand
+        .as_ref()
+        .map(|(i, _)| i.requestId);
+    let view = l
+        .RecallBattlePassViewCommand
+        .as_ref()
+        .map(|(v, _)| v.requestId);
+    info.into_iter().chain(view).max().unwrap_or(0) + 1
+}
+
+/// The Return Battle Pass's missions asked for: by the pass's id once the game said it, else
+/// its view (which says it); with the next request number.
+fn recall_missions_request(w: &World) -> Message {
+    recall_missions_message(w, recall_request_id(w))
+}
+
+/// [`recall_missions_request`], as request number `request`.
+pub fn recall_missions_message(w: &World, request: i32) -> Message {
+    use orbiter_protocol as p;
+    let special = recall_special_id(w);
     match special {
         Some(special_id) => {
             Message::RecallBattlePassMissionRequest(p::RecallBattlePassMissionRequest {

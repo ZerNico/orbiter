@@ -492,6 +492,7 @@ pub fn module(kind: ModuleKind, seed: u64) -> Box<dyn Module> {
         ModuleKind::Zen => Box::new(Zen::new()),
         ModuleKind::Quest => Box::new(QuestModule::new(seed)),
         ModuleKind::TrainBuilder => Box::new(TrainBuilder::new(seed)),
+        ModuleKind::DailyQuests => Box::new(super::modules::DailyQuests::new(seed)),
         ModuleKind::Hitac => Box::new(Hitac::new(seed)),
         ModuleKind::Behemoth => Box::new(Blacklight::new(Boss::Behemoth, seed)),
         ModuleKind::Invoke => Box::new(Blacklight::new(Boss::Invoke, seed)),

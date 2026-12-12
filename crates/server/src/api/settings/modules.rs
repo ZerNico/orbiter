@@ -66,6 +66,9 @@ pub enum ModuleKind {
     /// Levels a fresh account through its starter quests and the mission centers' missions, one
     /// stage at a time.
     TrainBuilder,
+    /// Works the Season Pass's, the Return Battle Pass's and Mission Control's daily, weekly and
+    /// season missions, rerolling those it can't do with free rerolls.
+    DailyQuests,
     /// Enters the Treacherous Domain from the company's X-1 or X-8 while the world boss's event
     /// runs and fights the Dreadfyre Fortress there, its beacons first.
     TreacherousDomain,
@@ -138,6 +141,7 @@ impl ModuleKind {
             Self::Strokelight => "Strokelight",
             Self::Quest => "Quest",
             Self::TrainBuilder => "Train Builder",
+            Self::DailyQuests => "Daily Quests",
             Self::TreacherousDomain => "Treacherous Domain",
             Self::Hades => "Hades Gate",
             Self::Quarantine => "Quarantine",
@@ -221,6 +225,75 @@ impl Default for QuestSettings {
             push: PushQuestSettings::default(),
         }
     }
+}
+
+/// Daily Quests: the missions worked (the passes', Mission Control's; daily, weekly, season or
+/// one-off), the kinds it works, the P.E.T.'s Enemy Locator, retries and free rerolls.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct DailyQuestsSettings {
+    pub season_pass: bool,
+    pub return_battle_pass: bool,
+    pub mission_control: bool,
+    pub daily: bool,
+    pub weekly: bool,
+    /// The Season Pass's season missions and the Return Battle Pass's one-off ones.
+    pub season: bool,
+    pub tasks: DailyQuestTasks,
+    pub use_pet_locator: bool,
+    /// A Mission Control mission the server failed taken again, up to 3 times a day.
+    pub retry_failed: bool,
+    /// A pass's daily or weekly mission it can't do rerolled, with a free reroll only.
+    pub reroll_unworkable: bool,
+}
+
+impl Default for DailyQuestsSettings {
+    fn default() -> Self {
+        Self {
+            season_pass: true,
+            return_battle_pass: true,
+            mission_control: true,
+            daily: true,
+            weekly: true,
+            season: true,
+            tasks: DailyQuestTasks::default(),
+            use_pet_locator: false,
+            retry_failed: true,
+            reroll_unworkable: true,
+        }
+    }
+}
+
+/// The mission kinds Daily Quests works; Mission Control's by what they pay (none ticked: any).
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct DailyQuestTasks {
+    pub npc_kills: bool,
+    pub collecting: bool,
+    pub selling_ore: bool,
+    pub rewards: DailyQuestRewards,
+}
+
+impl Default for DailyQuestTasks {
+    fn default() -> Self {
+        Self {
+            npc_kills: true,
+            collecting: true,
+            selling_ore: true,
+            rewards: DailyQuestRewards::default(),
+        }
+    }
+}
+
+/// The rewards a Mission Control mission must pay one of to be taken and worked.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct DailyQuestRewards {
+    pub armory_tokens: bool,
+    pub echo_keys: bool,
 }
 
 /// Train Builder: one levelling stage at a time.
