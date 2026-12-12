@@ -761,6 +761,10 @@ export const INFO = {
     "Flee: get away the best way from the first moment. Fight: fight back and never flee on its own. Mixed: fight, and flee when the fight is being lost",
   "behaviours.pvpDefense.postFightHoldS":
     "Seconds with no hostile player near before handing back to the farming module (0 = hand back at once). While holding: no config switch, no flying back toward NPCs, a hostile that hits or targets us resumes the same fight",
+  "behaviours.pvpDefense.decisionMode":
+    "Rules: the settings on this page. Neural: a trained network picks stance (fight, kite, flee through a portal, run away), target, item, config, formation, ammo and fire every 0.5 s; moving, firing and jumping stay the same. Neural model by PikaBot, used with permission.",
+  "behaviours.pvpDefense.formationMode":
+    "Optimize: every formation you own is raced (time to kill against time to die) and the best taken; with Neural deciding, its pick is what the race starts from. Neural: the network's formation as it is. A flee still flies Wheel",
   "behaviours.pvpDefense.useMines": "Off: PvP Defense never lays a mine",
   "behaviours.pvpDefense.fleeMine":
     "The mine laid while fleeing. Slow: SLM-01 (DDM-01 when there is no SLM). Damage: DDM-01 first. None: no mine while fleeing",

@@ -880,9 +880,13 @@ pub struct PvpDefenseSettings {
     /// Held this long with no hostile player near before handing back (0: at once).
     pub post_fight_hold_s: u32,
     pub skip_gg_maps: bool,
+    /// Who decides in a fight: these settings, or the bundled neural defender.
+    pub decision_mode: DecisionMode,
     pub switch_config: bool,
     pub fight_mode: ShipMode,
     pub flee_mode: ShipMode,
+    /// Who picks the formation: the race of the owned formations, or the neural defender.
+    pub formation_mode: FormationMode,
     /// "Switch into a no-shield config": always refused, or allowed for a damage burst.
     pub config_guard: ConfigGuard,
     pub use_rsb: bool,
@@ -928,9 +932,11 @@ impl Default for PvpDefenseSettings {
             style: DefenseStyle::Mixed,
             post_fight_hold_s: 20,
             skip_gg_maps: false,
+            decision_mode: DecisionMode::Rules,
             switch_config: true,
             fight_mode: ShipMode::new(1, Formation::Pincer),
             flee_mode: ShipMode::new(2, Formation::Heart),
+            formation_mode: FormationMode::Optimize,
             config_guard: ConfigGuard::AllowDamage,
             use_rsb: true,
             use_dcr: true,
@@ -1002,6 +1008,24 @@ pub enum DefenseStyle {
     Flee,
     Fight,
     Mixed,
+}
+
+/// Who decides in a fight: the rules (the settings), or the neural defender.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum DecisionMode {
+    Rules,
+    Neural,
+}
+
+/// Who picks the formation: the race of the formations owned, or the neural defender.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum FormationMode {
+    Optimize,
+    Neural,
 }
 
 /// The mine laid while fleeing: a slow mine (a damage mine without one), a damage mine, none.

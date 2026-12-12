@@ -24,15 +24,21 @@
 //! holds still for Hold after a fight for with no hostile player within 3000 and HP (and shield)
 //! back at half, then hands back; a hostile hitting it resumes the fight. An attacker that kills
 //! the hero 3 times is ignored for 2 minutes (Use anti-push).
+//!
+//! With Who decides in a fight at Neural, the bundled neural defender takes these decisions
+//! instead (`neural_play`).
 
 mod formations;
+mod neural;
+mod neural_obs;
+mod neural_play;
 mod tactics;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::api::{
-    ConfigGuard, DefenseStyle, EscapeMethod, FleeMine, Formation, NpcFlag, NpcRow, Profile,
-    PvpDefenseSettings, PvpTech, ShipEffect, ShipKind, ShipMode, TargetChoice, fraction,
+    ConfigGuard, DecisionMode, DefenseStyle, EscapeMethod, FleeMine, Formation, NpcFlag, NpcRow,
+    Profile, PvpDefenseSettings, PvpTech, ShipEffect, ShipKind, ShipMode, TargetChoice, fraction,
 };
 use crate::game::atlas::Atlas;
 use crate::game::behaviours::pet::gear;
@@ -282,12 +288,13 @@ enum Side {
     Other,
 }
 
-/// A flee: since when, why, from which map, where to (picked on its first tick; `None` inside:
-/// straight away), and the jump asked last.
+/// A flee: since when, why, from which map, how, where to (picked on its first tick; `None`
+/// inside: straight away), and the jump asked last.
 struct Flee {
     since: Ms,
     map: Option<u32>,
     why: String,
+    by: EscapeMethod,
     to: Option<Option<((i32, i32), bool)>>,
     jumped_at: Option<Ms>,
 }
@@ -386,6 +393,8 @@ pub struct PvpDefense {
     drops: Vec<(Ms, (i32, i32))>,
     mines: BTreeMap<String, bool>,
     rng: Rng,
+    /// The neural defender's memory (Who decides in a fight: Neural).
+    neural: neural_play::Neural,
 }
 
 /// An enemy player firing at the hero, the nearest, that isn't ignored.
@@ -832,6 +841,11 @@ impl PvpDefense {
                 self.foe.1.note(hull, now);
             }
         }
+        if s.decision_mode == DecisionMode::Neural
+            && let Some(model) = neural::shared()
+        {
+            return self.neural_tick(&model, world, profile, hero, &hits, now, orders);
+        }
         let hp = hero.hull_share();
         let low = hp <= fraction(s.flee_hp_percent);
         let finishing =
@@ -1049,6 +1063,18 @@ impl PvpDefense {
         now: Ms,
     ) -> Formation {
         let rules = self.rules_formation(hero, s, Some(foe), now);
+        self.race_formation(world, hero, foe, rules, now)
+    }
+
+    /// The race's pick over `rules` (the formation wanted otherwise).
+    fn race_formation(
+        &self,
+        world: &World,
+        hero: &Hero,
+        foe: &Ship,
+        rules: Formation,
+        now: Ms,
+    ) -> Formation {
         let urgent = hero.hull_share() <= FLEE_MODE_HP
             && matches!(rules, Formation::Heart | Formation::Diamond);
         let (Some(current), Some((enemy_hp, _))) = (flown(world).filter(|_| !urgent), foe.hull)
@@ -1275,23 +1301,18 @@ impl PvpDefense {
         true
     }
 
-    /// Fights `id`: config, ammo, items, P.E.T., movement, attack.
-    fn fight(&mut self, world: &World, profile: &Profile, id: i32, now: Ms, orders: &mut Orders) {
-        let Some(hero) = &world.hero else { return };
-        let s = &profile.behaviours.pvp_defense;
-        let holding = self.hold_fire(world, hero, s, now);
-        let id = self.attacker.unwrap_or(id);
-        let ship = &world.ships[&id];
-        let (here, there) = (hero.motion.at(now), ship.motion.at(now));
-        let hp = hero.hull_share();
-        let formation = self.formation(world, hero, s, ship, now);
-        // The config, with Switch ship config only; the formation its own, not the mode's.
-        if s.switch_config {
-            orders.mode = Some(ShipMode {
-                config: self.config(world, hero, s, now),
-                formation: Some(formation),
-            });
-        }
+    /// The ammo row the killer fights with: the laser (by Use RSB, Use SAB and the list), DCR-250
+    /// first then in turn with the damage rocket every 5 s, the launcher's and the cannon's best
+    /// allowed; none allowed: the loaded one stays.
+    fn ammo_row(
+        &mut self,
+        world: &World,
+        hero: &Hero,
+        s: &PvpDefenseSettings,
+        ship: &Ship,
+        now: Ms,
+    ) -> NpcRow {
+        let here = hero.motion.at(now);
         // Ammo: DCR-250 first, then DCR-250 and the damage rocket in turn every 5 s.
         let damage = damage_rocket(world, s);
         let dcr = s.use_dcr && allowed(&s.rockets, DCR);
@@ -1331,7 +1352,7 @@ impl PvpDefense {
             .flatten();
         let laser = laser(world, s, hero.shield_share(), Some(ship))
             .or_else(|| loaded(world, "ammunition_laser_"));
-        let fought = NpcRow {
+        NpcRow {
             kill: true,
             radius: RADIUS,
             laser: laser.clone(),
@@ -1344,7 +1365,28 @@ impl PvpDefense {
             particle: slug.or_else(|| loaded(world, "ammunition_slug_")),
             flags: vec![NpcFlag::NoSab],
             ..NpcRow::default()
-        };
+        }
+    }
+
+    /// Fights `id`: config, ammo, items, P.E.T., movement, attack.
+    fn fight(&mut self, world: &World, profile: &Profile, id: i32, now: Ms, orders: &mut Orders) {
+        let Some(hero) = &world.hero else { return };
+        let s = &profile.behaviours.pvp_defense;
+        let holding = self.hold_fire(world, hero, s, now);
+        let id = self.attacker.unwrap_or(id);
+        let ship = &world.ships[&id];
+        let (here, there) = (hero.motion.at(now), ship.motion.at(now));
+        let hp = hero.hull_share();
+        let formation = self.formation(world, hero, s, ship, now);
+        // The config, with Switch ship config only; the formation its own, not the mode's.
+        if s.switch_config {
+            orders.mode = Some(ShipMode {
+                config: self.config(world, hero, s, now),
+                formation: Some(formation),
+            });
+        }
+        let fought = self.ammo_row(world, hero, s, ship, now);
+        let laser = fought.laser.clone();
         let away = distance(here, there);
         let kiting = formation == Formation::Diamond;
         self.items(world, hero, s, id, hp, away, kiting, now, orders);
@@ -1360,7 +1402,7 @@ impl PvpDefense {
                     .is_some_and(|i| i.count >= 1 && i.activatable);
                 along(there, here, if rsb { KITE_RSB } else { KITE })
             } else {
-                self.zig_zag(here, there, now)
+                self.zig_zag(here, there, now, ZIG_ZAG)
             });
         }
         orders.move_to = self.point;
@@ -1595,10 +1637,10 @@ impl PvpDefense {
         }
     }
 
-    /// The zig-zag's point: 560 off the attacker toward the hero, swung 300 to one side or the
-    /// other (and up to 50 either way), the side flipping on the moves that fall in an even turn
-    /// window.
-    fn zig_zag(&mut self, here: (i32, i32), there: (i32, i32), now: Ms) -> (i32, i32) {
+    /// The zig-zag's point: `off` (560) off the attacker toward the hero, swung 300 to one side
+    /// or the other (and up to 50 either way), the side flipping on the moves that fall in an
+    /// even turn window.
+    fn zig_zag(&mut self, here: (i32, i32), there: (i32, i32), now: Ms, off: f64) -> (i32, i32) {
         if (now / ZIG_ZAG_TURN).is_multiple_of(2) {
             self.zig_left = !self.zig_left;
         }
@@ -1616,8 +1658,8 @@ impl PvpDefense {
             (dx / d, dy / d)
         };
         (
-            there.0 + (ux * ZIG_ZAG - uy * offset) as i32,
-            there.1 + (uy * ZIG_ZAG + ux * offset) as i32,
+            there.0 + (ux * off - uy * offset) as i32,
+            there.1 + (uy * off + ux * offset) as i32,
         )
     }
 
@@ -1647,6 +1689,7 @@ impl PvpDefense {
             since: now,
             map: world.map_id,
             why,
+            by: s.escape_method,
             to: None,
             jumped_at: None,
         });
@@ -1711,7 +1754,8 @@ impl PvpDefense {
     ) -> bool {
         let s = &profile.behaviours.pvp_defense;
         let Some(flee) = &self.flee else { return false };
-        let (since, from, jumped_at, to) = (flee.since, flee.map, flee.jumped_at, flee.to);
+        let (since, from, jumped_at, to, by) =
+            (flee.since, flee.map, flee.jumped_at, flee.to, flee.by);
         if world.map_id != from {
             if let Some(from) = from {
                 if self.hostile_near {
@@ -1754,7 +1798,7 @@ impl PvpDefense {
             formation: Some(Formation::Wheel),
         });
         let to = to.unwrap_or_else(|| {
-            let to = (s.escape_method == EscapeMethod::Portal)
+            let to = (by == EscapeMethod::Portal)
                 .then(|| self.escape(world, hero, chaser, now))
                 .flatten();
             if let Some(flee) = &mut self.flee {
@@ -2449,9 +2493,9 @@ mod tests {
             ..PvpDefense::default()
         };
         // Even window: the side flips each move; odd: it stays.
-        let a = d.zig_zag((1000, 1000), (1600, 1000), 0);
-        let b = d.zig_zag((1000, 1000), (1600, 1000), 500);
-        let c = d.zig_zag((1000, 1000), (1600, 1000), 1300);
+        let a = d.zig_zag((1000, 1000), (1600, 1000), 0, ZIG_ZAG);
+        let b = d.zig_zag((1000, 1000), (1600, 1000), 500, ZIG_ZAG);
+        let c = d.zig_zag((1000, 1000), (1600, 1000), 1300, ZIG_ZAG);
         assert_eq!((a.0, b.0), (1040, 1040));
         assert!((a.1 - b.1).abs() >= 500);
         assert!((b.1 - c.1).abs() <= 100);
