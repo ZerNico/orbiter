@@ -56,6 +56,7 @@ use super::behaviours::ore_seller::OreSeller;
 use super::behaviours::pet::{PetKeeper, PetOrder};
 use super::behaviours::pvp_defense::PvpDefense;
 use super::behaviours::pvp_helper::{PvpHelper, PvpHelperIdle};
+use super::behaviours::radiation::RadiationExit;
 use super::behaviours::repair::AutoRepair;
 use super::behaviours::revive::Revive;
 use super::behaviours::rotation::{self, Rotation};
@@ -575,6 +576,7 @@ pub struct Crew {
     pub captcha: CaptchaSolver,
     pub crowd: CrowdAvoidance,
     pub avoid_npcs: AvoidNpcs,
+    pub radiation: RadiationExit,
     pub anti_push: AntiPush,
     pub pvp_defense: PvpDefense,
     pub pvp_helper: PvpHelper,
@@ -652,6 +654,7 @@ impl Crew {
             captcha: CaptchaSolver::default(),
             crowd: CrowdAvoidance::default(),
             avoid_npcs: AvoidNpcs::default(),
+            radiation: RadiationExit::default(),
             anti_push: AntiPush::default(),
             pvp_defense: PvpDefense::default(),
             pvp_helper: PvpHelper::new(seed.rotate_left(47)),
@@ -1073,8 +1076,9 @@ fn group_tick(crew: &mut Crew, world: &mut World, profile: &Profile, now: Ms, or
     }
 }
 
-/// Avoid NPCs (not in a galaxy gate), else crowd avoidance, after the module (or its trip): its
-/// move over the module's, a crowd fled in the run config if so set; the config the ship flies in.
+/// Out of the radiation, else Avoid NPCs (not in a galaxy gate), else crowd avoidance, after the
+/// module (or its trip): its move over the module's, a crowd fled in the run config if so set;
+/// the config the ship flies in.
 fn move_away(
     crew: &mut Crew,
     world: &mut World,
@@ -1084,6 +1088,10 @@ fn move_away(
     now: Ms,
     orders: &mut Orders,
 ) -> ShipMode {
+    if crew.radiation.tick(world, now, orders) {
+        world.doing = Some("Leaving radiation");
+        return mode;
+    }
     if !in_gate && crew.avoid_npcs.tick(world, profile, now, orders) {
         world.doing = Some("Avoiding an NPC");
         return mode;

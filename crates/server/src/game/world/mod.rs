@@ -1484,14 +1484,9 @@ impl World {
         (w / 2, h / 2)
     }
 
-    /// The map's width and height ([`atlas::sized`]): large with portals or stations well beyond
-    /// the normal size. A home station's turrets reach a little past the edge (3-1's to y 13293).
+    /// The map's width and height by its id ([`atlas::map_size`]); normal before any map.
     pub fn size(&self) -> (i32, i32) {
-        const SLACK: i32 = 2000;
-        let beyond = |x: i32, y: i32| x > NORMAL_MAP.0 + SLACK || y > NORMAL_MAP.1 + SLACK;
-        let large = self.portals.values().any(|p| beyond(p.x, p.y))
-            || self.stations.values().any(|s| beyond(s.x, s.y));
-        atlas::sized(large)
+        self.map_id.map_or(NORMAL_MAP, atlas::map_size)
     }
 
     /// What `ship` is to the hero on the map: our clan and group on our side whatever their
@@ -2916,23 +2911,17 @@ mod tests {
     }
 
     #[test]
-    fn a_home_stations_turrets_past_the_edge_keep_the_map_normal_sized() {
+    fn the_map_is_sized_by_its_id() {
         let mut world = World::default();
-        let asset = |id, x, y| {
-            Message::AssetCreateCommand(AssetCreateCommand {
-                assetId: id,
-                posX: x,
-                posY: y,
-                ..Default::default()
-            })
-        };
-        // 3-1's turrets around the VRU station in the corner.
-        world.apply(&asset(1, 18843, 13293), 0);
-        world.apply(&asset(2, 20793, 11343), 0);
         assert_eq!(world.size(), NORMAL_MAP);
-        // A large map's station far beyond.
-        world.apply(&asset(3, 38000, 24000), 0);
-        assert_eq!(world.size(), (NORMAL_MAP.0 * 2, NORMAL_MAP.1 * 2));
+        // Fiesta I: small, its middle at 5250/3375.
+        world.map_id = Some(494);
+        assert_eq!(world.size(), atlas::SMALL_MAP);
+        assert_eq!(world.middle(), (5250, 3375));
+        world.map_id = Some(16);
+        assert_eq!(world.size(), atlas::LARGE_MAP);
+        world.map_id = Some(9);
+        assert_eq!(world.size(), NORMAL_MAP);
     }
 
     #[test]

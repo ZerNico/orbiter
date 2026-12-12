@@ -157,8 +157,8 @@ mod tests {
         let mut grid = ZoneGrid::new(10);
         grid.paint((2, 3), (3, 3), true);
         let size = crate::game::atlas::NORMAL_MAP;
-        // Cell 2/3 is x 4200..6300, y 3930..5240.
-        assert!(grid.contains((5000, 4000), size));
+        // Cell 2/3 is x 4200..6300, y 4050..5400.
+        assert!(grid.contains((5000, 4500), size));
         assert!(grid.contains((8000, 5000), size));
         assert!(!grid.contains((8500, 5000), size));
         assert!(!grid.contains((5000, 3000), size));
@@ -167,11 +167,11 @@ mod tests {
         edge.paint((9, 9), (9, 9), true);
         assert!(edge.contains(size, size));
         // One row's neighbours make one rectangle.
-        assert_eq!(grid.rects(size), [(4200.0, 3930.0, 8400.0, 5240.0)]);
+        assert_eq!(grid.rects(size), [(4200.0, 4050.0, 8400.0, 5400.0)]);
         let p = grid.inner_point((2, 3), (0.5, 0.5), size);
-        assert_eq!(p, (5250, 4585));
+        assert_eq!(p, (5250, 4725));
         // Cells 2 and 3 of row 3: between their centres.
-        assert_eq!(grid.middle(size), Some((6300, 4585)));
+        assert_eq!(grid.middle(size), Some((6300, 4725)));
         assert_eq!(ZoneGrid::new(10).middle(size), None);
     }
 
