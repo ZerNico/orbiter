@@ -64,6 +64,7 @@ impl World {
                             d.r#type == ClanRelationModuleType::NON_AGGRESSION_PACT
                         }),
                         laser_target: None,
+                        laser_at: None,
                         hull: None,
                         shield: None,
                         hurt_at: None,
@@ -101,6 +102,7 @@ impl World {
             Message::AttackLaserRunCommand(run) => {
                 if let Some(ship) = self.ships.get_mut(&run.attackerId) {
                     ship.laser_target = Some(run.targetId);
+                    ship.laser_at = Some(now);
                 }
                 if let Some(target) = self.ships.get_mut(&run.targetId) {
                     target.owner = locked_by(target.owner, run.attackerId, now);
@@ -277,6 +279,7 @@ impl World {
                 }
             }
             Message::AttackHitCommand(hit) => {
+                self.laser_hit(hit.attackerId, hit.victimId, now);
                 self.note_hit(hit.attackerId, hit.victimId, hit.damage, now);
                 let kind = hit.attackType.as_ref().map(|t| t.attackTypeValue);
                 self.note_hero_hit(hit.attackerId, hit.victimId, hit.damage, kind, now);
@@ -300,6 +303,7 @@ impl World {
                 }
             }
             Message::AttackHitNoLockCommand(hit) => {
+                self.laser_hit(hit.attackerId, hit.victimId, now);
                 self.note_hit(hit.attackerId, hit.victimId, hit.damage, now);
                 let kind = hit.attackType.as_ref().map(|t| t.attackTypeValue);
                 self.note_hero_hit(hit.attackerId, hit.victimId, hit.damage, kind, now);
@@ -358,6 +362,13 @@ impl World {
                 self.entities.remove(&remove.hash);
             }
             _ => {}
+        }
+    }
+
+    /// A hit by `attacker` on what its laser's on: it's still firing.
+    fn laser_hit(&mut self, attacker: i32, victim: i32, now: Ms) {
+        if let Some(ship) = (self.ships.get_mut(&attacker)).filter(|s| s.fires_at(victim)) {
+            ship.laser_at = Some(now);
         }
     }
 

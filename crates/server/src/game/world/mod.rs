@@ -146,6 +146,8 @@ const DESYNC: f64 = 500.0;
 /// One alone isn't: the server may not have the ship at the gate yet, just arrived.
 const NO_GATE_REFUSALS: usize = 3;
 const NO_GATE_WITHIN: Ms = 30_000;
+/// A ship's laser counts as firing this long after its last run or hit.
+pub const FIRING: Ms = 5000;
 /// A Citadel's draw fire, the ability (102 casts effect 36).
 const DRAW_FIRE: i32 = 102;
 
@@ -690,8 +692,9 @@ pub struct Ship {
     pub clan_friend: Option<bool>,
     /// Its clan and ours have a non-aggression pact.
     pub pact: bool,
-    /// Whom it fires lasers at.
+    /// Whom it fires lasers at, and when it last did (a laser run, or a hit on them).
     pub laser_target: Option<i32>,
+    pub laser_at: Option<Ms>,
     /// Its hull and shield, now and at most, once the server said (selected, or hit).
     pub hull: Option<(i64, i64)>,
     pub shield: Option<(i32, i32)>,
@@ -764,6 +767,12 @@ impl Ship {
     /// Its laser on ship `id`.
     pub fn fires_at(&self, id: i32) -> bool {
         self.laser_target == Some(id)
+    }
+
+    /// Its laser on ship `id` and fired within [`FIRING`]: one that ran off still locked on
+    /// (no abort comes while it flees) isn't.
+    pub fn firing_at(&self, id: i32, now: Ms) -> bool {
+        self.fires_at(id) && self.laser_at.is_some_and(|at| now < at + FIRING)
     }
 
     /// What it is to a hero of `faction`: an NPC, on our side (our faction, or a friendly
@@ -2268,6 +2277,41 @@ mod tests {
         );
         assert_eq!((world.attacking, world.selected), (None, None));
         assert_eq!(world.ships[&10].laser_target, None);
+    }
+
+    #[test]
+    fn a_ship_firing_at_the_hero_stops_counting_5s_after_its_last_run_or_hit() {
+        let mut world = World::default();
+        world.apply(&init(), 0);
+        spawn(
+            &mut world,
+            ShipCreateCommand {
+                userId: 10,
+                npc: true,
+                ..Default::default()
+            },
+        );
+        let run = Message::AttackLaserRunCommand(AttackLaserRunCommand {
+            attackerId: 10,
+            targetId: 1,
+            ..Default::default()
+        });
+        world.apply(&run, 1000);
+        let ship = |w: &World| w.ships[&10].clone();
+        assert!(ship(&world).firing_at(1, 5999) && !ship(&world).firing_at(1, 6000));
+        // A hit on it keeps it firing; on another, not.
+        let hit = |victim| {
+            Message::AttackHitCommand(AttackHitCommand {
+                attackerId: 10,
+                victimId: victim,
+                ..Default::default()
+            })
+        };
+        world.apply(&hit(1), 4000);
+        world.apply(&hit(2), 8000);
+        assert!(ship(&world).firing_at(1, 8999) && !ship(&world).firing_at(1, 9000));
+        // Locked on still (no abort), but quiet: it ran off.
+        assert!(ship(&world).fires_at(1));
     }
 
     #[test]
