@@ -131,10 +131,17 @@ static RADII: LazyLock<HashMap<String, u32>> = LazyLock::new(|| {
 });
 
 /// The bundled radius of the NPC a row is for, its key being [`npc_key`]'s (`Name *` for the
-/// numbered variants).
+/// numbered variants). A variant marked after its name (a gate wave's `⦓`, an `S`) takes its
+/// base NPC's.
 pub fn bundled_radius(key: &str) -> Option<u32> {
     let name = key.strip_suffix(" *").unwrap_or(key);
-    RADII.get(name).copied()
+    RADII.get(name).copied().or_else(|| {
+        let end = ["]=-", "}::..", ")"]
+            .iter()
+            .filter_map(|close| name.find(close).map(|at| at + close.len()))
+            .min()?;
+        (end < name.len()).then(|| RADII.get(&name[..end]).copied())?
+    })
 }
 
 /// The radius a row should be seeded with: the bundled one, while the row still has the generic
@@ -1820,6 +1827,11 @@ mod tests {
         assert_eq!(bundled_radius("-=[ Streuner ]=- *"), Some(450));
         assert_eq!(bundled_radius("..::{ Boss Devolarium }::.."), Some(575));
         assert_eq!(bundled_radius("-=[ Not An Npc ]=-"), None);
+        // A gate wave's or a map's variant: its base NPC's.
+        assert_eq!(bundled_radius("-=[ Streuner ]=- ⦓ *"), Some(450));
+        assert_eq!(bundled_radius("..::{ Boss Streuner }::.. S *"), Some(450));
+        assert_eq!(unseeded_radius("-=[ Lordakia ]=- ⦓ *", 560), Some(450));
+        assert_eq!(bundled_radius("-=[ Not An Npc ]=- ⦓ *"), None);
         // Only a row still at the generic radius takes it.
         assert_eq!(unseeded_radius("-=[ Devolarium ]=-", 560), Some(536));
         assert_eq!(unseeded_radius("-=[ Devolarium ]=-", 620), None);
