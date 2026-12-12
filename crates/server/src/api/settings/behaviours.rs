@@ -883,8 +883,18 @@ pub struct PvpDefenseSettings {
     pub switch_config: bool,
     pub fight_mode: ShipMode,
     pub flee_mode: ShipMode,
+    /// "Switch into a no-shield config": always refused, or allowed for a damage burst.
+    pub config_guard: ConfigGuard,
     pub use_rsb: bool,
     pub use_dcr: bool,
+    /// The ammo it may load and fire, by item: lasers, rockets (with DCR-250 and the specials),
+    /// rocket launcher, particle cannon. None ticked: the loaded one stays.
+    pub laser_ammo: Vec<String>,
+    pub rockets: Vec<String>,
+    pub launcher_ammo: Vec<String>,
+    pub cannon_ammo: Vec<String>,
+    /// SAB-50 (or CBO-100) while our shield is below half and the target's above a tenth.
+    pub use_sab: bool,
     pub use_ish: bool,
     pub use_emp: bool,
     pub use_mines: bool,
@@ -893,6 +903,8 @@ pub struct PvpDefenseSettings {
     pub techs: Vec<PvpTech>,
     pub use_orcus: bool,
     pub use_ship_ability: bool,
+    /// Rooting abilities (Fortify), only where standing still is safe.
+    pub use_fortify: bool,
     pub pet_guard_on_attack: bool,
     pub pet_hp_link: bool,
     pub flee_hp_percent: u32,
@@ -900,8 +912,12 @@ pub struct PvpDefenseSettings {
     /// Flee once this many players that hit or target us are near (0: never by count).
     pub flee_at_attackers: u32,
     pub escape_method: EscapeMethod,
+    /// Once the jump is charging, flying on past the portal away from the chaser.
+    pub run_through_portal: bool,
     pub finish_off: bool,
     pub target_choice: TargetChoice,
+    /// A target running Disruptor's Redirect: another attacker, or no fire until it ends.
+    pub hold_fire_on_redirect: bool,
     pub anti_push: bool,
 }
 
@@ -915,8 +931,30 @@ impl Default for PvpDefenseSettings {
             switch_config: true,
             fight_mode: ShipMode::new(1, Formation::Pincer),
             flee_mode: ShipMode::new(2, Formation::Heart),
+            config_guard: ConfigGuard::AllowDamage,
             use_rsb: true,
             use_dcr: true,
+            laser_ammo: items(
+                "ammunition_laser_",
+                &[
+                    "lcb-10", "mcb-25", "mcb-50", "ucb-100", "rsb-75", "sab-50", "rb-214",
+                    "idb-125", "cbo-100",
+                ],
+            ),
+            rockets: [
+                items("ammunition_rocket_", &["plt-3030", "plt-2021"]),
+                items(
+                    "ammunition_specialammo_",
+                    &["dcr-250", "pld-8", "r-ic3", "k-300m", "sp-100x", "sr-5"],
+                ),
+            ]
+            .concat(),
+            launcher_ammo: items(
+                "ammunition_rocketlauncher_",
+                &["hstrm-01", "sar-02", "cbr", "eco-10", "sar-01"],
+            ),
+            cannon_ammo: items("ammunition_slug_", &["ths-d01", "cos-d01", "els-d01"]),
+            use_sab: false,
             use_ish: true,
             use_emp: true,
             use_mines: true,
@@ -925,17 +963,35 @@ impl Default for PvpDefenseSettings {
             techs: vec![PvpTech::EnergyLeech],
             use_orcus: true,
             use_ship_ability: true,
+            use_fortify: true,
             pet_guard_on_attack: true,
             pet_hp_link: true,
             flee_hp_percent: 10,
             cloak_on_flee: true,
             flee_at_attackers: 2,
             escape_method: EscapeMethod::Portal,
+            run_through_portal: true,
             finish_off: true,
             target_choice: TargetChoice::LowestHp,
+            hold_fire_on_redirect: true,
             anti_push: true,
         }
     }
+}
+
+/// Item ids: `prefix` and each name.
+fn items(prefix: &str, names: &[&str]) -> Vec<String> {
+    names.iter().map(|n| format!("{prefix}{n}")).collect()
+}
+
+/// An in-fight switch into a config with (almost) no shield: always refused, or allowed when it
+/// hits harder, we're healthy, the attacker is in range and the race is won.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum ConfigGuard {
+    Strict,
+    AllowDamage,
 }
 
 /// When attacked: flee at once, fight and never flee, or fight and flee once losing.
@@ -967,7 +1023,8 @@ pub enum EscapeMethod {
     Portal,
 }
 
-/// Which attacker PvP Defense shoots: the latest to hit us, the weakest, the nearest.
+/// Which attacker PvP Defense shoots: the latest to hit us, the weakest, the nearest, the best
+/// by time to kill, threat and distance.
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -975,6 +1032,7 @@ pub enum TargetChoice {
     FirstAttacker,
     LowestHp,
     Nearest,
+    Scored,
 }
 
 /// A tech item PvP Defense may use.
@@ -990,6 +1048,7 @@ pub enum PvpTech {
     ExplosiveChargingBlob,
     SpeedBurst,
     BurningTrail,
+    AntiMineTransmitter,
 }
 
 /// Anti Push: what to do about a player who keeps killing the hero, or draw fire.
