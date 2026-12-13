@@ -1,7 +1,8 @@
 //! Gate spinning, a gate module's own (Galaxy Gate, Hades): while it runs, the first of its gates
 //! that isn't "2/2" (built and on the map) is spun in batches of 100, 10, 5 or 1 by how far it's
 //! built, within the uridium price cap and reserve (or free energy only); a built gate is placed
-//! on the map.
+//! on the map. Looking only ([`GateSpinner::look`]), it does all but spin: what it would spin is
+//! kept for another ship (the Galaxy Gate's spin ship).
 
 use crate::api::{GateSpinSettings, fraction};
 use crate::game::bot::Orders;
@@ -38,6 +39,19 @@ pub enum GgOrder {
     Place(i8),
 }
 
+/// What the spinner could spin, as of its last look.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Spins {
+    /// Not looked since [`GateSpinner::forget`].
+    #[default]
+    Unknown,
+    /// A batch is due and paid for, this many spins affordable: the free energy, then the
+    /// uridium within the price cap and over the reserve.
+    Due(i64),
+    /// Nothing to spin: off, every gate blocked, or too dear.
+    Done,
+}
+
 #[derive(Default)]
 pub struct GateSpinner {
     paused_until: Ms,
@@ -52,6 +66,7 @@ pub struct GateSpinner {
     target: Option<Option<&'static str>>,
     /// The builder window opened.
     window: bool,
+    spins: Spins,
 }
 
 impl GateSpinner {
@@ -65,10 +80,48 @@ impl GateSpinner {
         now: Ms,
         orders: &mut Orders,
     ) {
-        if !s.enabled || gates.is_empty() || orders.gg.is_some() {
+        self.run(world, s, gates, true, now, orders);
+    }
+
+    /// As [`GateSpinner::tick`], all but the spins: what's due is only noted ([`Self::spins`]).
+    pub fn look(
+        &mut self,
+        world: &World,
+        s: &GateSpinSettings,
+        gates: &[&'static str],
+        now: Ms,
+        orders: &mut Orders,
+    ) {
+        self.run(world, s, gates, false, now, orders);
+    }
+
+    /// What it could spin, as of its last look.
+    pub fn spins(&self) -> Spins {
+        self.spins
+    }
+
+    /// Looked at afresh: what it could spin not known, no wait.
+    pub fn forget(&mut self) {
+        (self.spins, self.paused_until) = (Spins::Unknown, 0);
+    }
+
+    fn run(
+        &mut self,
+        world: &World,
+        s: &GateSpinSettings,
+        gates: &[&'static str],
+        spin: bool,
+        now: Ms,
+        orders: &mut Orders,
+    ) {
+        if !s.enabled || gates.is_empty() {
+            self.spins = Spins::Done;
             return;
         }
-        self.tick_on(world, s, gates, now, orders);
+        if orders.gg.is_some() {
+            return;
+        }
+        self.tick_on(world, s, gates, spin, now, orders);
         // The window opened before the first request, as the client does.
         if orders.gg.is_some() && !self.window && world.features.get(GG_WINDOW) != Some(&true) {
             self.window = true;
@@ -86,6 +139,7 @@ impl GateSpinner {
         world: &World,
         s: &GateSpinSettings,
         gates: &[&'static str],
+        spin: bool,
         now: Ms,
         orders: &mut Orders,
     ) {
@@ -118,7 +172,7 @@ impl GateSpinner {
         }
         let offered = |name: &str| world.gg.gates.is_empty() || world.gg.gates.contains_key(name);
         if !list.iter().any(|g| offered(g)) {
-            self.paused_until = now + IDLE;
+            (self.paused_until, self.spins) = (now + IDLE, Spins::Done);
             self.say(format!("{} not offered on this account", list.join(", ")));
             return;
         }
@@ -214,7 +268,7 @@ impl GateSpinner {
         }
         self.target = Some(target);
         let Some(target) = target else {
-            self.paused_until = now + IDLE;
+            (self.paused_until, self.spins) = (now + IDLE, Spins::Done);
             let why: Vec<String> = reasons.into_iter().filter_map(|(_, r)| r).collect();
             // One gate: its reason; several: "All priority gates blocked (…)".
             let status = match why.as_slice() {
@@ -229,6 +283,7 @@ impl GateSpinner {
             .filter(|p| !s.spin_past_full_sibling || !full(p))
             .collect();
         let Some(&spin_gate) = pool.first() else {
+            self.spins = Spins::Done;
             return;
         };
         if !due(self.spin_sent_at, SPIN_TIMEOUT, now) {
@@ -253,8 +308,17 @@ impl GateSpinner {
         }
         let n = amount(world, n);
         if let Some(why) = too_dear(world, s, n) {
-            self.paused_until = now + IDLE;
+            (self.paused_until, self.spins) = (now + IDLE, Spins::Done);
             self.say(why);
+            return;
+        }
+        let affordable = affordable(world, s);
+        self.spins = Spins::Due(affordable);
+        if !spin {
+            self.paused_until = now + IDLE;
+            self.say(format!(
+                "{spin_gate} x{n} due, {affordable} spins kept for the spin ship"
+            ));
             return;
         }
         let multiplier = s.use_multiplier && info(spin_gate).is_some_and(|i| i.multiplier >= 1);
@@ -297,6 +361,16 @@ pub fn amount(world: &World, n: i64) -> i64 {
         .or(offered.first())
         .copied()
         .unwrap_or(1)
+}
+
+/// The spins that can be paid now: the free energy, then (unless free energy only) the uridium
+/// over the reserve at the spin price, while that's within the cap.
+fn affordable(world: &World, s: &GateSpinSettings) -> i64 {
+    let (free, price) = (world.gg.free.max(0), world.gg.spin_cost);
+    if s.energy_only || price <= 0 || price > i64::from(s.max_spin_cost) {
+        return free;
+    }
+    free + (world.uridium() - i64::from(s.min_uri)).max(0) / price
 }
 
 /// Why `n` spins can't be paid now: free energy goes first, the rest is uridium at the spin
@@ -435,6 +509,39 @@ mod tests {
         let mut orders = Orders::default();
         GateSpinner::default().tick(&world, &s, &["alpha"], 1000, &mut orders);
         assert_eq!(orders.gg, spin(1, 100));
+    }
+
+    #[test]
+    fn looking_it_spins_nothing_and_says_what_it_could() {
+        let mut world = world();
+        let mut s = GateSpinSettings {
+            energy_only: true,
+            ..GateSpinSettings::default()
+        };
+        world.gg.free = 150;
+        let mut spinner = GateSpinner::default();
+        assert_eq!(spinner.spins(), Spins::Unknown);
+        let mut orders = Orders::default();
+        spinner.look(&world, &s, &["alpha"], 1000, &mut orders);
+        assert_eq!((orders.gg, spinner.spins()), (None, Spins::Due(150)));
+        // Uridium over the reserve counts too, at the spin price.
+        s.energy_only = false;
+        spinner.forget();
+        spinner.look(&world, &s, &["alpha"], 2000, &mut orders);
+        assert_eq!(spinner.spins(), Spins::Due(150 + 10_000));
+        // No energy, free energy only: done.
+        (s.energy_only, world.gg.free) = (true, 0);
+        spinner.forget();
+        spinner.look(&world, &s, &["alpha"], 3000, &mut orders);
+        assert_eq!((orders.gg, spinner.spins()), (None, Spins::Done));
+        // Spinning off: done too.
+        spinner.forget();
+        let off = GateSpinSettings {
+            enabled: false,
+            ..s
+        };
+        spinner.look(&world, &off, &["alpha"], 4000, &mut orders);
+        assert_eq!(spinner.spins(), Spins::Done);
     }
 
     #[test]

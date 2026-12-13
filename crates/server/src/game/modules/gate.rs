@@ -294,6 +294,10 @@ pub trait GateKind: Send {
     }
     /// A new connection: what belonged to the last one goes.
     fn joined(&mut self) {}
+    /// Why the schedule and Auto Rotation may not switch away from it now, beyond a run.
+    fn holds(&self) -> Option<String> {
+        None
+    }
     /// The Galaxy Trek missions given up today, for its chores (the Galaxy Trek kind's).
     fn trek_given_up(&self) -> Option<&BTreeSet<TrekQuest>> {
         None
@@ -2015,6 +2019,11 @@ impl<K: GateKind> Module for GateRun<K> {
 
     fn trek_given_up(&self) -> Option<&BTreeSet<TrekQuest>> {
         self.kind.trek_given_up()
+    }
+
+    fn holds_switch(&self, world: &World, _profile: &Profile, _now: Ms) -> Option<String> {
+        let daily = self.daily(world).filter(|d| d.mid_run);
+        (daily.map(|d| format!("{} is mid-run", d.name))).or_else(|| self.kind.holds())
     }
 
     fn pet_gear(&self) -> Option<i16> {

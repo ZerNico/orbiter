@@ -1357,12 +1357,14 @@ export function GalaxyGate({
   row,
   setRow,
   details,
+  hangars,
 }: {
   g: GalaxyGateSettings;
   set: Setter<GalaxyGateSettings>;
   row: (key: string, priority: number) => GateRow;
   setRow: (key: string, priority: number, change: Partial<GateRow>) => void;
   details: GameDetails | undefined;
+  hangars: HangarView[] | undefined;
 }) {
   return (
     <Section title="Galaxy Gate">
@@ -1442,6 +1444,15 @@ export function GalaxyGate({
         >
           Spin for Kronos
         </Checkbox>
+        <Choice
+          label="Spin on ship"
+          info="galaxyGate.spinShipHangar"
+          width="w-56"
+          value={g.spinShipHangar}
+          options={[0, ...(hangars ?? []).map((h) => h.id)]}
+          name={(id) => (id === 0 ? "None" : hangarName(hangars, id))}
+          onChange={(spinShipHangar) => spinShipHangar !== null && set({ spinShipHangar })}
+        />
       </GateSpinFields>
       <Checkbox checked={g.collectBoxes} onChange={(collectBoxes) => set({ collectBoxes })}>
         Collect boxes

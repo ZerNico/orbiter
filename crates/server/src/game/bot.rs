@@ -793,6 +793,9 @@ pub fn tick(
     module.gate_floor(rotation);
     // In a galaxy gate the module has the ship: it repairs and leaves by itself.
     let in_gate = module.in_gate(world);
+    // On the Galaxy Gate's spin ship: it only spins, docked; nothing else takes it anywhere.
+    let spin_ship = profile.module == ModuleKind::GalaxyGate
+        && super::modules::spin_ship::on_spin_ship(world, &profile.galaxy_gate);
     // The module keeps the safety off now: nothing it was escaping counts.
     let safety = !in_gate && module.safety(world);
     if !in_gate && !safety {
@@ -858,6 +861,7 @@ pub fn tick(
         }
         crew.safety.mode(profile)
     } else if !in_gate
+        && !spin_ship
         && !(crew.ore_seller).tick(&mut crew.travel, world, profile, atlas, now, &mut orders)
     {
         // Off to sell ores, in the run config as travelling.
@@ -886,21 +890,24 @@ pub fn tick(
         world.doing = Some("Dock & switch");
         Some(profile.configs.run)
     } else if !in_gate
+        && !spin_ship
         && !(crew.quest_giver).tick(&mut crew.travel, world, profile, atlas, now, &mut orders)
     {
         world.doing = Some("Quest giver");
         world.detail = crew.quest_giver.status();
         Some(profile.configs.run)
-    } else if !(crew.urgent).tick(
-        &mut crew.travel,
-        &mut crew.gate_exit,
-        world,
-        profile,
-        atlas,
-        now,
-        crew.rotation.urgent_refusal(),
-        &mut orders,
-    ) {
+    } else if !spin_ship
+        && !(crew.urgent).tick(
+            &mut crew.travel,
+            &mut crew.gate_exit,
+            world,
+            profile,
+            atlas,
+            now,
+            crew.rotation.urgent_refusal(),
+            &mut orders,
+        )
+    {
         world.doing = Some("Urgent quest");
         if let Some(ore) = orders.sell_for_quest.take() {
             crew.ore_seller.sell_for_quest(world, ore, now);

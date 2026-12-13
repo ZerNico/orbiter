@@ -1003,6 +1003,10 @@ pub struct GalaxyGateSettings {
     pub spin: GateSpinSettings,
     /// Only the gates Kronos still needs finished are spun, until it's complete.
     pub spin_for_kronos: bool,
+    /// The ship spun on, by hangar id (0: the one flown): a spin's hull reward goes onto the
+    /// ship flown, so the batch is spun docked on this one, then the ship flown is back.
+    #[ts(type = "number")]
+    pub spin_ship_hangar: i64,
     pub collect_boxes: bool,
     /// Collect what's left before taking the next wave's portal.
     pub collect_before_jump: bool,
@@ -1040,6 +1044,7 @@ impl Default for GalaxyGateSettings {
             gates: BTreeMap::new(),
             spin: GateSpinSettings::default(),
             spin_for_kronos: false,
+            spin_ship_hangar: 0,
             collect_boxes: true,
             collect_before_jump: true,
             drag_top_left: true,
