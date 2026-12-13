@@ -793,7 +793,8 @@ pub fn tick(
     module.gate_floor(rotation);
     // In a galaxy gate the module has the ship: it repairs and leaves by itself.
     let in_gate = module.in_gate(world);
-    // On the Galaxy Gate's spin ship: it only spins, docked; nothing else takes it anywhere.
+    // On the Galaxy Gate's spin ship: it only spins where it is and switches back; nothing else
+    // flies it anywhere (no safety, travel, module trip, nor anything beside).
     let spin_ship = profile.module == ModuleKind::GalaxyGate
         && super::modules::spin_ship::on_spin_ship(world, &profile.galaxy_gate);
     // The module keeps the safety off now: nothing it was escaping counts.
@@ -831,6 +832,17 @@ pub fn tick(
         world.doing = Some("Jumping");
         crew.safety.release();
         None
+    } else if spin_ship {
+        world.doing = Some(profile.module.name());
+        crew.safety.release();
+        module.tick(world, profile, now, &mut orders);
+        world.detail = module.status(profile);
+        // Still, whatever the module asked.
+        orders.move_to = None;
+        if let Some(hero) = &world.hero {
+            orders.stop = hero.motion.moving(now);
+        }
+        None
     } else if crew
         .anti_push
         .tick(world, profile, now, &mut orders, &mut crew.ask)
@@ -861,7 +873,6 @@ pub fn tick(
         }
         crew.safety.mode(profile)
     } else if !in_gate
-        && !spin_ship
         && !(crew.ore_seller).tick(&mut crew.travel, world, profile, atlas, now, &mut orders)
     {
         // Off to sell ores, in the run config as travelling.
@@ -890,24 +901,21 @@ pub fn tick(
         world.doing = Some("Dock & switch");
         Some(profile.configs.run)
     } else if !in_gate
-        && !spin_ship
         && !(crew.quest_giver).tick(&mut crew.travel, world, profile, atlas, now, &mut orders)
     {
         world.doing = Some("Quest giver");
         world.detail = crew.quest_giver.status();
         Some(profile.configs.run)
-    } else if !spin_ship
-        && !(crew.urgent).tick(
-            &mut crew.travel,
-            &mut crew.gate_exit,
-            world,
-            profile,
-            atlas,
-            now,
-            crew.rotation.urgent_refusal(),
-            &mut orders,
-        )
-    {
+    } else if !(crew.urgent).tick(
+        &mut crew.travel,
+        &mut crew.gate_exit,
+        world,
+        profile,
+        atlas,
+        now,
+        crew.rotation.urgent_refusal(),
+        &mut orders,
+    ) {
         world.doing = Some("Urgent quest");
         if let Some(ore) = orders.sell_for_quest.take() {
             crew.ore_seller.sell_for_quest(world, ore, now);
@@ -2312,6 +2320,98 @@ mod clan_credits_tests {
             sent.iter()
                 .any(|m| matches!(m, Message::PayoutClanRequest(_)))
         );
+    }
+}
+
+#[cfg(test)]
+mod spin_ship_tests {
+    use orbiter_protocol::*;
+
+    use super::*;
+    use crate::game::testing::with_hero;
+    use crate::game::world::GgGate;
+
+    /// Seen live: the game put the account on the Phoenix at another station; undocked on 1-2
+    /// with a nearly empty hull, a gate to run from 1-1 and the HQ near. Nothing flies it.
+    #[test]
+    fn on_the_spin_ship_nothing_flies_it_not_even_the_safety() {
+        let mut world = with_hero(ShipInitializationCommand {
+            userId: 1,
+            mapId: 2,
+            x: 5000,
+            y: 5000,
+            factionId: 1,
+            speed: 300,
+            hitPoints: 1000,
+            hitMax: 154_000,
+            ..Default::default()
+        });
+        world.apply(
+            &Message::AssetCreateCommand(AssetCreateCommand {
+                assetId: 1,
+                r#type: Some(Box::new(AssetTypeModule {
+                    typeValue: AssetType::COMPANY_HQ_HOME,
+                })),
+                posX: 1000,
+                posY: 1000,
+                ..Default::default()
+            }),
+            0,
+        );
+        // The login's hangars, the account on the Phoenix's; no roster yet.
+        world.hangars = vec![(1, "ship_solace".into()), (2, "ship_phoenix".into())];
+        world.hangar = Some(2);
+        let alpha = GgGate {
+            id: 1,
+            lives: 3,
+            ..GgGate::default()
+        };
+        (world.gg.info_at, world.gg.spin_cost) = (Some(0), 100);
+        world.gg.gates.insert("alpha".into(), alpha);
+        let mut profile = Profile {
+            module: ModuleKind::GalaxyGate,
+            ..Profile::default()
+        };
+        let row = crate::api::GateRow {
+            enabled: true,
+            priority: 100,
+            ..Default::default()
+        };
+        profile.galaxy_gate.gates.insert("alpha".into(), row);
+        profile.galaxy_gate.spin_ship_hangar = 2;
+        profile.galaxy_gate.spin.energy_only = true;
+        let mut crew = Crew::new(1);
+        let mut m = super::module(profile.module, 1);
+        let (atlas, setup) = (Atlas::known(), rotation::Setup::default());
+        let mut tick_at = |world: &mut World, now| {
+            let sent = tick(
+                &mut crew,
+                m.as_mut(),
+                world,
+                (&profile, "p"),
+                None,
+                &setup,
+                &atlas,
+                now,
+            );
+            assert!(
+                !sent.iter().any(|m| matches!(m, Message::MoveRequest(_))),
+                "{:?} {sent:?}",
+                world.doing
+            );
+            assert_eq!(world.doing, Some("Galaxy Gate"));
+        };
+        for i in 1..=10 {
+            tick_at(&mut world, i * 1000);
+        }
+        // Spins done (no energy): it switches back once docked, still flying nowhere.
+        world.hangar_ships = vec![
+            (10, "ship_solace".into(), false),
+            (20, "ship_phoenix".into(), true),
+        ];
+        for i in 11..=20 {
+            tick_at(&mut world, i * 1000);
+        }
     }
 }
 

@@ -302,9 +302,9 @@ impl GateKind for GalaxyGates {
     }
 
     fn entry_map(&self, world: &World, profile: &Profile) -> Option<u32> {
-        // To the spin ship and back: at the home station.
-        if self.spin_ship.holds().is_some() && gate_of(world.map_id).is_none() {
-            return home(world);
+        // To the spin ship and back: where it is, never flown anywhere.
+        if self.spin_ship.holds().is_some() {
+            return None;
         }
         travel_target(world, profile)
     }
@@ -499,6 +499,8 @@ mod tests {
             ..GgGate::default()
         };
         world.gg.gates.insert("beta".into(), beta);
+        // Docked at the home station.
+        world.equip_ready = true;
         let mut gate = GalaxyGate::new(1);
         // The gate builder asked first, on the new map.
         let mut orders = Orders::default();
@@ -506,10 +508,14 @@ mod tests {
         assert_eq!(orders.gg, Some(GgOrder::Info));
         let mut orders = Orders::default();
         gate.tick(&world, &profile, 2000, &mut orders);
-        // Not into Alpha, nothing spun on the Solace; the home station, the profile held.
+        // Not into Alpha, nothing spun on the Solace; switching where it is, the profile held.
         assert!(!orders.jump && orders.gg.is_none());
+        let mut orders = Orders::default();
+        gate.tick(&world, &profile, 2500, &mut orders);
+        let activate = crate::game::behaviours::auto_loadout::EquipOrder::Activate(20);
+        assert_eq!((orders.jump, orders.equip), (false, vec![activate]));
         let atlas = crate::game::atlas::Atlas::known();
-        assert_eq!(gate.travel(&world, &profile, &atlas, 2000), Some(1));
+        assert_eq!(gate.travel(&world, &profile, &atlas, 2000), None);
         assert!(gate.holds_switch(&world, &profile, 2000).is_some());
         // Unset: into Alpha as ever.
         profile.galaxy_gate.spin_ship_hangar = 0;
