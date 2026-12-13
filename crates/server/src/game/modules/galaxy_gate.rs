@@ -2,8 +2,9 @@
 //! gate with the lowest priority that's on the map with more lives than it keeps is run. Outside,
 //! the ship goes home (travel takes it there) and jumps through the gate's portal; inside, the
 //! engine runs it wave by wave, until it's left at the exit once done (or at a wave). With no gate
-//! to run, no travel. The enabled gates are spun and placed meanwhile (its Spinning settings). No
-//! post-gate cooldown: the next gate's info is always on the map when picked.
+//! to run, no travel. The enabled gates are spun and placed meanwhile (its Spinning settings), on
+//! its spin ship if one is set (see [`super::spin_ship`]). No post-gate cooldown: the next gate's
+//! info is always on the map when picked.
 
 use super::gate::{
     Entry, FightSetup, Floor, Gate, GateKind, GateRun, Outside, Tuning, WayOn, any_on, on_or_out,
@@ -14,6 +15,7 @@ use crate::api::{GateRow, Profile};
 use crate::game::bot::Orders;
 use crate::game::company::home_map;
 use crate::game::modules::gate_spinner::{GateSpinner, GgOrder};
+use crate::game::modules::spin_ship::SpinShip;
 use crate::game::world::{Ms, Portal, World, due, secs};
 use std::collections::BTreeMap;
 
@@ -124,9 +126,13 @@ pub fn travel_target(world: &World, profile: &Profile) -> Option<u32> {
     if gate_of(world.map_id).is_some() {
         return None;
     }
-    let faction = world.hero.as_ref()?.faction;
     pick(world, profile)?;
-    home_map(faction)
+    home(world)
+}
+
+/// The faction's home map, its station's dock where ships are switched.
+fn home(world: &World) -> Option<u32> {
+    home_map(world.hero.as_ref()?.faction)
 }
 
 fn row(profile: &Profile, gate: &Abg) -> GateRow {
@@ -192,8 +198,12 @@ pub struct GalaxyGates {
     /// Outside with no gate to run.
     idle: bool,
     spinner: GateSpinner,
+    /// The spins done on another ship.
+    spin_ship: SpinShip,
     /// Spinning for Kronos, and it needs none of the enabled gates.
     kronos_done: bool,
+    /// The spin ship holds the ship.
+    on_spin_ship: bool,
 }
 
 impl GalaxyGates {
@@ -255,12 +265,24 @@ impl GateKind for GalaxyGates {
         // Spinning for Kronos with its parts done for every enabled gate: nothing spun.
         self.kronos_done =
             for_kronos && spin.is_empty() && !to_spin(world, profile, false).is_empty();
-        (self.spinner).tick(world, &profile.galaxy_gate.spin, &spin, now, orders);
+        let s = &profile.galaxy_gate;
+        self.on_spin_ship = (self.spin_ship).tick(world, s, &mut self.spinner, &spin, now, orders);
         self.idle = gate_of(world.map_id).is_none() && pick(world, profile).is_none();
-        self.idle
+        self.on_spin_ship || self.idle
+    }
+
+    fn holds(&self) -> Option<String> {
+        self.spin_ship.holds()
+    }
+
+    fn joined(&mut self) {
+        self.spin_ship.joined();
     }
 
     fn status(&self) -> Option<String> {
+        if self.on_spin_ship {
+            return self.spin_ship.status().map(str::to_owned);
+        }
         self.idle.then(|| match self.spinner.status() {
             _ if self.kronos_done => "No gate ready, Kronos needs none of the enabled gates".into(),
             Some(spinning) => format!("No gate ready, spinning: {spinning}"),
@@ -280,6 +302,10 @@ impl GateKind for GalaxyGates {
     }
 
     fn entry_map(&self, world: &World, profile: &Profile) -> Option<u32> {
+        // To the spin ship and back: at the home station.
+        if self.spin_ship.holds().is_some() && gate_of(world.map_id).is_none() {
+            return home(world);
+        }
         travel_target(world, profile)
     }
 
@@ -446,6 +472,51 @@ mod tests {
         // Outside on the way in: the P.E.T. put away; inside, the page's again.
         assert!(gate.pet_away(&world));
         assert!(!gate.pet_away(&super::tests::world(51)));
+    }
+
+    #[test]
+    fn a_batch_due_for_the_spin_ship_comes_before_the_gate_and_holds_the_profile() {
+        let mut profile = profile();
+        profile.galaxy_gate.spin_ship_hangar = 2;
+        profile.galaxy_gate.spin.energy_only = true;
+        let mut world = world(1);
+        world.portals.insert(
+            7,
+            Portal {
+                x: 1100,
+                y: 1000,
+                design: 2,
+            },
+        );
+        world.hangars = vec![(1, "ship_solace".into()), (2, "ship_phoenix".into())];
+        world.hangar_ships = vec![
+            (10, "ship_solace".into(), true),
+            (20, "ship_phoenix".into(), false),
+        ];
+        (world.gg.info_at, world.gg.spin_cost, world.gg.free) = (Some(0), 100, 300);
+        let beta = GgGate {
+            id: 2,
+            ..GgGate::default()
+        };
+        world.gg.gates.insert("beta".into(), beta);
+        let mut gate = GalaxyGate::new(1);
+        // The gate builder asked first, on the new map.
+        let mut orders = Orders::default();
+        gate.tick(&world, &profile, 1000, &mut orders);
+        assert_eq!(orders.gg, Some(GgOrder::Info));
+        let mut orders = Orders::default();
+        gate.tick(&world, &profile, 2000, &mut orders);
+        // Not into Alpha, nothing spun on the Solace; the home station, the profile held.
+        assert!(!orders.jump && orders.gg.is_none());
+        let atlas = crate::game::atlas::Atlas::known();
+        assert_eq!(gate.travel(&world, &profile, &atlas, 2000), Some(1));
+        assert!(gate.holds_switch(&world, &profile, 2000).is_some());
+        // Unset: into Alpha as ever.
+        profile.galaxy_gate.spin_ship_hangar = 0;
+        let mut gate = GalaxyGate::new(1);
+        let mut orders = Orders::default();
+        gate.tick(&world, &profile, 1000, &mut orders);
+        assert!(orders.jump);
     }
 
     #[test]

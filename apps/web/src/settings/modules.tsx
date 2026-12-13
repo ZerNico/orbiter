@@ -153,8 +153,8 @@ const ENTRIES: {
   {
     kind: "galaxyGate",
     group: "Gates",
-    render: ({ profile, details, save }) => (
-      <GalaxyGatePane profile={profile} details={details} save={save} />
+    render: ({ profile, details, hangars, save }) => (
+      <GalaxyGatePane profile={profile} details={details} hangars={hangars} save={save} />
     ),
   },
   {
@@ -455,7 +455,7 @@ export function ModulesPage(ctx: Ctx) {
   );
 }
 
-function GalaxyGatePane({ profile, details, save }: Omit<Ctx, "name" | "hangars">) {
+function GalaxyGatePane({ profile, details, hangars, save }: Omit<Ctx, "name">) {
   const g = profile.galaxyGate;
   const set = section(save, "galaxyGate");
   const row = (key: string, priority: number): GateRow =>
@@ -469,7 +469,9 @@ function GalaxyGatePane({ profile, details, save }: Omit<Ctx, "name" | "hangars"
         galaxyGate: { ...p.galaxyGate, gates: { ...gates, [key]: { ...was, ...change } } },
       };
     });
-  return <GalaxyGate g={g} set={set} row={row} setRow={setRow} details={details} />;
+  return (
+    <GalaxyGate g={g} set={set} row={row} setRow={setRow} details={details} hangars={hangars} />
+  );
 }
 
 function Follow({ f, set }: { f: FollowSettings; set: Setter<FollowSettings> }) {

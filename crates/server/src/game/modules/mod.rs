@@ -31,6 +31,7 @@ pub mod pvp;
 pub mod quest;
 pub mod qz;
 pub mod spaceball;
+pub mod spin_ship;
 pub mod train_builder;
 pub mod trainwreck;
 pub mod treacherous;

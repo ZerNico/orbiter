@@ -19,7 +19,12 @@ spin: GateSpinSettings,
 /**
  * Only the gates Kronos still needs finished are spun, until it's complete.
  */
-spinForKronos: boolean, collectBoxes: boolean, 
+spinForKronos: boolean, 
+/**
+ * The ship spun on, by hangar id (0: the one flown): a spin's hull reward goes onto the
+ * ship flown, so the batch is spun docked on this one, then the ship flown is back.
+ */
+spinShipHangar: number, collectBoxes: boolean, 
 /**
  * Collect what's left before taking the next wave's portal.
  */

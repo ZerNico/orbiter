@@ -1807,9 +1807,14 @@ impl Run {
     }
 }
 
-/// Why the running module keeps its ship as it is: Palladium's
-/// sell ship in hangar mode, which only sells.
+/// Why the running module keeps its ship as it is: Palladium's sell ship in hangar mode, which
+/// only sells; the Galaxy Gate's spin ship, which only spins.
 fn skips(world: &World, profile: &Profile) -> Option<&'static str> {
+    if profile.module == ModuleKind::GalaxyGate
+        && crate::game::modules::spin_ship::on_spin_ship(world, &profile.galaxy_gate)
+    {
+        return Some("it is the Galaxy Gate's spin ship, which only spins - left as it is");
+    }
     let (sell, _) = palladium::hangars(world, profile)?;
     (profile.module == ModuleKind::Palladium && world.hangar == Some(sell))
         .then_some("it is Palladium's sell ship, which only sells - left as it is")
