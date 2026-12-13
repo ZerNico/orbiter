@@ -290,6 +290,7 @@ impl GateKind for GalaxyGates {
             for_kronos && spin.is_empty() && !to_spin(world, profile, false).is_empty();
         let s = &profile.galaxy_gate;
         let list = with_kronos(profile, spin);
+        self.spin_ship.gate_ready = pick(world, profile).is_some();
         self.on_spin_ship = (self.spin_ship).tick(world, s, &mut self.spinner, &list, now, orders);
         self.idle = gate_of(world.map_id).is_none() && pick(world, profile).is_none();
         self.on_spin_ship || self.idle
@@ -499,7 +500,7 @@ mod tests {
     }
 
     #[test]
-    fn a_batch_due_for_the_spin_ship_comes_before_the_gate_and_holds_the_profile() {
+    fn a_ready_gate_goes_before_the_spin_ship_which_then_holds_the_profile() {
         let mut profile = profile();
         profile.galaxy_gate.spin_ship_hangar = 2;
         profile.galaxy_gate.spin.energy_only = true;
@@ -525,6 +526,14 @@ mod tests {
         world.gg.gates.insert("beta".into(), beta);
         // Docked at the home station.
         world.equip_ready = true;
+        // Alpha ready to run: into it, no trip to the spin ship meanwhile.
+        let mut gate = GalaxyGate::new(1);
+        let mut orders = Orders::default();
+        gate.tick(&world, &profile, 1000, &mut orders);
+        assert!(orders.jump && orders.equip.is_empty());
+        assert!(gate.holds_switch(&world, &profile, 1000).is_none());
+        // No gate ready: the batch is spun on the spin ship.
+        world.gg.gates.get_mut("alpha").unwrap().lives = 0;
         let mut gate = GalaxyGate::new(1);
         // The gate builder asked first, on the new map.
         let mut orders = Orders::default();
@@ -542,6 +551,7 @@ mod tests {
         assert_eq!(gate.travel(&world, &profile, &atlas, 2000), None);
         assert!(gate.holds_switch(&world, &profile, 2000).is_some());
         // Unset: into Alpha as ever.
+        world.gg.gates.get_mut("alpha").unwrap().lives = 3;
         profile.galaxy_gate.spin_ship_hangar = 0;
         let mut gate = GalaxyGate::new(1);
         let mut orders = Orders::default();

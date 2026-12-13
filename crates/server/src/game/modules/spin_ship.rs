@@ -45,6 +45,8 @@ type Ship = (i64, String);
 
 #[derive(Default)]
 pub struct SpinShip {
+    /// A gate's ready to run: no trip started meanwhile, the gate goes first.
+    pub gate_ready: bool,
     phase: Phase,
     /// The ship to go back to.
     back: Option<Ship>,
@@ -98,7 +100,12 @@ impl SpinShip {
                 spinner.look(world, &s.spin, gates, now, orders);
                 let due = matches!(spinner.spins(), Spins::Due(n) if n >= SWITCH_SPINS);
                 let in_gate = world.map_id.is_some_and(|m| GG_MAPS.contains(&m));
-                if !due || in_gate || now < self.paused_until || world.death.is_some() {
+                if !due
+                    || in_gate
+                    || self.gate_ready
+                    || now < self.paused_until
+                    || world.death.is_some()
+                {
                     return false;
                 }
                 // The switch where it is: a station on this map.
@@ -489,6 +496,20 @@ mod tests {
         let (held, orders) = run.tick(&world, 1000);
         assert!(!held && !spun(&orders) && orders.equip.is_empty());
         assert_eq!(run.ship.holds(), None);
+    }
+
+    #[test]
+    fn no_trip_while_a_gate_is_ready_to_run() {
+        let mut run = Run::new(2);
+        let world = world(500);
+        run.ship.gate_ready = true;
+        let (held, orders) = run.tick(&world, 1000);
+        assert!(!held && !spun(&orders) && orders.equip.is_empty());
+        assert_eq!(run.ship.holds(), None);
+        // Run and done: the trip then.
+        run.ship.gate_ready = false;
+        let (held, _) = run.tick(&world, 2000);
+        assert!(held && run.ship.holds().is_some());
     }
 
     #[test]
