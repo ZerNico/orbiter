@@ -172,20 +172,15 @@ fn jumped_out(world: &World, gate: &Abg, row: &GateRow) -> bool {
 }
 
 /// The enabled gates the spinner builds, highest priority first (Kronos can't be spun). Spinning
-/// for Kronos, while it's known to be short: only those it still needs finished, and any built but
-/// not on the map, so they're placed and run.
+/// for Kronos, while it's known to be short: only those it still needs finished.
 fn to_spin(world: &World, profile: &Profile, for_kronos: bool) -> Vec<&'static str> {
     let kronos = for_kronos.then(|| world.gg.kronos_short()).flatten();
-    let unplaced = |mode: &str| {
-        (world.gg.gates.get(mode)).is_some_and(|i| i.lives <= 0 && i.built(mode))
-    };
     let mut gates: Vec<_> = (GATES.iter())
         .filter(|g| g.gate.key != "kronos")
         .filter(|g| {
             kronos
                 .as_ref()
                 .is_none_or(|short| short.contains(&g.gate.key))
-                || unplaced(g.mode)
         })
         .map(|g| (g, row(profile, g)))
         .filter(|(_, r)| r.enabled)
@@ -662,18 +657,6 @@ mod tests {
                 p.current = p.total;
             }
         }
-        assert!(to_spin(&world, &profile, true).is_empty());
-        // Lambda built again but not on the map: handed on to be placed.
-        let mut lambda = GgGate {
-            parts: 45,
-            total: 45,
-            ..GgGate::default()
-        };
-        world.gg.gates.insert("lambda".into(), lambda.clone());
-        assert_eq!(to_spin(&world, &profile, true), ["lambda"]);
-        // On the map: not again.
-        lambda.lives = 1;
-        world.gg.gates.insert("lambda".into(), lambda);
         assert!(to_spin(&world, &profile, true).is_empty());
         // Built: spun as usual again.
         world.gg.gates.get_mut("kronos").unwrap().parts = 21;
