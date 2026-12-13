@@ -180,7 +180,7 @@ export const INFO = {
   "galaxyGate.spinForKronos":
     "Kronos is built from finished gates (4 Alpha, 3 Beta, 1 Gamma, 1 Delta, 4 Epsilon, 1 Zeta, 2 Kappa, 5 Lambda). On, only the enabled gates Kronos still needs are spun, in priority order. Once Kronos is complete, or before its progress is known, all enabled gates are spun",
   "galaxyGate.spinShipHangar":
-    "Spins can pay out a hull, which goes onto the ship flown. Set: once a batch of 100 spins can be paid, outside any gate, the bot docks at the home station, switches to this ship, spins it all, switches back and goes on. Nothing is spun on the ship flown meanwhile. None: spun on the ship flown",
+    "Spins can pay out a hull, which goes onto the ship flown. Set: once a batch of 100 spins can be paid, outside any gate on a map with a station, the bot docks there and switches to this ship. The game puts it where that ship is parked: it spins there without moving, switches back and goes on. Nothing is spun on the ship flown meanwhile, and nothing flies the spin ship. None: spun on the ship flown",
   "galaxyGate.collectBeforeJump":
     "Needs Collect boxes. Once the next-wave portal is up, collect every box left on the map before jumping, one box at a time until it is collected or given up. Off: jump as soon as the portal is up and leave the boxes",
   "galaxyGate.dragTopLeft":
