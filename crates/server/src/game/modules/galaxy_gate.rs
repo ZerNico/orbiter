@@ -189,6 +189,29 @@ fn to_spin(world: &World, profile: &Profile, for_kronos: bool) -> Vec<&'static s
     gates.into_iter().map(|(g, _)| g.mode).collect()
 }
 
+/// The gates handed to the spinner: those to spin, and Kronos (enabled) at its priority, which is
+/// never spun but placed once its parts are complete.
+fn with_kronos(profile: &Profile, spin: Vec<&'static str>) -> Vec<&'static str> {
+    let Some(kronos) = GATES.iter().find(|g| g.gate.key == "kronos") else {
+        return spin;
+    };
+    let row_of = |mode: &str| {
+        (GATES.iter())
+            .find(|g| g.mode == mode)
+            .map(|g| (row(profile, g).priority, g.gate.key))
+    };
+    let kronos_row = row(profile, kronos);
+    if !kronos_row.enabled {
+        return spin;
+    }
+    let mut list = spin;
+    let at = (list.iter())
+        .position(|m| row_of(m).is_some_and(|k| k > (kronos_row.priority, kronos.gate.key)))
+        .unwrap_or(list.len());
+    list.insert(at, kronos.mode);
+    list
+}
+
 /// The α–Kuiper gates' kind: the gate builder asked for lives and waves on each new map; the
 /// enabled gates spun.
 #[derive(Default)]
@@ -266,7 +289,8 @@ impl GateKind for GalaxyGates {
         self.kronos_done =
             for_kronos && spin.is_empty() && !to_spin(world, profile, false).is_empty();
         let s = &profile.galaxy_gate;
-        self.on_spin_ship = (self.spin_ship).tick(world, s, &mut self.spinner, &spin, now, orders);
+        let list = with_kronos(profile, spin);
+        self.on_spin_ship = (self.spin_ship).tick(world, s, &mut self.spinner, &list, now, orders);
         self.idle = gate_of(world.map_id).is_none() && pick(world, profile).is_none();
         self.on_spin_ship || self.idle
     }
@@ -969,6 +993,30 @@ mod tests {
         world.ships.get_mut(&target).unwrap().hull = Some((400, 1000));
         tick(&world, 200_000);
         assert_eq!(tick(&world, 330_000).recover, None);
+    }
+
+    #[test]
+    fn kronos_enabled_is_handed_on_at_its_priority_to_be_placed() {
+        let mut profile = Profile::default();
+        let rows = &mut profile.galaxy_gate.gates;
+        for (gate, priority) in [("kronos", 0), ("delta", 1), ("zeta", 4)] {
+            let row = GateRow {
+                enabled: true,
+                priority,
+                min_lives: 1,
+                jump_out_wave: 0,
+            };
+            rows.insert(gate.into(), row);
+        }
+        let spin = to_spin(&World::default(), &profile, false);
+        assert_eq!(spin, ["delta", "zeta"]);
+        assert_eq!(
+            with_kronos(&profile, spin.clone()),
+            ["kronos", "delta", "zeta"]
+        );
+        // Kronos off: left out.
+        profile.galaxy_gate.gates.get_mut("kronos").unwrap().enabled = false;
+        assert_eq!(with_kronos(&profile, spin), ["delta", "zeta"]);
     }
 
     #[test]

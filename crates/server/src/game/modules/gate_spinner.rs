@@ -235,6 +235,10 @@ impl GateSpinner {
             }
         }
         let blocked = |g: &'static str| -> Option<String> {
+            // Kronos comes from finishing the other gates: placed when complete, never spun.
+            if g == "kronos" {
+                return Some("kronos is built by finishing the other gates".into());
+            }
             let pool = pool(g);
             if !offered(g) || pool.is_empty() {
                 return Some(format!("{g} not offered"));
@@ -480,6 +484,44 @@ mod tests {
         world.gg.spins += 1;
         world.hero.as_mut().unwrap().uridium = 1_005_000;
         assert_eq!(tick(&world, 12_000), None);
+    }
+
+    #[test]
+    fn kronos_complete_is_placed_never_spun() {
+        let s = GateSpinSettings::default();
+        let mut world = world();
+        let kronos = GgGate {
+            id: 12,
+            parts: 21,
+            total: 21,
+            ..GgGate::default()
+        };
+        world.gg.gates.insert("kronos".into(), kronos);
+        let mut spinner = GateSpinner::default();
+        let mut tick = |world: &World, now| {
+            let mut orders = Orders::default();
+            spinner.tick(world, &s, &["kronos", "delta"], now, &mut orders);
+            orders.gg
+        };
+        // Its parts complete: placed first.
+        assert_eq!(tick(&world, 1000), Some(GgOrder::Place(12)));
+        // On the map: Delta spun next, Kronos never.
+        world.gg.gates.get_mut("kronos").unwrap().lives = 5;
+        world.gg.info_at = Some(9000);
+        assert_eq!(tick(&world, 10_000), spin(4, 100));
+        // Not complete: nothing for Kronos, Delta spun.
+        let mut world = self::world();
+        let short = GgGate {
+            id: 12,
+            parts: 17,
+            total: 21,
+            ..GgGate::default()
+        };
+        world.gg.gates.insert("kronos".into(), short);
+        let mut spinner = GateSpinner::default();
+        let mut orders = Orders::default();
+        spinner.tick(&world, &s, &["kronos", "delta"], 1000, &mut orders);
+        assert_eq!(orders.gg, spin(4, 100));
     }
 
     #[test]
