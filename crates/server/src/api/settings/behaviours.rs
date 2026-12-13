@@ -242,6 +242,8 @@ pub struct UpgradeRule {
     pub copies: u32,
     pub fill: UpgradeFill,
     pub skip_equipped: bool,
+    /// Only the copies fitted on a ship (a drone included); the spare ones left alone.
+    pub only_equipped: bool,
     pub one_level_at_a_time: bool,
     pub only_during_bonus_hour: bool,
     pub bonus_hour_go_deep: bool,
@@ -257,6 +259,7 @@ impl Default for UpgradeRule {
             copies: 0,
             fill: UpgradeFill::EvenOut,
             skip_equipped: false,
+            only_equipped: false,
             one_level_at_a_time: false,
             only_during_bonus_hour: false,
             bonus_hour_go_deep: true,

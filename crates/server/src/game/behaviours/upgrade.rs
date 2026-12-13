@@ -407,7 +407,11 @@ fn run(
         return 0;
     }
     let eligible: Vec<(&i64, &crate::game::world::Item)> = (world.inventory.iter())
-        .filter(|(_, i)| i.loot == rule.item && !(rule.skip_equipped && i.hangar != 0))
+        .filter(|(_, i)| {
+            i.loot == rule.item
+                && !(rule.skip_equipped && i.hangar != 0)
+                && !(rule.only_equipped && i.hangar == 0)
+        })
         .collect();
     let climbing = eligible.iter().filter(|(id, _)| busy.contains(id)).count() as i32;
     let wanted = if rule.copies > 0 {
@@ -728,6 +732,30 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn only_equipped_copies_are_raised_when_asked() {
+        let mut world = world(4);
+        // Copies 1 and 3 fitted on a ship, 2 and 4 spare.
+        for id in [1, 3] {
+            world.inventory.get_mut(&id).unwrap().hangar = 77;
+        }
+        let mut profile = Profile::default();
+        let s = &mut profile.behaviours.upgrade;
+        s.enabled = true;
+        s.rules = vec![UpgradeRule {
+            enabled: true,
+            item: LF1.into(),
+            target_level: 5,
+            only_equipped: true,
+            ..UpgradeRule::default()
+        }];
+        let mut orders = Orders::default();
+        AutoUpgrade::default().tick(&world, &profile, 0, &mut orders);
+        let mut sent = upgraded(&orders);
+        sent.sort_unstable();
+        assert_eq!(sent, [1, 3]);
     }
 
     #[test]

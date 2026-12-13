@@ -4,4 +4,8 @@ import type { UpgradeFill } from "./UpgradeFill";
 /**
  * An item (by loot id) to raise: so many copies (0: every one) to a level.
  */
-export type UpgradeRule = { enabled: boolean, item: string, targetLevel: number, copies: number, fill: UpgradeFill, skipEquipped: boolean, oneLevelAtATime: boolean, onlyDuringBonusHour: boolean, bonusHourGoDeep: boolean, retryMin: number, };
+export type UpgradeRule = { enabled: boolean, item: string, targetLevel: number, copies: number, fill: UpgradeFill, skipEquipped: boolean, 
+/**
+ * Only the copies fitted on a ship (a drone included); the spare ones left alone.
+ */
+onlyEquipped: boolean, oneLevelAtATime: boolean, onlyDuringBonusHour: boolean, bonusHourGoDeep: boolean, retryMin: number, };

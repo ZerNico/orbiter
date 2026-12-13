@@ -23,6 +23,7 @@ const NEW_RULE: UpgradeRule = {
   copies: 0,
   fill: "evenOut",
   skipEquipped: false,
+  onlyEquipped: false,
   oneLevelAtATime: false,
   onlyDuringBonusHour: false,
   bonusHourGoDeep: true,
@@ -146,6 +147,12 @@ export function Upgrade({
                 onChange={(skipEquipped) => setRule({ skipEquipped })}
               >
                 Leave equipped copies alone
+              </Checkbox>
+              <Checkbox
+                checked={rule.onlyEquipped}
+                onChange={(onlyEquipped) => setRule({ onlyEquipped })}
+              >
+                Only equipped copies
               </Checkbox>
               <Checkbox
                 checked={rule.oneLevelAtATime}
