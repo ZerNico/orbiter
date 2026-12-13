@@ -176,8 +176,9 @@ fn jumped_out(world: &World, gate: &Abg, row: &GateRow) -> bool {
 /// not on the map, so they're placed and run.
 fn to_spin(world: &World, profile: &Profile, for_kronos: bool) -> Vec<&'static str> {
     let kronos = for_kronos.then(|| world.gg.kronos_short()).flatten();
-    let unplaced =
-        |mode: &str| (world.gg.gates.get(mode)).is_some_and(|i| i.lives <= 0 && i.built(mode));
+    let unplaced = |mode: &str| {
+        (world.gg.gates.get(mode)).is_some_and(|i| i.lives <= 0 && i.built(mode))
+    };
     let mut gates: Vec<_> = (GATES.iter())
         .filter(|g| g.gate.key != "kronos")
         .filter(|g| {
