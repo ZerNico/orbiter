@@ -13,6 +13,7 @@ use crate::game::behaviours::gate_dispatch::GateOrder;
 use crate::game::bot::Orders;
 use crate::game::fmt::{capital, icon, item_name, thousands};
 use crate::game::modules::gate_spinner::GgOrder;
+use crate::game::world::GgProgress;
 use crate::game::world::{self, Ms, World, secs_left};
 
 pub(super) fn dispatch(page: &mut WindowPage, world: &World, now: Ms) {
@@ -205,14 +206,19 @@ pub(super) fn galaxy_gates(page: &mut WindowPage, world: &World, now: Ms) {
             if g.lives > 0 {
                 it.meta.push(("Lives".into(), g.lives.to_string()));
             }
-            // Kronos: the gates finished for its parts.
+            // Kronos: the gates still short for its parts as bars, every gate in the details.
             if gate == "kronos" {
+                let label = |p: &GgProgress| p.gate.map_or_else(|| p.name.clone(), capital);
                 it.lines = (g.progress.iter())
+                    .filter(|p| p.current < p.total)
                     .map(|p| Line {
-                        label: p.gate.map_or_else(|| p.name.clone(), capital),
+                        label: label(p),
                         fill: Some(fill(p.current, p.total, Tone::Run)),
                         ..Line::default()
                     })
+                    .collect();
+                it.details = (g.progress.iter())
+                    .map(|p| (label(p), format!("{} / {}", p.current, p.total)))
                     .collect();
             }
             if complete {
@@ -489,7 +495,12 @@ mod tests {
         let lines: Vec<_> = (s.items[0].lines.iter())
             .map(|l| (l.label.as_str(), l.fill.as_ref().unwrap().tone))
             .collect();
-        assert_eq!(lines, [("Alpha", Tone::Run), ("odd", Tone::Ok)]);
+        // Only the gates still short as bars; all of them in the details.
+        assert_eq!(lines, [("Alpha", Tone::Run)]);
+        let details: Vec<_> = (s.items[0].details.iter())
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        assert_eq!(details, [("Alpha", "2 / 4"), ("odd", "4 / 4")]);
         world.gg.bonus_day = true;
         let v = view(GameWindow::GalaxyGates, &world, None, &context(), 0);
         let today = v.page.kpis.iter().find(|k| k.label == "Today").unwrap();
