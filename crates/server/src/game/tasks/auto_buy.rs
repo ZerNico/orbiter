@@ -227,6 +227,7 @@ mod tests {
             level: amount.to_string(),
             tab: tab.into(),
             category: tab.into(),
+            pet_name: String::new(),
         }
     }
 

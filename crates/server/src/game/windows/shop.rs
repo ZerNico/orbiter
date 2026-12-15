@@ -388,6 +388,15 @@ pub(super) fn act(
                 "1".into()
             };
             let category = item.category.clone();
+            let pet_name = if loot.starts_with("pet_pet") {
+                pet_name(world.hero.as_ref().map_or("", |h| h.name.as_str()))
+            } else {
+                String::new()
+            };
+            // A buy goes for the tab open: opened first if another is.
+            if world.shop.open != tab {
+                orders.shop.push(ShopOrder::List(tab.clone()));
+            }
             world.shop.asked = Some(loot.clone());
             orders.shop.push(ShopOrder::Buy {
                 loot,
@@ -395,6 +404,7 @@ pub(super) fn act(
                 level,
                 tab,
                 category,
+                pet_name,
             });
         }
         A::ShopSubscription { loot, tab } => {
@@ -541,5 +551,26 @@ mod tests {
         // Mid-round: no list; the hour over: the list, for its results.
         assert_eq!(list(&mut world, 60_000), None);
         assert_eq!(list(&mut world, 102_000), Some(vec![AuctionOrder::List]));
+    }
+}
+
+/// A P.E.T.'s name from the pilot's: its letters and digits, at most 12, "Buddy" with none.
+fn pet_name(pilot: &str) -> String {
+    let name: String = (pilot.chars())
+        .filter(char::is_ascii_alphanumeric)
+        .take(12)
+        .collect();
+    if name.len() < 3 { "Buddy".into() } else { name }
+}
+
+#[cfg(test)]
+mod pet_name_tests {
+    use super::pet_name;
+
+    #[test]
+    fn a_pet_is_named_after_the_pilot_in_letters_and_digits() {
+        assert_eq!(pet_name("Lichtbogen77"), "Lichtbogen77");
+        assert_eq!(pet_name("-=Spannungsabfall77=-"), "Spannungsabf");
+        assert_eq!(pet_name("×Ɗι×"), "Buddy");
     }
 }

@@ -223,6 +223,8 @@ pub enum ShopOrder {
         level: String,
         tab: String,
         category: String,
+        /// A P.E.T. bought is named (the client asks for one); empty for anything else.
+        pet_name: String,
     },
     Subscription {
         loot: String,
@@ -241,10 +243,11 @@ impl ShopOrder {
                 level,
                 tab,
                 category,
+                pet_name,
             } => Message::ShopItemBuyRequest(ShopItemBuyRequest {
                 action: "purchase".into(),
                 category: tab,
-                petName: String::new(),
+                petName: pet_name,
                 amount,
                 level,
                 lootId: loot,
@@ -487,6 +490,7 @@ impl Shop {
             },
             tab: tab.to_owned(),
             category: item.category.clone(),
+            pet_name: String::new(),
         });
         self.pending = Some((loot.to_owned(), now, catalog.answers));
         Ok(amount)
@@ -589,6 +593,7 @@ mod tests {
                 level: "1".into(),
                 tab: "extras".into(),
                 category: "extras_cpu".into(),
+                pet_name: String::new(),
             }]
         );
         let Message::ShopItemBuyRequest(request) = sent[0].clone().message() else {

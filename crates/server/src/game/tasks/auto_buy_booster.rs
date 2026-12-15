@@ -170,6 +170,7 @@ mod tests {
             level: "1".into(),
             tab: "booster".into(),
             category: "booster".into(),
+            pet_name: String::new(),
         }
     }
 
