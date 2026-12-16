@@ -2025,6 +2025,49 @@ mod tests {
         assert_eq!((new.dock_switch, new.by_hand), (None, None));
     }
 
+    /// As zeni01's login sent the assembly: the list with nine finished upgrades, an empty part,
+    /// then a part of two blueprints. The finished upgrades stay to be collected.
+    #[test]
+    fn finished_upgrades_outlive_the_parts_of_the_list_after_theirs() {
+        fn part(recipes: &[(&str, i64, bool)]) -> Message {
+            Message::AssemblyRecipeContentModule(AssemblyRecipeContentModule {
+                recipes: (recipes.iter())
+                    .map(|&(loot, item, ready)| {
+                        let status = if ready {
+                            AnyAssemblyRecipeStatusModule::AssemblyRecipeReadyToCollectStatusModule(
+                                Box::new(AssemblyRecipeReadyToCollectStatusModule {
+                                    buildAmount: 4,
+                                    ..Default::default()
+                                }),
+                            )
+                        } else {
+                            AnyAssemblyRecipeStatusModule::AssemblyRecipeAvailableStatusModule(
+                                Box::default(),
+                            )
+                        };
+                        Some(Box::new(AssemblyRecipeModule {
+                            status: Some(Box::new(status)),
+                            recipeLootId: loot.into(),
+                            targetItemId: item,
+                            ..Default::default()
+                        }))
+                    })
+                    .collect(),
+            })
+        }
+        let class2 = "upgrade_upgrade-class2";
+        let mut world = World::default();
+        world.apply(&part(&[(class2, 0, false), (class2, 87072384, true)]), 0);
+        world.apply(&part(&[]), 0);
+        let spartan = "recipe_blueprint-spartan";
+        world.apply(&part(&[(spartan, 0, false), (spartan, 0, false)]), 0);
+        let key = (class2.to_owned(), 87072384);
+        assert_eq!(world.upgrades.get(&key), Some(&Recipe::Ready));
+        // The next whole list without it: collected.
+        world.apply(&part(&[(class2, 0, false)]), 0);
+        assert!(world.upgrades.is_empty());
+    }
+
     fn ships(view: GameView) -> Vec<(i32, i32, i32)> {
         view.ships.values().map(|s| (s.id, s.x, s.y)).collect()
     }

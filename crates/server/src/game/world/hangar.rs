@@ -384,9 +384,15 @@ impl World {
                 let why = reason(answer.title.as_deref());
                 self.equip_answer = Some((now, answer.resultId == 1, why));
             }
+            Message::PopupErrorMessageCommand(popup) => {
+                tracing::info!("the server refused: {:?}", popup.errorCode);
+            }
             Message::AssemblyRecipeContentModule(content) => {
-                // The whole list: upgrades not in it are over.
-                if !content.recipes.is_empty() {
+                // The list comes in parts. The one with the upgrade recipes is the whole list of
+                // upgrades: those not in it are over. Another (two blueprints) leaves them be.
+                let upgrades_listed = (content.recipes.iter().flatten())
+                    .any(|r| r.targetItemId != 0 || r.recipeLootId.starts_with("upgrade_"));
+                if upgrades_listed {
                     self.upgrades.clear();
                 }
                 for r in content.recipes.iter().flatten() {
