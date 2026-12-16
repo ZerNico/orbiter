@@ -85,7 +85,7 @@ let state: State = {
   upgradeTargets: [],
   quests: [],
   loadouts: [],
-  captcha: { enabled: true, provider: "Manual", hasKey: false, manual: false },
+  captcha: { enabled: true, provider: "Manual", hasKey: false, apiUrl: "", manual: false },
   nana: { path: "", hasKey: false, available: false },
   groups: [],
   topics: {},

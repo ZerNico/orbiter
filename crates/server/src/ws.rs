@@ -126,7 +126,7 @@ async fn handle(
             Ok(Reply::Subscribe {})
         }
         // Over the network, so awaited here (15 s at most), not under the fleet's lock.
-        Call::TestCaptchaKey { api_key } => fleet.test_captcha_key(api_key).await,
+        Call::TestCaptchaKey { api_key, api_url } => fleet.test_captcha_key(api_key, api_url).await,
         Call::NanaDownload {} => fleet.nana_download().await,
         Call::TestProxy { id, proxy } => fleet.test_proxy(id, proxy).await,
         // Sealing and opening a backup take a moment: not under the fleet's lock.

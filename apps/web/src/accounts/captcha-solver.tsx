@@ -1,6 +1,6 @@
 // The Captcha Solver dialog (Tools → Captcha solver… in the Accounts window): who solves the
 // captcha a login meets, for every account. Manual is the desktop app's window, so a server without
-// a screen offers only YesCaptcha.
+// a screen offers only YesCaptcha. YesCaptcha's API URL can point at a compatible self-hosted solver.
 
 import { Dialog, DialogBackdrop, DialogClose, DialogContent } from "@ui-sdk/react/dialog";
 import { Input } from "@ui-sdk/react/input";
@@ -51,8 +51,10 @@ function Form({ onSaved }: { onSaved: () => void }) {
     offered.includes(captcha.provider) ? captcha.provider : "YesCaptcha",
   );
   const [key, setKey] = useState("");
+  const [url, setUrl] = useState(captcha.apiUrl);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const keyless = provider === "Manual";
+  const solver = url.trim() === "" ? NAMES[provider] : "Solver";
   const off = !enabled;
 
   async function test() {
@@ -61,13 +63,14 @@ function Form({ onSaved }: { onSaved: () => void }) {
       const { balance } = await call({
         type: "TestCaptchaKey",
         apiKey: key === "" ? null : key,
+        apiUrl: url,
       });
       setOutcome({
         ok: true,
         text:
           balance === null
-            ? `${NAMES[provider]}: key accepted, no balance reported`
-            : `${NAMES[provider]}: balance ${num(balance)}`,
+            ? `${solver}: key accepted, no balance reported`
+            : `${solver}: balance ${num(balance)}`,
       });
     } catch (err) {
       setOutcome({ ok: false, text: errorText(err) });
@@ -76,7 +79,13 @@ function Form({ onSaved }: { onSaved: () => void }) {
 
   async function save() {
     try {
-      await call({ type: "SaveCaptcha", enabled, provider, apiKey: key === "" ? null : key });
+      await call({
+        type: "SaveCaptcha",
+        enabled,
+        provider,
+        apiKey: key === "" ? null : key,
+        apiUrl: url,
+      });
       onSaved();
     } catch (err) {
       setOutcome({ ok: false, text: errorText(err) });
@@ -103,6 +112,20 @@ function Form({ onSaved }: { onSaved: () => void }) {
         </FormRow>
         {!keyless && (
           <>
+            <FormRow label="API URL">
+              <Input
+                className={`${input} min-w-0 flex-1 disabled:opacity-50`}
+                value={url}
+                onValueChange={(value) => {
+                  setUrl(value);
+                  setOutcome(null);
+                }}
+                autoComplete="off"
+                spellCheck={false}
+                disabled={off}
+                placeholder="https://api.yescaptcha.com"
+              />
+            </FormRow>
             <FormRow label="API key">
               <Input
                 className={`${input} min-w-0 flex-1 disabled:opacity-50`}
@@ -130,7 +153,7 @@ function Form({ onSaved }: { onSaved: () => void }) {
         {keyless && outcome && <Result ok={outcome.ok}>{outcome.text}</Result>}
       </div>
       <div className={dialogFooter}>
-        {!keyless && (
+        {!keyless && url.trim() === "" && (
           <a
             href="https://yescaptcha.com/"
             target="_blank"

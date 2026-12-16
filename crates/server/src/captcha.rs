@@ -5,7 +5,8 @@
 //!
 //! The solvers: **Manual (your browser)**, a window the app opens for
 //! someone at the PC to solve (the desktop app's, [`ManualSolver`]; none without a screen), and
-//! **YesCaptcha**, a paid service (its `createTask` API). Manual has two guards: one
+//! **YesCaptcha**, a paid service (its `createTask` API), or any service with the same API at
+//! [`Settings::api_url`] (a self-hosted solver). Manual has two guards: one
 //! window at a time across all accounts, and none for [`NOBODY_THERE`] after one went unsolved,
 //! until someone starts a login by hand ([`Captcha::someone_is_here`]), so reconnects don't open
 //! windows nobody solves.
@@ -18,7 +19,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::api::{CaptchaProvider, CaptchaView};
+use crate::api::{CaptchaProvider, CaptchaView, ProxyKind};
 use crate::login::{json_i64, snippet};
 use crate::proxy::Proxy;
 
@@ -89,6 +90,10 @@ pub struct Settings {
     pub provider: CaptchaProvider,
     /// The YesCaptcha API key.
     pub api_key: String,
+    /// A YesCaptcha-compatible API to use instead (a self-hosted solver). Empty for YesCaptcha.
+    /// It is called directly, with the account's proxy passed in the task, so the solve still
+    /// comes from the account's IP.
+    pub api_url: String,
 }
 
 impl Default for Settings {
@@ -98,6 +103,7 @@ impl Default for Settings {
             enabled: true,
             provider: CaptchaProvider::Manual,
             api_key: String::new(),
+            api_url: String::new(),
         }
     }
 }
@@ -140,6 +146,7 @@ impl Captcha {
             enabled: settings.enabled,
             provider: settings.provider,
             has_key: !settings.api_key.is_empty(),
+            api_url: settings.api_url.clone(),
             manual: self.manual.is_some(),
         }
     }
@@ -180,7 +187,7 @@ impl Captcha {
             let result = match settings.provider {
                 CaptchaProvider::Manual => self.by_hand(&challenge).await,
                 CaptchaProvider::YesCaptcha => {
-                    tokio::time::timeout(self.timeout, yescaptcha(&settings.api_key, &challenge))
+                    tokio::time::timeout(self.timeout, yescaptcha(&settings, &challenge))
                         .await
                         .unwrap_or_else(|_| {
                             Err(Failure::retryable(format!(
@@ -511,15 +518,24 @@ pub fn token_of(url: &str) -> Option<String> {
     (!token.trim().is_empty()).then_some(token)
 }
 
-/// A token from YesCaptcha (an `HCaptchaTaskProxyless` task): a task made, then its result asked
-/// for until ready.
-async fn yescaptcha(key: &str, challenge: &Challenge) -> Result<String, Failure> {
-    let key = key.trim();
+/// Where the createTask API is: [`Settings::api_url`] without a trailing slash, or YesCaptcha's.
+fn api_base(api_url: &str) -> Option<String> {
+    let url = api_url.trim().trim_end_matches('/');
+    (!url.is_empty()).then(|| url.to_owned())
+}
+
+/// A token from YesCaptcha or the API at `api_url`: a task made, then its result asked for until
+/// ready. YesCaptcha gets an `HCaptchaTaskProxyless` task through the account's proxy. Another
+/// API is called directly and gets an `HCaptchaTask` with the proxy in it, when there is one.
+async fn yescaptcha(settings: &Settings, challenge: &Challenge) -> Result<String, Failure> {
+    let key = settings.api_key.trim();
+    let base = api_base(&settings.api_url);
     if key.is_empty() {
         return Err(Failure::fatal("YesCaptcha: no API key configured"));
     }
+    let proxied = base.as_ref().and(challenge.proxy.as_ref());
     let mut task = json!({
-        "type": "HCaptchaTaskProxyless",
+        "type": if proxied.is_some() { "HCaptchaTask" } else { "HCaptchaTaskProxyless" },
         "websiteURL": challenge.page_url,
         "websiteKey": challenge.site_key,
         "isInvisible": challenge.invisible,
@@ -527,8 +543,27 @@ async fn yescaptcha(key: &str, challenge: &Challenge) -> Result<String, Failure>
     if let Some(rq_data) = &challenge.rq_data {
         task["enterprisePayload"] = json!({ "rqdata": rq_data });
     }
-    let proxy = challenge.proxy.as_ref();
+    if let Some(proxy) = proxied {
+        task["proxyType"] = json!(match proxy.kind {
+            ProxyKind::Http => "http",
+            ProxyKind::Socks5 => "socks5",
+        });
+        task["proxyAddress"] = json!(proxy.host);
+        task["proxyPort"] = json!(proxy.port);
+        if !proxy.username.is_empty() {
+            task["proxyLogin"] = json!(proxy.username);
+            task["proxyPassword"] = json!(proxy.password);
+        }
+    }
+    // YesCaptcha sees the account's IP through its proxy. Another API gets the proxy in the task.
+    let proxy = if base.is_some() {
+        None
+    } else {
+        challenge.proxy.as_ref()
+    };
+    let base = base.as_deref();
     let created = api(
+        base,
         "/createTask",
         json!({ "clientKey": key, "task": task }),
         proxy,
@@ -546,6 +581,7 @@ async fn yescaptcha(key: &str, challenge: &Challenge) -> Result<String, Failure>
     tokio::time::sleep(FIRST_POLL).await;
     loop {
         let result = api(
+            base,
             "/getTaskResult",
             json!({ "clientKey": key, "taskId": task_id }),
             proxy,
@@ -577,25 +613,38 @@ fn solution(result: &Value) -> Option<Result<String, Failure>> {
     })
 }
 
-/// YesCaptcha's balance for `key` (the Test key button); `None` if it reports none.
-pub async fn balance(key: &str) -> Result<Option<f64>, String> {
+/// The balance for `key` at YesCaptcha or the API at `api_url` (the Test key button). `None` if
+/// it reports none.
+pub async fn balance(key: &str, api_url: &str) -> Result<Option<f64>, String> {
     let key = key.trim();
     if key.is_empty() {
         return Err("Enter an API key first.".into());
     }
-    let answer =
-        (api("/getBalance", json!({ "clientKey": key }), None).await).map_err(|f| f.message)?;
+    let base = api_base(api_url);
+    let answer = (api(
+        base.as_deref(),
+        "/getBalance",
+        json!({ "clientKey": key }),
+        None,
+    )
+    .await)
+        .map_err(|f| f.message)?;
     Ok(answer.get("balance").and_then(crate::login::json_f64))
 }
 
-/// A JSON call to a createTask-style API, its `errorId` checked;
-/// through the account's `proxy`, if any.
-async fn api(path: &str, body: Value, proxy: Option<&Proxy>) -> Result<Value, Failure> {
+/// A JSON call to a createTask-style API (`base`, YesCaptcha's without one), with its `errorId`
+/// checked. Through `proxy`, if any.
+async fn api(
+    base: Option<&str>,
+    path: &str,
+    body: Value,
+    proxy: Option<&Proxy>,
+) -> Result<Value, Failure> {
     let client = (crate::proxy::client_builder(proxy))
         .and_then(|b| b.timeout(Duration::from_secs(30)).build())
         .map_err(|e| Failure::fatal(e.to_string()))?;
     let response = (client
-        .post(format!("{YESCAPTCHA}{path}"))
+        .post(format!("{}{path}", base.unwrap_or(YESCAPTCHA)))
         .json(&body)
         .send()
         .await)
@@ -731,6 +780,16 @@ mod tests {
         assert_eq!(
             detect(html, HOME, "a"),
             Err(r#"<div class="h-captcha" data-theme="dark" value="…" href='…'>"#.into())
+        );
+    }
+
+    #[test]
+    fn a_custom_api_url_replaces_yescaptchas() {
+        assert_eq!(api_base(""), None);
+        assert_eq!(api_base("  "), None);
+        assert_eq!(
+            api_base(" http://tollgate:8000/ ").as_deref(),
+            Some("http://tollgate:8000")
         );
     }
 

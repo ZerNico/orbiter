@@ -848,15 +848,19 @@ impl Fleet {
         }
     }
 
-    /// Test key: YesCaptcha's balance for `key`, or for the saved key.
-    pub async fn test_captcha_key(&self, key: Option<String>) -> Result<Reply, ApiError> {
+    /// Test key: the balance for `key` (or the saved key) at YesCaptcha or `api_url`.
+    pub async fn test_captcha_key(
+        &self,
+        key: Option<String>,
+        api_url: String,
+    ) -> Result<Reply, ApiError> {
         let key = key.unwrap_or_else(|| self.captcha.settings().api_key);
-        let asked = tokio::time::timeout(TEST_TIMEOUT, captcha::balance(&key));
+        let asked = tokio::time::timeout(TEST_TIMEOUT, captcha::balance(&key, &api_url));
         match asked.await {
             Ok(Ok(balance)) => Ok(Reply::TestCaptchaKey { balance }),
             Ok(Err(why)) => Err(ApiError::new(why)),
             Err(_) => Err(ApiError::new(format!(
-                "YesCaptcha didn't answer in {} s",
+                "The solver didn't answer in {} s",
                 TEST_TIMEOUT.as_secs()
             ))),
         }
@@ -1047,7 +1051,8 @@ impl Fleet {
                 enabled,
                 provider,
                 api_key,
-            } => self.save_captcha(enabled, provider, api_key),
+                api_url,
+            } => self.save_captcha(enabled, provider, api_key, api_url),
             Call::SaveNana { path, key } => self.save_nana(path, key),
             Call::WatchGame { id, open } => self.watch_game(&mut state, &id, open),
             // Awaited off the fleet's lock, so `ws::handle` answers them.

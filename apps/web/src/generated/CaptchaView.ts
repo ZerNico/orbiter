@@ -14,6 +14,10 @@ enabled: boolean, provider: CaptchaProvider,
  */
 hasKey: boolean, 
 /**
+ * A YesCaptcha-compatible API used instead of YesCaptcha. Empty for YesCaptcha.
+ */
+apiUrl: string, 
+/**
  * Manual is available: the desktop app, which can open a window.
  */
 manual: boolean, };

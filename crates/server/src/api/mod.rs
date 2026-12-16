@@ -349,15 +349,18 @@ pub enum Call {
     DeleteLoadout {
         name: String,
     },
-    /// The captcha solver's settings; without `apiKey` the saved key stays.
+    /// The captcha solver's settings. Without `apiKey` the saved key stays. `apiUrl`: a
+    /// YesCaptcha-compatible API instead of YesCaptcha's, empty for YesCaptcha.
     SaveCaptcha {
         enabled: bool,
         provider: CaptchaProvider,
         api_key: Option<String>,
+        api_url: String,
     },
-    /// A YesCaptcha key's balance (Test key); without `apiKey` the saved key's.
+    /// A key's balance at YesCaptcha or `apiUrl` (Test key), the saved key's without `apiKey`.
     TestCaptchaKey {
         api_key: Option<String>,
+        api_url: String,
     },
     /// Account backup's Save, as a file: accounts `ids` (password logins
     /// only) sealed with `password`, their proxies with them if `proxies`.
@@ -648,6 +651,8 @@ pub struct CaptchaView {
     pub provider: CaptchaProvider,
     /// An API key is saved (it's never sent back).
     pub has_key: bool,
+    /// A YesCaptcha-compatible API used instead of YesCaptcha. Empty for YesCaptcha.
+    pub api_url: String,
     /// Manual is available: the desktop app, which can open a window.
     pub manual: bool,
 }

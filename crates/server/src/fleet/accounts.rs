@@ -170,10 +170,16 @@ impl Fleet {
         enabled: bool,
         provider: CaptchaProvider,
         api_key: Option<String>,
+        api_url: String,
     ) -> Result<Reply, ApiError> {
+        let api_url = api_url.trim().trim_end_matches('/').to_owned();
+        if !api_url.is_empty() && reqwest::Url::parse(&api_url).is_err() {
+            return Err(ApiError::new("The API URL looks like http://host:port"));
+        }
         let mut settings = self.captcha.settings();
         settings.enabled = enabled;
         settings.provider = provider;
+        settings.api_url = api_url;
         if let Some(key) = api_key {
             settings.api_key = key.trim().to_owned();
         }
