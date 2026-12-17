@@ -21,6 +21,7 @@ impl World {
                             (c.progress, c.active, c.completed) = (progress, active, completed);
                         }
                     }
+                    quest.settle();
                     self.quests.insert(q.id, quest);
                 }
             }
@@ -33,6 +34,7 @@ impl World {
                         if let Some(c) = q.conditions.get_mut(&id) {
                             (c.progress, c.active, c.completed) =
                                 (state.currentValue, state.active, state.completed);
+                            q.settle();
                             known = true;
                         }
                     }
@@ -174,6 +176,90 @@ pub struct Quest {
     pub kind: i16,
     pub conditions: BTreeMap<i32, QuestCondition>,
     pub rewards: Vec<String>,
+    /// Its case tree: which conditions it needs (none known: all).
+    pub root: Option<Case>,
+}
+
+/// A case of a quest: its mandatory parts, of which `need` must be done ("do any of these"),
+/// every one when it's ordered or says none.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Case {
+    pub ordered: bool,
+    pub need: i32,
+    pub parts: Vec<Part>,
+}
+
+/// A mandatory part of a case: a condition (by id) or a case within.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Part {
+    Condition(i32),
+    Case(Case),
+}
+
+impl Case {
+    fn of(c: &orbiter_protocol::QuestCaseModule) -> Self {
+        let parts = (c.modifier.iter().flatten())
+            .filter_map(|e| match (&e.condition, &e.questCase) {
+                (Some(c), _) if c.mandatory => Some(Part::Condition(c.id)),
+                (None, Some(sub)) if sub.mandatory => Some(Part::Case(Case::of(sub))),
+                _ => None,
+            })
+            .collect();
+        Self {
+            ordered: c.ordered,
+            need: c.mandatoryCount,
+            parts,
+        }
+    }
+
+    /// How many of its parts must be done.
+    fn needed(&self) -> usize {
+        let all = self.parts.len();
+        match usize::try_from(self.need) {
+            Ok(n) if n > 0 && !self.ordered => n.min(all),
+            _ => all,
+        }
+    }
+
+    /// As many parts done as it needs.
+    fn satisfied(&self, conditions: &BTreeMap<i32, QuestCondition>) -> bool {
+        let done = (self.parts.iter())
+            .filter(|p| match p {
+                Part::Condition(id) => conditions.get(id).is_some_and(|c| c.completed),
+                Part::Case(c) => c.satisfied(conditions),
+            })
+            .count();
+        done >= self.needed()
+    }
+
+    /// Every condition in it, its parts' sub-conditions too.
+    fn ids(&self, q: &BTreeMap<i32, QuestCondition>, out: &mut Vec<i32>) {
+        for p in &self.parts {
+            match p {
+                Part::Condition(id) => {
+                    out.push(*id);
+                    let children = q.get(id).map(|c| c.children.clone()).unwrap_or_default();
+                    for child in children {
+                        out.push(child);
+                    }
+                }
+                Part::Case(c) => c.ids(q, out),
+            }
+        }
+    }
+
+    /// The conditions it no longer needs (a "do any of these" case done, the others left).
+    fn spare(&self, q: &BTreeMap<i32, QuestCondition>, out: &mut Vec<i32>) {
+        if self.satisfied(q) {
+            self.ids(q, out);
+            return;
+        }
+        for p in &self.parts {
+            if let Part::Case(c) = p {
+                c.spare(q, out);
+            }
+        }
+    }
 }
 
 /// A quest's condition: what (`ConditionType`) of what (`matches`: NPC, ore or map ids…), how
@@ -244,13 +330,39 @@ impl Quest {
                 c.active = true;
             }
         }
-        Self {
+        let mut quest = Self {
             id: q.id,
             kind: (q.types.iter().flatten().next()).map_or(0, |t| t.r#type as i16),
             conditions,
             rewards: (q.rewards.iter().flatten())
                 .map(|r| r.lootId.clone())
                 .collect(),
+            root: q.rootCase.as_deref().map(Case::of),
+        };
+        quest.settle();
+        quest
+    }
+
+    /// The conditions of a case done that still look open (the rest of a "do any of these")
+    /// are no longer to do: not active.
+    pub fn settle(&mut self) {
+        let Some(root) = &self.root else { return };
+        let mut spare = Vec::new();
+        root.spare(&self.conditions, &mut spare);
+        for id in spare {
+            if let Some(c) = self.conditions.get_mut(&id)
+                && !c.completed
+            {
+                c.active = false;
+            }
+        }
+    }
+
+    /// The game counts it done: its root case is (else every condition).
+    pub fn done(&self) -> bool {
+        match &self.root {
+            Some(root) if !root.parts.is_empty() => root.satisfied(&self.conditions),
+            _ => self.conditions.values().all(|c| c.completed),
         }
     }
 
@@ -294,6 +406,7 @@ impl Quest {
                 (c.progress, c.active, c.completed) = (progress, active, completed);
             }
         }
+        quest.settle();
         quest
     }
 }
@@ -335,4 +448,60 @@ impl Urgent {
 
 fn urgent_status(s: Option<&orbiter_protocol::QuestAcceptabilityStatusModule>) -> i16 {
     s.map_or(0, |s| s.r#type as i16)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use orbiter_protocol as p;
+
+    fn condition(id: i32) -> Option<Box<p::QuestElementModule>> {
+        Some(Box::new(p::QuestElementModule {
+            condition: Some(Box::new(p::QuestConditionModule {
+                id,
+                r#type: p::ConditionType::KILL_NPC,
+                matches: vec!["2".into()],
+                targetValue: 10,
+                mandatory: true,
+                ..Default::default()
+            })),
+            questCase: None,
+        }))
+    }
+
+    #[test]
+    fn the_rest_of_a_do_any_of_these_case_is_done_with_it() {
+        let def = p::QuestDefinitionModule {
+            id: 7,
+            rootCase: Some(Box::new(p::QuestCaseModule {
+                mandatory: true,
+                mandatoryCount: 1,
+                modifier: vec![condition(1), condition(2)],
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        let mut world = World::default();
+        let init = p::QuestInitializationCommand {
+            quest: Some(Box::new(def)),
+        };
+        world.apply(&Message::QuestInitializationCommand(init), 0);
+        let update = |id, completed| {
+            Message::QuestConditionUpdateCommand(p::QuestConditionUpdateCommand {
+                questConditionId: id,
+                state: Some(Box::new(p::QuestConditionStateModule {
+                    currentValue: 10,
+                    active: true,
+                    completed,
+                })),
+            })
+        };
+        world.apply(&update(1, false), 0);
+        world.apply(&update(2, false), 0);
+        let q = &world.quests[&7];
+        assert!(q.conditions[&1].open() && q.conditions[&2].open() && !q.done());
+        world.apply(&update(1, true), 0);
+        let q = &world.quests[&7];
+        assert!(!q.conditions[&2].open() && q.done());
+    }
 }
