@@ -99,7 +99,7 @@ export function Quest({
   );
 }
 
-/** Daily Quests: the missions it works, of which kinds and rewards; locator, retries, rerolls. */
+/** Daily Quests: the missions it works, of which kinds and rewards; locator, rerolls. */
 export function DailyQuests({
   d,
   set,
@@ -121,18 +121,27 @@ export function DailyQuests({
     ["npcKills", "Destroy NPCs", undefined],
     ["collecting", "Collect ore and boxes", undefined],
     ["sellingOre", "Sell ore", "dailyQuests.tasks.sellingOre"],
+    ["usingMines", "Use mines", "dailyQuests.tasks.usingMines"],
+    ["saturnNpcs", "Kill players: use Saturn NPCs", "dailyQuests.tasks.saturnNpcs"],
   ] as const;
   const rewards = [
-    ["armoryTokens", "Armory tokens"],
-    ["echoKeys", "Echo keys"],
+    ["armoryTokens", "Only if it pays Armory tokens", "dailyQuests.tasks.rewards.armoryTokens"],
+    ["echoKeys", "Only if it pays Echo keys", "dailyQuests.tasks.rewards.echoKeys"],
   ] as const;
+  const notDone = [
+    "Finish galaxy gates",
+    "Build items in the Assembly",
+    "Spend items (permits, battle pass keys...)",
+    "Collect special resources (Chromin, Agate splinters...)",
+    "Damage players",
+    "Upgrade lasers with ore",
+  ];
   const rest = [
     [
       "usePetLocator",
       "Find mission NPCs with the P.E.T. Enemy Locator",
       "dailyQuests.usePetLocator",
     ],
-    ["retryFailed", "Retry failed missions", "dailyQuests.retryFailed"],
     ["rerollUnworkable", "Reroll missions it cannot do", "dailyQuests.rerollUnworkable"],
   ] as const;
   return (
@@ -155,21 +164,38 @@ export function DailyQuests({
           {label}
         </Checkbox>
       ))}
-      <SubLabel info="dailyQuests.tasks.rewards">Reward type</SubLabel>
-      {rewards.map(([key, label]) => (
+      <SubLabel info="dailyQuests.tasks.rewards">
+        Mission Control: only missions that pay...
+      </SubLabel>
+      {rewards.map(([key, label, info]) => (
         <Checkbox
           key={key}
           checked={d.tasks.rewards[key]}
+          info={info}
           onChange={(on) => setRewards({ [key]: on })}
         >
           {label}
         </Checkbox>
       ))}
+      <SubLabel info="dailyQuests.tasks.notDone">Not done by the bot</SubLabel>
+      <ul className="text-sm text-muted">
+        {notDone.map((label) => (
+          <li key={label}>{label}</li>
+        ))}
+      </ul>
       {rest.map(([key, label, info]) => (
         <Checkbox key={key} checked={d[key]} info={info} onChange={(on) => set({ [key]: on })}>
           {label}
         </Checkbox>
       ))}
+      <NumberField
+        label="Season Pass rerolls for uridium, per day"
+        info="dailyQuests.uridiumRerollsADay"
+        value={d.uridiumRerollsADay}
+        min={0}
+        max={20}
+        onCommit={(uridiumRerollsADay) => set({ uridiumRerollsADay })}
+      />
     </Section>
   );
 }

@@ -242,10 +242,10 @@ pub struct DailyQuestsSettings {
     pub season: bool,
     pub tasks: DailyQuestTasks,
     pub use_pet_locator: bool,
-    /// A Mission Control mission the server failed taken again, up to 3 times a day.
-    pub retry_failed: bool,
-    /// A pass's daily or weekly mission it can't do rerolled, with a free reroll only.
+    /// A pass's daily or weekly mission it can't do rerolled, a free reroll first.
     pub reroll_unworkable: bool,
+    /// Season Pass rerolls it may pay uridium for a day, once the free one is used (0: none).
+    pub uridium_rerolls_a_day: u32,
 }
 
 impl Default for DailyQuestsSettings {
@@ -259,8 +259,8 @@ impl Default for DailyQuestsSettings {
             season: true,
             tasks: DailyQuestTasks::default(),
             use_pet_locator: false,
-            retry_failed: true,
             reroll_unworkable: true,
+            uridium_rerolls_a_day: 0,
         }
     }
 }
@@ -273,6 +273,10 @@ pub struct DailyQuestTasks {
     pub npc_kills: bool,
     pub collecting: bool,
     pub selling_ore: bool,
+    /// "Use mines" missions: an ACM-01 laid every half minute.
+    pub using_mines: bool,
+    /// "Kill players" missions done on Saturn NPCs.
+    pub saturn_npcs: bool,
     pub rewards: DailyQuestRewards,
 }
 
@@ -282,6 +286,8 @@ impl Default for DailyQuestTasks {
             npc_kills: true,
             collecting: true,
             selling_ore: true,
+            using_mines: true,
+            saturn_npcs: false,
             rewards: DailyQuestRewards::default(),
         }
     }

@@ -1,6 +1,7 @@
 //! The Patrol module: roams the map: the preferred zones, one after another by the shortest round
 //! with Roaming's "Sequential" or else at random, a random point in each; with none, anywhere,
-//! keeping clear of the edges and of avoided zones.
+//! keeping clear of the edges and of avoided zones. An owner may name spots to search instead
+//! (the ore's on its map): a random point in one of them, five times out of six.
 
 use crate::api::Profile;
 use crate::game::bot::{Module, Orders};
@@ -22,6 +23,9 @@ pub struct Patrol {
     /// The preferred zones being roamed, and the next one's place in them when sequential.
     zones: Vec<Cell>,
     next_zone: usize,
+    /// The owner's spots to search (left, top, right, bottom), and how often it searched them.
+    pub spots: Vec<[i32; 4]>,
+    searches: u32,
 }
 
 impl Patrol {
@@ -31,11 +35,36 @@ impl Patrol {
             map: None,
             zones: Vec::new(),
             next_zone: 0,
+            spots: Vec::new(),
+            searches: 0,
         }
+    }
+
+    /// A random point in one of the owner's spots, but every sixth time (the rest of the map is
+    /// looked at too), and not in an avoided zone.
+    fn spot(&mut self, world: &World, profile: &Profile) -> Option<(i32, i32)> {
+        if self.spots.is_empty() {
+            return None;
+        }
+        self.searches += 1;
+        if self.searches.is_multiple_of(6) {
+            return None;
+        }
+        let i = self.rng.below(self.spots.len() as i32) as usize;
+        let [left, top, right, bottom] = self.spots[i];
+        let place = (
+            left + (self.rng.share(1_000_000) * f64::from(right - left)) as i32,
+            top + (self.rng.share(1_000_000) * f64::from(bottom - top)) as i32,
+        );
+        let avoided = world.map_id.and_then(|m| profile.avoided.get(&m));
+        (!avoided.is_some_and(|a| a.contains(place, world.size()))).then_some(place)
     }
 
     /// The next place to roam to on `world`'s map, `None` if there's nowhere.
     pub fn place(&mut self, world: &World, profile: &Profile) -> Option<(i32, i32)> {
+        if let Some(place) = self.spot(world, profile) {
+            return Some(place);
+        }
         let map = world.map_id;
         let size = world.size();
         let sequential = profile.roaming.sequential;
@@ -164,6 +193,21 @@ mod tests {
             speed: 500,
             ..Default::default()
         })
+    }
+
+    #[test]
+    fn the_owners_spots_are_searched_five_times_in_six() {
+        let world = on_map(2);
+        let profile = Profile::default();
+        let mut patrol = Patrol::new(5);
+        // Within the edge roaming keeps from, so only a search goes there.
+        patrol.spots = vec![[100, 100, 150, 150]];
+        let inside = |p: (i32, i32)| (100..=150).contains(&p.0) && (100..=150).contains(&p.1);
+        let places: Vec<bool> = (0..12)
+            .map(|_| inside(patrol.place(&world, &profile).unwrap()))
+            .collect();
+        assert_eq!(places.iter().filter(|&&i| i).count(), 10, "{places:?}");
+        assert!(places[0] && !places[5] && !places[11]);
     }
 
     #[test]

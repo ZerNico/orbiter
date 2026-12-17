@@ -367,6 +367,11 @@ impl Collect {
         }
     }
 
+    /// Spots to search when no box is found; none: the usual roaming.
+    pub fn search(&mut self, spots: Vec<[i32; 4]>) {
+        self.patrol.spots = spots;
+    }
+
     /// "Auto cloak": visible, and 30 s since it last cloaked, the cloak CPU if there's one left.
     fn cloak(&mut self, world: &World, profile: &Profile, now: Ms, orders: &mut Orders) {
         let Some(hero) = &world.hero else { return };

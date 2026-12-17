@@ -429,6 +429,10 @@ pub trait Module: Send {
     fn bl_times(&mut self) -> Option<super::modules::blacklight::BlTimes> {
         None
     }
+    /// Daily Quests' paid rerolls counted since they were last taken, for the fleet to keep.
+    fn paid_rerolls(&mut self) -> Option<super::modules::daily_quests::PaidRerolls> {
+        None
+    }
     /// The P.E.T. put away now (a gate module's); read ahead of each tick.
     fn pet_away(&self, _world: &World) -> bool {
         false

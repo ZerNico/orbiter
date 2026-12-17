@@ -1,6 +1,6 @@
 //! Each account's own files in the data folder, one folder per kind and named by its id: learnt
-//! ranges, Black Light times, clan payouts, the clan last read, loadout backups, side logs, recordings and death
-//! replays. Deleting an account removes them.
+//! ranges, Black Light times, Daily Quests' paid rerolls, clan payouts, the clan last read, loadout
+//! backups, side logs, recordings and death replays. Deleting an account removes them.
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -18,6 +18,8 @@ use crate::store::DataDir;
 const RANGES: &str = "ranges";
 /// The Black Light times.
 const BL_TIMES: &str = "bl_times";
+/// Daily Quests' paid rerolls today.
+const PAID_REROLLS: &str = "paid_rerolls";
 /// The Clan Credit Sender's payouts.
 const CLAN_PAYOUTS: &str = "clan_payouts";
 /// The clan last read (see [`game::clan::Saved`]).
@@ -94,6 +96,20 @@ impl Fleet {
 
     pub(super) fn save_bl_times(&self, id: &str, times: &game::modules::blacklight::BlTimes) {
         self.data.write_or_warn(&account_file(BL_TIMES, id), times);
+    }
+
+    /// The account's Daily Quests paid rerolls, none if unreadable.
+    pub(super) fn paid_rerolls(&self, id: &str) -> game::modules::daily_quests::PaidRerolls {
+        self.data.read_or_default(&account_file(PAID_REROLLS, id))
+    }
+
+    pub(super) fn save_paid_rerolls(
+        &self,
+        id: &str,
+        paid: &game::modules::daily_quests::PaidRerolls,
+    ) {
+        self.data
+            .write_or_warn(&account_file(PAID_REROLLS, id), paid);
     }
 
     pub(super) fn save_ranges(
@@ -198,7 +214,7 @@ impl Fleet {
     /// Account `id`'s own files removed (ids are hex, so `<id>-` names only its recordings).
     pub(super) fn remove_files(&self, id: &str) {
         let data = self.data.path();
-        for kind in [RANGES, BL_TIMES, CLAN_PAYOUTS, CLAN] {
+        for kind in [RANGES, BL_TIMES, PAID_REROLLS, CLAN_PAYOUTS, CLAN] {
             let _ = std::fs::remove_file(data.join(account_file(kind, id)));
         }
         let _ = std::fs::remove_dir_all(data.join(BACKUPS).join(id));

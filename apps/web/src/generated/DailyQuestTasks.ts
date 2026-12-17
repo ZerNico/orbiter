@@ -4,4 +4,12 @@ import type { DailyQuestRewards } from "./DailyQuestRewards";
 /**
  * The mission kinds Daily Quests works; Mission Control's by what they pay (none ticked: any).
  */
-export type DailyQuestTasks = { npcKills: boolean, collecting: boolean, sellingOre: boolean, rewards: DailyQuestRewards, };
+export type DailyQuestTasks = { npcKills: boolean, collecting: boolean, sellingOre: boolean, 
+/**
+ * "Use mines" missions: an ACM-01 laid every half minute.
+ */
+usingMines: boolean, 
+/**
+ * "Kill players" missions done on Saturn NPCs.
+ */
+saturnNpcs: boolean, rewards: DailyQuestRewards, };

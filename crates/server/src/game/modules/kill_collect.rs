@@ -104,6 +104,11 @@ impl KillCollect {
         self.collect.boxes = boxes;
     }
 
+    /// Spots to search when nothing's in sight (see [`super::Patrol`]); none: the usual roaming.
+    pub fn search(&mut self, spots: Vec<[i32; 4]>) {
+        self.collect.search(spots);
+    }
+
     /// The row the NPC killer fights `ship` by.
     pub fn row(&self, profile: &Profile, ship: &Ship) -> NpcRow {
         self.killer.row(profile, ship)

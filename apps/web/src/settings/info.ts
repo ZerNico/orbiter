@@ -474,21 +474,31 @@ export const INFO = {
   "dailyQuests.returnBattlePass":
     "Work the Return Battle Pass's missions (always running, nothing to accept)",
   "dailyQuests.missionControl":
-    "Work the daily and weekly missions the account holds from Mission Control, taking them at the quest giver once a day",
+    "Take the daily and weekly missions at your company's quest giver (once a day) and work them",
   "dailyQuests.season":
     "The Season Pass's season missions and the Return Battle Pass's one-off missions",
   "dailyQuests.tasks":
-    "Damage, travel distance and ammo-use missions fill up on their own while these are worked",
+    "Damage, travel distance and laser / rocket missions fill up on their own while these are worked",
   "dailyQuests.tasks.sellingOre":
     "Sell an ore through the Ore Seller (it must be on). Prometium, Endurium and Terbium are mined first when the hold has too little; a refined ore is sold only from what the hold has. A mission that takes any ore never sells Seprom, Promerium or Osmium; palladium is sold on 5-2",
+  "dailyQuests.tasks.usingMines":
+    'For "use mines" missions: lays an ACM-01 every half minute while the other missions are worked, and with none of those left flies around your x-2 until they are done. Never near another player',
+  "dailyQuests.tasks.saturnNpcs":
+    "Take the missions that ask for players to be destroyed and do them on Saturn NPCs, on 4-1 to 4-5 and your company's x-BL. Never shoots a real player, but those are PvP maps: others may shoot you. Off: such missions are left alone",
+  "dailyQuests.tasks.notDone":
+    "Mission kinds this module cannot do, listed so you know to do them yourself. Galaxy gates include Trinity Trials and Voyager's Ascent: this module never flies a gate for a mission",
   "dailyQuests.tasks.rewards":
-    "Mission Control only: take and work just the missions that pay one of the ticked rewards. Nothing ticked: any reward. Season Pass and Return Battle Pass missions are not filtered",
+    "Tick a reward and every Mission Control mission that does not pay it is skipped. Both ticked: a mission that pays either one is done. None ticked: all missions are done. Season Pass and Return Battle Pass missions are always done",
+  "dailyQuests.tasks.rewards.armoryTokens":
+    "Skips the Mission Control missions that do not pay Armory tokens (with Echo keys ticked too, a mission that pays either is done)",
+  "dailyQuests.tasks.rewards.echoKeys":
+    "Skips the Mission Control missions that do not pay Echo keys, any colour (with Armory tokens ticked too, a mission that pays either is done)",
   "dailyQuests.usePetLocator":
     "Find a mission's NPCs that only an event spawns with the P.E.T.'s Enemy Locator: the P.E.T. is taken out for it and the ship flies to where it points. Off leaves the P.E.T.'s gear alone",
-  "dailyQuests.retryFailed":
-    'Take a Mission Control mission again at the quest giver after the server failed it (a death on a "don\'t get killed" one). Up to 3 times a day each',
   "dailyQuests.rerollUnworkable":
-    "Use a pass's free reroll on a daily or weekly mission to kill or damage players or upgrade lasers with ore. Never one that costs uridium",
+    "Use a pass's free reroll on a daily or weekly mission to kill or damage players or upgrade lasers with ore. The free one is always used first; uridium only if you allow it below",
+  "dailyQuests.uridiumRerollsADay":
+    'How many times a day the bot may pay uridium to reroll a Season Pass daily or weekly mission it cannot do, once the free reroll is used. Each costs what the game asks (a weekly one was seen at 500). 0: never spends uridium. Needs "Reroll missions it cannot do"',
   "quest.petLocator":
     "Find NPCs that only an event spawns (the Ice Meteoroid, say) with the P.E.T.'s Enemy Locator: the P.E.T. is taken out for it even with the P.E.T. off, and the ship flies to where it points. Needs the Enemy Locator gear.",
   "quest.maps":
