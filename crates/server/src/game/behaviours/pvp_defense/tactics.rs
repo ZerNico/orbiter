@@ -1,10 +1,15 @@
-//! PvP Defense's decisions, pure: when to flee, when to finish off instead, when a post-fight
-//! hold hands back, which portal to flee through, whom to shoot, which config to switch into.
+//! PvP Defense's decisions, pure: whose attacks to answer, when to flee, when to finish off
+//! instead, when a post-fight hold hands back, which portal to flee through, whom to shoot, which
+//! config to switch into.
 
 use std::collections::BTreeMap;
 
-use crate::api::{DefenseStyle, PvpDefenseSettings, fraction};
-use crate::game::world::Ms;
+use crate::api::{AttackerGroup, DefenseStyle, PvpDefenseSettings, fraction};
+use crate::game::world::{Hero, Ms, Ship};
+
+/// A player of our company or a friend that hit us this recently may be shot back (destroying
+/// one that stopped fighting costs honor).
+pub const HONOR_SAFE: Ms = 8000;
 
 /// The damage race counts only after this much fighting…
 pub const RACE_SETTLE_S: f64 = 5.0;
@@ -23,6 +28,33 @@ const FINISH_OWN: f64 = 0.4;
 const HOLD_MIN_HP_SHIELD: f64 = 0.5;
 /// The base is fled to on our own X-1 and X-8 when it is this near, or nearer than the portal.
 const BASE_RANGE: f64 = 6000.0;
+
+/// A player's group: a friend (our clan, or a clan allied with ours or in a pact), another
+/// company or a clan at war with ours, our company.
+pub fn group(ship: &Ship, hero: &Hero) -> AttackerGroup {
+    let same_clan = hero.clan_id != 0 && ship.clan_id == hero.clan_id;
+    match ship.clan_friend {
+        _ if same_clan => AttackerGroup::Friendly,
+        Some(true) => AttackerGroup::Friendly,
+        Some(false) => AttackerGroup::EnemyCompany,
+        None if hero.faction != 0 && ship.faction == hero.faction => AttackerGroup::SameCompany,
+        None => AttackerGroup::EnemyCompany,
+    }
+}
+
+/// A player PvP Defense takes on: of another company with that group ticked, or one that hit us
+/// within the last 8 s (`hit_ago`, none: never), whatever its group.
+pub fn hostile(group: AttackerGroup, s: &PvpDefenseSettings, hit_ago: Option<Ms>) -> bool {
+    let enemy = group == AttackerGroup::EnemyCompany && s.respond_to.contains(&group);
+    enemy || hit_ago.is_some_and(|ago| ago < HONOR_SAFE)
+}
+
+/// A player PvP Defense may shoot: its group ticked, and (our company or a friend) while it
+/// keeps hitting us.
+pub fn may_shoot(group: AttackerGroup, s: &PvpDefenseSettings, hit_ago: Option<Ms>) -> bool {
+    s.respond_to.contains(&group)
+        && (group == AttackerGroup::EnemyCompany || hit_ago.is_some_and(|ago| ago < HONOR_SAFE))
+}
 
 /// Time to die over time to kill, from the damage taken and dealt over `secs` of fighting
 /// (at least 3): infinite while nothing hits us.
@@ -437,6 +469,29 @@ mod tests {
 
     fn mixed() -> PvpDefenseSettings {
         PvpDefenseSettings::default()
+    }
+
+    #[test]
+    fn answers_only_the_ticked_groups_and_friends_only_while_they_hit() {
+        use AttackerGroup::*;
+        let mut s = mixed();
+        assert_eq!(s.respond_to, [EnemyCompany]);
+        // An enemy: taken on and shot, hit or not.
+        assert!(hostile(EnemyCompany, &s, None) && may_shoot(EnemyCompany, &s, None));
+        // Our company hitting us: taken on (fled from), never shot while unticked.
+        assert!(!hostile(SameCompany, &s, None));
+        assert!(hostile(SameCompany, &s, Some(1000)));
+        assert!(!may_shoot(SameCompany, &s, Some(1000)));
+        // Ticked: shot only while it keeps hitting.
+        s.respond_to = vec![EnemyCompany, SameCompany, Friendly];
+        assert!(may_shoot(Friendly, &s, Some(7999)));
+        assert!(!may_shoot(Friendly, &s, Some(8000)));
+        assert!(!may_shoot(SameCompany, &s, None));
+        // Enemies unticked: only one that hit us is taken on, and never shot.
+        s.respond_to = vec![SameCompany];
+        assert!(!hostile(EnemyCompany, &s, None));
+        assert!(hostile(EnemyCompany, &s, Some(10)));
+        assert!(!may_shoot(EnemyCompany, &s, Some(10)));
     }
 
     #[test]

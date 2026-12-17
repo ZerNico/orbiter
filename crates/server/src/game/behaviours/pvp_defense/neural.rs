@@ -1,21 +1,21 @@
-//! The neural defender's network: a small MLP bundled with Orbiter (`data/neural-defender-v4`).
-//! 225 observations, normalised by the meta file's mean and std and clipped, through two
-//! 256-wide tanh layers to 39 logits in 7 heads, each head's choice the highest logit its mask
+//! The neural defender's network: a small MLP bundled with Orbiter (`data/neural-defender-v7`).
+//! 232 observations, normalised by the meta file's mean and std and clipped, through two
+//! 256-wide tanh layers to 43 logits in 7 heads, each head's choice the highest logit its mask
 //! allows.
 //!
-//! `neural-defender-v4.json` has the dims, head sizes, feature names and `obs_clip`;
-//! `neural-defender-v4.bin` the weights, float32 little endian: mean, std, W1, b1, W2, b2, W3,
+//! `neural-defender-v7.json` has the dims, head sizes, feature names and `obs_clip`;
+//! `neural-defender-v7.bin` the weights, float32 little endian: mean, std, W1, b1, W2, b2, W3,
 //! b3, each W row-major with one row per output.
 
 use std::sync::{Arc, OnceLock};
 
 use super::neural_obs::{DIM, feature};
 
-const META: &str = include_str!("../../data/neural-defender-v4.json");
-const WEIGHTS: &[u8] = include_bytes!("../../data/neural-defender-v4.bin");
+const META: &str = include_str!("../../data/neural-defender-v7.json");
+const WEIGHTS: &[u8] = include_bytes!("../../data/neural-defender-v7.bin");
 
 /// The heads, in order, with their sizes.
-pub const HEADS: [usize; 7] = [7, 4, 11, 2, 7, 4, 4];
+pub const HEADS: [usize; 7] = [7, 4, 15, 2, 7, 4, 4];
 pub const STANCE: usize = 0;
 pub const TARGET: usize = 1;
 pub const ITEM: usize = 2;
@@ -24,7 +24,7 @@ pub const FORMATION: usize = 4;
 pub const AMMO: usize = 5;
 pub const FIRE: usize = 6;
 /// All heads' logits, and the mask's length.
-pub const OUT: usize = 39;
+pub const OUT: usize = 43;
 
 /// Each head's choices, as the meta file names them.
 pub const CHOICES: [&[&str]; 7] = [
@@ -50,6 +50,10 @@ pub const CHOICES: [&[&str]; 7] = [
         "ability",
         "mobility_ability",
         "pet_hp_link",
+        "rocket_ric3",
+        "rocket_k300m",
+        "rocket_sp100x",
+        "rocket_sr5",
     ],
     &["cfg1", "cfg2"],
     &[
@@ -112,7 +116,7 @@ struct Meta {
 
 impl Model {
     /// The model from the meta file's text and the weights' bytes, checked against the
-    /// observation Orbiter builds (the same 225 features in the same order).
+    /// observation Orbiter builds (the same 232 features in the same order).
     pub fn parse(meta: &str, bin: &[u8]) -> Result<Self, String> {
         let meta: Meta = serde_json::from_str(meta).map_err(|e| format!("meta: {e}"))?;
         if meta.dim != DIM || meta.features.len() != DIM {
@@ -152,7 +156,7 @@ impl Model {
         })
     }
 
-    /// The 39 logits for an observation: each value less its mean over its std (0 for a
+    /// The 43 logits for an observation: each value less its mean over its std (0 for a
     /// missing one), clipped; two tanh layers; the heads. Products in f32, sums in f64, as the
     /// reference runs it.
     pub fn logits(&self, obs: &[f32; DIM]) -> [f32; OUT] {
@@ -293,8 +297,8 @@ mod tests {
     fn heads_add_up() {
         assert_eq!(HEADS.iter().sum::<usize>(), OUT);
         assert_eq!(offset(STANCE), 0);
-        assert_eq!(offset(CONFIG), 22);
-        assert_eq!(offset(FIRE), 35);
+        assert_eq!(offset(CONFIG), 26);
+        assert_eq!(offset(FIRE), 39);
         for (h, n) in HEADS.iter().enumerate() {
             assert_eq!(CHOICES[h].len(), *n);
         }
@@ -391,52 +395,56 @@ mod tests {
         }
     }
 
-    /// What the Python port prints for each vector: every head's pick, all 39 logits.
+    /// What the Python port prints for each vector: every head's pick, all 43 logits.
     #[allow(clippy::excessive_precision)]
     fn expected(name: &str) -> ([usize; 7], &'static [f32]) {
         match name {
             "zeros" => (
-                [4, 1, 1, 1, 4, 0, 3],
+                [4, 0, 1, 0, 5, 0, 2],
                 &[
-                    -16.161482, -12.667632, -5.938955, -9.212679, 22.458313, 15.870279, 11.235441,
-                    1.368511, 2.376131, 1.527941, -4.880157, 2.201375, 6.736677, 4.203238,
-                    -4.472404, 4.247315, -6.353805, -0.957725, -0.158042, -5.664617, 4.398774,
-                    1.024369, -0.711095, 0.709023, -3.432979, 1.552601, -0.792442, -1.737398,
-                    3.509633, 2.239593, 1.144443, 4.640400, 0.908787, -1.064083, -3.270504,
-                    1.585872, -5.468731, 0.765899, 4.242752,
+                    -11.417674, -16.900011, -0.090699, -13.369555, 19.997934, 14.263647, 16.800936,
+                    2.059383, 1.455256, 0.910418, -4.634610, 3.420128, 8.423908, -1.562890,
+                    -4.836520, 5.624921, -8.272857, 0.605400, -1.450250, -9.443610, 5.352314,
+                    1.562243, 3.862931, 0.185011, -1.957192, -5.660149, 8.489343, -8.489951,
+                    -1.600998, 3.358791, -2.304657, -1.243908, -0.652122, 4.854377, -1.196748,
+                    3.413141, -2.266897, -0.480592, 0.252236, 1.878881, -6.321105, 3.833810,
+                    1.050483,
                 ],
             ),
             "nan" => (
-                [4, 1, 4, 1, 3, 3, 2],
+                [4, 0, 11, 0, 3, 3, 2],
                 &[
-                    -20.601826, -9.627852, -8.573508, -5.916911, 24.612421, 20.718374, 0.001660,
-                    0.635878, 0.954174, -0.124140, -0.875929, 1.532720, -22.803165, -0.296310,
-                    2.000872, 4.923109, 2.026806, 1.586752, 1.781147, -7.454550, 3.208254,
-                    2.097918, -0.868379, 0.865572, -0.198478, 0.758393, 0.457912, 1.719963,
-                    0.336697, -0.129153, 0.673507, -1.579603, 0.246880, 0.616437, 1.064401,
-                    0.840583, -1.423566, 1.046289, 0.456555,
+                    -15.220179, -8.647130, -4.022916, -6.821330, 20.558937, 18.042938, -6.218275,
+                    1.307711, 0.559970, 0.409815, -1.020248, 1.977049, -18.032259, -2.631253,
+                    1.145145, 6.535284, -3.654564, 0.918011, 2.922788, -7.075670, 7.536584,
+                    3.307977, 19.118971, -1.368432, -7.431628, -13.131693, 1.468790, -1.465479,
+                    0.383015, 1.704087, -0.298209, 1.919196, 1.837590, 0.959370, -0.431700,
+                    -0.785620, 0.203429, 0.672900, 1.250775, 1.051156, -0.865649, 1.174478,
+                    0.270457,
                 ],
             ),
             "ramp" => (
-                [0, 3, 1, 0, 0, 1, 2],
+                [6, 3, 1, 0, 2, 1, 0],
                 &[
-                    5.033012, 1.006376, -1.114123, -2.807283, 0.791738, -2.710474, 0.231649,
-                    -1.026379, -0.968942, 0.629788, 1.045492, -1.550681, 7.734979, -0.599237,
-                    -1.481978, 3.086833, -6.616510, -0.908514, -1.730995, 5.601999, 1.528925,
-                    1.545127, 1.890384, -1.886286, 0.972160, -0.070643, 0.152735, -0.381127,
-                    -1.616822, 0.077843, -0.676877, 0.427584, 1.118084, 0.019859, -1.778337,
-                    0.151382, 0.143108, 1.514751, -2.515085,
+                    1.667241, -1.480724, -0.780544, -2.330126, 3.461765, -5.223094, 6.651205,
+                    -0.654064, -0.895384, -0.047663, 0.162419, 2.088467, 12.462653, 2.507837,
+                    -1.135575, 4.098794, -3.592888, -4.910626, -2.030992, 1.102762, -3.057842,
+                    -1.513881, -11.894423, -4.318638, 3.254946, 4.910814, 8.183693, -8.178645,
+                    0.550232, -3.441426, 1.657399, -1.921037, 0.192106, -3.139493, 1.331287,
+                    -3.181418, 1.237995, -0.474108, 0.763335, 1.085706, -0.491852, -0.154426,
+                    -1.716019,
                 ],
             ),
             _ => (
-                [5, 2, 1, 1, 0, 3, 1],
+                [5, 1, 11, 1, 2, 2, 1],
                 &[
-                    -11.156891, -8.994247, -4.635681, -3.977767, 12.818767, 14.397931, 2.932107,
-                    -2.127579, 0.860336, 1.673631, -0.172670, 1.715090, 7.898609, -8.256449,
-                    0.743862, 5.974079, -2.467180, 0.849653, 1.994328, -17.063337, 7.494729,
-                    1.322417, -0.942998, 0.941177, 3.156884, 2.523652, -5.289388, -3.429796,
-                    2.988128, 2.957604, -1.140173, 0.632297, -1.353312, -0.428972, 1.359744,
-                    0.681199, 1.772447, -0.649652, -2.150691,
+                    -12.029945, -1.044869, -8.868355, -4.472321, 14.125182, 14.684320, -7.015354,
+                    0.239914, 1.217959, -2.118931, 0.419870, 7.407685, 5.680071, -17.454502,
+                    4.292986, 11.087356, 0.138977, -3.568003, 1.218846, -18.041210, 6.818942,
+                    -1.475737, 11.796192, -3.551523, -6.599466, -11.433663, -4.693353, 4.701025,
+                    2.577275, -4.409765, 7.186071, 0.315869, -2.366687, -1.401652, -1.589580,
+                    0.169140, 2.006725, 5.365929, -7.162812, 3.324882, 7.449601, -1.893994,
+                    -11.511948,
                 ],
             ),
         }

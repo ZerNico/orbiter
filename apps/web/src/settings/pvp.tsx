@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import type { ConfigGuard } from "../generated/ConfigGuard";
 import type { DecisionMode } from "../generated/DecisionMode";
+import type { AttackerGroup } from "../generated/AttackerGroup";
 import type { DefenseStyle } from "../generated/DefenseStyle";
 import type { EscapeMethod } from "../generated/EscapeMethod";
 import type { FleeMine } from "../generated/FleeMine";
@@ -522,6 +523,11 @@ export function Trainwreck({
 }
 
 const STYLES: Record<DefenseStyle, string> = { flee: "Flee", fight: "Fight", mixed: "Mixed" };
+const GROUPS: Record<AttackerGroup, string> = {
+  enemyCompany: "Enemy companies and clans at war with yours",
+  sameCompany: "Same company",
+  friendly: "Friendlies (own clan, allies, pacts)",
+};
 const DECIDERS: Record<DecisionMode, string> = { rules: "Rules", neural: "Neural" };
 const FORMATION_PICKERS: Record<FormationMode, string> = { optimize: "Optimize", neural: "Neural" };
 const FLEE_MINES: Record<FleeMine, string> = { slow: "Slow", damage: "Damage", none: "None" };
@@ -617,6 +623,14 @@ export function PvpDefense({ d, set }: { d: PvpDefenseSettings; set: Setter<PvpD
         value={d.style}
         names={STYLES}
         onChange={(style) => style && set({ style })}
+      />
+      <Toggles
+        label="Respond to attacks from"
+        info="behaviours.pvpDefense.respondTo"
+        options={keys(GROUPS)}
+        name={(g) => GROUPS[g]}
+        value={d.respondTo}
+        onToggle={(g, on) => set((now) => ({ respondTo: withItem(now.respondTo, g, on) }))}
       />
       {rows([
         ["postFightHoldS", "Hold after a fight for", 0, 300, 5],

@@ -880,6 +880,9 @@ pub enum HpLinkSkip {
 pub struct PvpDefenseSettings {
     pub enabled: bool,
     pub style: DefenseStyle,
+    /// Whose attacks it answers: players of an unticked group are never shot, and fled from
+    /// when they hit us.
+    pub respond_to: Vec<AttackerGroup>,
     /// Held this long with no hostile player near before handing back (0: at once).
     pub post_fight_hold_s: u32,
     pub skip_gg_maps: bool,
@@ -933,6 +936,7 @@ impl Default for PvpDefenseSettings {
         Self {
             enabled: false,
             style: DefenseStyle::Mixed,
+            respond_to: vec![AttackerGroup::EnemyCompany],
             post_fight_hold_s: 20,
             skip_gg_maps: false,
             decision_mode: DecisionMode::Rules,
@@ -986,6 +990,17 @@ impl Default for PvpDefenseSettings {
             anti_push: true,
         }
     }
+}
+
+/// A player that attacks the hero, by its relation to us: another company (or a clan at war with
+/// ours), our company, or a friend (our clan, or a clan allied with ours or in a pact with it).
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum AttackerGroup {
+    EnemyCompany,
+    SameCompany,
+    Friendly,
 }
 
 /// Item ids: `prefix` and each name.
