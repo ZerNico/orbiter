@@ -17,6 +17,7 @@
 mod events;
 mod hangar;
 mod hero;
+mod labyrinth;
 mod map;
 mod pet;
 mod quests;
@@ -33,6 +34,7 @@ pub use hangar::{
     UNITY_ONLY, rolls,
 };
 pub use hero::{Captcha, Death, MenuItem, ReviveOption};
+pub use labyrinth::{Labyrinth, SkollNews, Synk};
 pub use map::{ORE_NAMES, OUT_OF_RANGE, OWNERSHIP, Portal, Station, Zone, ore_name};
 pub use pet::Pet;
 pub use quests::{Quest, QuestCondition, QuestSlim, Urgent};
@@ -374,6 +376,8 @@ pub struct World {
     /// (`StrikeAndExitScoreCommand` for the hero, 0 after `StrikeAndExitRemoveScoreCommand`).
     pub vog_map: Option<VogMap>,
     pub vog_coins: Option<i32>,
+    /// The Frozen Labyrinth's news (keys, times, the Synk, the Skolls announced).
+    pub labyrinth: Labyrinth,
     /// The hull of the map's assets that said it (`AssetInfoCommand`), now and at most: the LoW's
     /// relays, charged at full.
     pub asset_hulls: BTreeMap<i32, (i64, i64)>,
@@ -942,6 +946,7 @@ impl World {
         self.apply_quests(message, now);
         self.apply_trade(message, now);
         self.apply_events(message, now);
+        self.labyrinth.apply(message, now);
         self.forget(now);
     }
 

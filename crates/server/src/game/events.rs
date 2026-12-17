@@ -86,8 +86,7 @@ keep!(
     WorldBossRankingRewardsInfoCommand,
     PublicWorldBossInfoCommand,
     PublicWorldBossRaidCommand,
-    FrozenLabyrinthInfoCommand,
-    FrozenLabyrinthSynkInfoCommand,
+    FrozenLabyrinthRankInfoCommand,
     Birthday2025PointRewardCommand,
 );
 
@@ -268,21 +267,16 @@ impl Kept {
                     now,
                 ));
             }
-            Message::FrozenLabyrinthKeyInfoCommand(k) => {
-                if let Some((info, _)) = &mut last.FrozenLabyrinthInfoCommand {
-                    info.labyrinthKeys = k.labyrinthKeys;
+            // The whole info carries the ranking; a new top ten keeps the hero's own place.
+            Message::FrozenLabyrinthInfoCommand(info) => {
+                if let Some(r) = &info.rankInfo {
+                    last.FrozenLabyrinthRankInfoCommand = Some(((**r).clone(), now));
                 }
             }
-            Message::FrozenLabyrinthTimeInfoCommand(t) => {
-                if let Some((info, at)) = &mut last.FrozenLabyrinthInfoCommand {
-                    info.timeInfo = Some(Box::new(t.clone()));
-                    *at = now;
-                }
-            }
-            Message::FrozenLabyrinthRankInfoCommand(r) => {
-                if let Some((info, _)) = &mut last.FrozenLabyrinthInfoCommand {
-                    info.rankInfo = Some(Box::new(r.clone()));
-                }
+            Message::FrozenLabyrinthTopRankerInfoCommand(t) => {
+                let (rank, at) = last.FrozenLabyrinthRankInfoCommand.get_or_insert_default();
+                rank.topRankers.clone_from(&t.topRankers);
+                *at = now;
             }
             _ => {}
         }
@@ -2101,42 +2095,78 @@ fn world_boss(cx: &Ctx, out: &mut Vec<EventPage>) {
     out.push(p);
 }
 
-/// The Frozen Lab page.
+/// The Frozen Lab page: open or closed and for how long, the keys, where the Synk is, the hero's
+/// Synk kills and the top ten.
 fn frozen_lab(cx: &Ctx, out: &mut Vec<EventPage>) {
-    let Ctx { l, now, .. } = *cx;
-    let info = l.FrozenLabyrinthInfoCommand.as_ref();
-    let sync = l.FrozenLabyrinthSynkInfoCommand.as_ref();
+    let Ctx { w, l, now, .. } = *cx;
+    let lab = &w.labyrinth;
+    let rank = l.FrozenLabyrinthRankInfoCommand.as_ref().map(|(r, _)| r);
+    let top: Vec<_> = rank.map_or(vec![], |r| r.topRankers.iter().flatten().collect());
+    let (closes, opens) = (lab.closes_in(now), lab.opens_in(now));
+    let gate = lab.synk.as_ref().is_some_and(|s| s.gate_active);
+    let ended = !gate && closes == 0 && opens == 0;
     let mut p = cx.page(
         "frozenLab",
         "Frozen Lab",
         "frozen_labyrinth",
-        sync.is_some_and(|(s, _)| s.isGateActive),
+        lab.known() && !(ended && top.is_empty()),
     );
-    if info.is_none() && sync.is_none() {
+    if !p.available {
         p.empty = Some(NOT_RUNNING.into());
     } else {
-        let times = info.and_then(|(i, at)| i.timeInfo.as_deref().map(|t| (t.clone(), *at)));
-        let me = info
-            .and_then(|(i, _)| i.rankInfo.as_deref())
-            .and_then(|r| r.myRank.as_deref());
+        let state = if closes > 0 {
+            format!("Open, closes in {}", dur(closes))
+        } else if gate {
+            "Open".into()
+        } else if opens > 0 {
+            format!("Closed, opens in {}", dur(opens))
+        } else {
+            "Over".into()
+        };
+        let keys = lab.keys.unwrap_or(0);
+        let keys = if keys > 0 {
+            thousands(keys.into())
+        } else {
+            "0 (Frozen aliens inside drop them)".into()
+        };
+        let synk = match &lab.synk {
+            Some(s) if !s.map.is_empty() && (1..=4).contains(&s.zone) => {
+                let sides = ["top left", "top right", "bottom left", "bottom right"];
+                let side = sides[(s.zone - 1) as usize];
+                format!("At large: {} {} ({side})", s.map, s.zone)
+            }
+            Some(s) if s.respawn_left(now) > 0 => {
+                format!("Killed, back in {}", dur(s.respawn_left(now)))
+            }
+            _ => "–".into(),
+        };
+        let me = rank.and_then(|r| r.myRank.as_deref());
+        let kills = me.map_or("0".into(), |m| match m.rank {
+            r if r > 0 => format!("{} (rank #{r})", thousands(m.kills.into())),
+            _ => thousands(m.kills.into()),
+        });
         p.tables.push(fields(vec![
-            cell("Gate Active", dash(sync.map(|(s, _)| yes(s.isGateActive)))),
-            cell(
-                "Keys",
-                dash(info.map(|(i, _)| thousands(i.labyrinthKeys.into()))),
-            ),
-            cell("Zone", dash(sync.map(|(s, _)| s.zone.to_string()))),
-            cell("Map", dash(sync.map(|(s, _)| s.mapName.clone()))),
-            cell(
-                "Respawn",
-                dash(sync.map(|(s, at)| countdown(s.respawnInSeconds, *at, now))),
-            ),
-            cell(
-                "Time To Next",
-                dash(times.map(|(t, at)| countdown(t.timeToNextLabyrinth, at, now))),
-            ),
-            cell("My Kills", dash(me.map(|m| thousands(m.kills.into())))),
+            cell("Labyrinth", state),
+            cell("Labyrinth Keys", keys),
+            cell("Synk", synk),
+            cell("Your Synk kills", kills),
         ]));
+        let rows = (top.iter())
+            .map(|r| {
+                vec![
+                    r.rank.to_string(),
+                    r.name.clone(),
+                    r.lastKillTime.clone(),
+                    thousands(r.kills.into()),
+                ]
+            })
+            .collect();
+        p.tables.push(table(
+            "Synk kills",
+            &["Rank", "Name", "Last kill", "Kills"],
+            rows,
+            "Nobody has killed the Synk yet",
+        ));
     }
     p.actions.push(action("refresh", "Refresh"));
     out.push(p);
@@ -3071,5 +3101,78 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn frozen_lab_says_where_the_synk_is_and_who_killed_it() {
+        let rank = |rank: i32, name: &str, kills: i32| {
+            Some(Box::new(p::FrozenLabyrinthRankModule {
+                rank,
+                lastKillTime: "17/12 11:38".into(),
+                name: name.into(),
+                kills,
+            }))
+        };
+        let mut w = World::default();
+        let pages = pages(&w, &[], &BTreeMap::new(), 0, 0);
+        assert!(page(&pages, "frozenLab").empty.is_some());
+        w.apply(
+            &Message::FrozenLabyrinthInfoCommand(p::FrozenLabyrinthInfoCommand {
+                timeInfo: Some(Box::new(p::FrozenLabyrinthTimeInfoCommand {
+                    timeToNextLabyrinth: 0,
+                    timeToEndLabyrinth: 3600,
+                })),
+                rankInfo: Some(Box::new(p::FrozenLabyrinthRankInfoCommand {
+                    topRankers: vec![],
+                    myRank: rank(3, "me", 2),
+                })),
+                labyrinthKeys: 0,
+            }),
+            0,
+        );
+        w.apply(
+            &Message::FrozenLabyrinthSynkInfoCommand(p::FrozenLabyrinthSynkInfoCommand {
+                isGateActive: true,
+                respawnInSeconds: -1797504429,
+                mapName: "Orion".into(),
+                zone: 4,
+            }),
+            0,
+        );
+        w.apply(
+            &Message::FrozenLabyrinthTopRankerInfoCommand(p::FrozenLabyrinthTopRankerInfoCommand {
+                topRankers: vec![rank(1, "Wilfried44", 7)],
+            }),
+            0,
+        );
+        let pages = super::pages(&w, &[], &BTreeMap::new(), 60_000, 0);
+        let lab = page(&pages, "frozenLab");
+        assert!(lab.available);
+        assert_eq!(field(lab, "Labyrinth"), "Open, closes in 59m 0s");
+        assert_eq!(field(lab, "Synk"), "At large: Orion 4 (bottom right)");
+        assert_eq!(field(lab, "Your Synk kills"), "2 (rank #3)");
+        assert_eq!(
+            field(lab, "Labyrinth Keys"),
+            "0 (Frozen aliens inside drop them)"
+        );
+        assert_eq!(
+            lab.tables[1].rows,
+            [["1", "Wilfried44", "17/12 11:38", "7"]]
+        );
+        // Killed: back in a while.
+        w.apply(
+            &Message::FrozenLabyrinthSynkInfoCommand(p::FrozenLabyrinthSynkInfoCommand {
+                isGateActive: true,
+                respawnInSeconds: 180,
+                mapName: String::new(),
+                zone: 0,
+            }),
+            60_000,
+        );
+        let pages = super::pages(&w, &[], &BTreeMap::new(), 60_000, 0);
+        assert_eq!(
+            field(page(&pages, "frozenLab"), "Synk"),
+            "Killed, back in 3m 0s"
+        );
     }
 }

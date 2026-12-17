@@ -520,6 +520,7 @@ pub fn module(kind: ModuleKind, seed: u64) -> Box<dyn Module> {
         ModuleKind::BaseDefend => Box::new(super::modules::BaseDefend::new(seed)),
         ModuleKind::BaseDestroyer => Box::new(super::modules::BaseDestroyer::new(seed)),
         ModuleKind::VortexOfGreed => Box::new(VortexOfGreed::new(seed)),
+        ModuleKind::Labyrinth => Box::new(super::modules::Labyrinth::new(seed)),
         ModuleKind::LowGate => Box::new(LowGate::new(seed)),
         ModuleKind::PvpHelper => Box::new(PvpHelperIdle),
     }

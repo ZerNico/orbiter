@@ -21,6 +21,7 @@ use crate::api::{
 use crate::game::atlas;
 use crate::game::bot::Orders;
 use crate::game::geometry::{Nearest, along, distance};
+use crate::game::modules::labyrinth;
 use crate::game::rng::Rng;
 use crate::game::world::{Ms, World, due, map_name, secs};
 
@@ -239,7 +240,15 @@ fn places(world: &World) -> Vec<Place> {
         // is an event's mode portal (seen on OpenOrbit's 1-1: it opens a window, no jump), while
         // without the atlas every portal would be `Never` and there'd be no escape at all.
         let unknown = to.is_none() && world.map_id.is_some_and(|m| atlas.knows(m));
-        let run = if gg || unknown || theirs {
+        // In the Frozen Labyrinth, walls cut each map into four sides: a portal on another
+        // side than the hero's can't be reached.
+        let walled = world.map_id.is_some_and(labyrinth::is_lab_map)
+            && world.hero.as_ref().is_some_and(|h| {
+                // Where its move began: the walls keep it on that side.
+                let side = labyrinth::side_of(h.motion.from, labyrinth::lab_size(world));
+                !labyrinth::on_side(side, (p.x, p.y), labyrinth::lab_size(world), 0.0)
+            });
+        let run = if gg || unknown || theirs || walled {
             RunMode::Never
         } else {
             RunMode::Always

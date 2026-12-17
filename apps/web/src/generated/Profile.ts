@@ -21,6 +21,7 @@ import type { GroupSettings } from "./GroupSettings";
 import type { HadesSettings } from "./HadesSettings";
 import type { HitacSettings } from "./HitacSettings";
 import type { KristallonApotheosisSettings } from "./KristallonApotheosisSettings";
+import type { LabyrinthSettings } from "./LabyrinthSettings";
 import type { LowGateSettings } from "./LowGateSettings";
 import type { MimesisMutinySettings } from "./MimesisMutinySettings";
 import type { MiscSettings } from "./MiscSettings";
@@ -78,7 +79,7 @@ pvp: PvpSettings, trainwreck: TrainwreckSettings, palladium: PalladiumSettings, 
 /**
  * The Behemoth, Invoke and Strokelight modules', which they share.
  */
-blacklight: BlSettings, spaceball: SpaceballSettings, unknownMap: UnknownMapSettings, cubikon: CubikonSettings, vortexOfTerror: VortexOfTerrorSettings, voyagersAscent: VoyagersAscentSettings, trinityTrials: TrinityTrialsSettings, gauntletOfPlutus: GauntletOfPlutusSettings, mimesisMutiny: MimesisMutinySettings, kristallonApotheosis: KristallonApotheosisSettings, fiestaGate: FiestaGateSettings, treacherousDomain: TreacherousDomainSettings, hades: HadesSettings, quarantine: QuarantineSettings, eternalBlacklight: EternalBlacklightSettings, eternalBlacklightHagel: EbgHagelSettings, vortexOfGreed: VortexOfGreedSettings, lowGate: LowGateSettings, galaxyTrekDailies: GalaxyTrekDailiesSettings, deepSpaceEchoes: DeepSpaceEchoesSettings, baseBuilder: BaseBuilderSettings, baseDefend: BaseDefendSettings, baseDestroyer: BaseDestroyerSettings, safety: SafetySettings, running: RunningSettings, roaming: RoamingSettings, travel: TravelSettings, serverRestart: ServerRestart, collect: CollectSettings, 
+blacklight: BlSettings, spaceball: SpaceballSettings, unknownMap: UnknownMapSettings, cubikon: CubikonSettings, vortexOfTerror: VortexOfTerrorSettings, voyagersAscent: VoyagersAscentSettings, trinityTrials: TrinityTrialsSettings, gauntletOfPlutus: GauntletOfPlutusSettings, mimesisMutiny: MimesisMutinySettings, kristallonApotheosis: KristallonApotheosisSettings, fiestaGate: FiestaGateSettings, treacherousDomain: TreacherousDomainSettings, hades: HadesSettings, quarantine: QuarantineSettings, eternalBlacklight: EternalBlacklightSettings, eternalBlacklightHagel: EbgHagelSettings, vortexOfGreed: VortexOfGreedSettings, labyrinth: LabyrinthSettings, lowGate: LowGateSettings, galaxyTrekDailies: GalaxyTrekDailiesSettings, deepSpaceEchoes: DeepSpaceEchoesSettings, baseBuilder: BaseBuilderSettings, baseDefend: BaseDefendSettings, baseDestroyer: BaseDestroyerSettings, safety: SafetySettings, running: RunningSettings, roaming: RoamingSettings, travel: TravelSettings, serverRestart: ServerRestart, collect: CollectSettings, 
 /**
  * Ore Seller.
  */
