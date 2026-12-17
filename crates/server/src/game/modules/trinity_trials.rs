@@ -4,9 +4,10 @@
 //! with a ticket the first open one; from the difficulty set (Nightmare, set to the hardest
 //! available), no harder than the window says is open, down one step for each entry refused (the
 //! server's "not enough resources" within 3 s of the request: the next one 0.3 s later) or that
-//! brought no instance in 6 s (a minute while jumping). With no attribute to enter, no difficulty
-//! left to try, or the run just over having taken the last attempt, the gate's out for the day and
-//! the "no attempts" action applies. Inside, the engine fights each wave, collecting nothing,
+//! brought no instance in 6 s (a minute while jumping). With no attribute to enter or no difficulty
+//! left to try, the gate's out for the day and the "no attempts" action applies. After each run the
+//! window's opened again: what it shows is the only word on the attempts left (a pass gives runs
+//! the window counted before the run doesn't show). Inside, the engine fights each wave, collecting nothing,
 //! idling in the middle of the map, the P.E.T. out as the page says; the log's
 //! `log_msg_gg_completed_trinitytrials` on its map ends the run (the gate not out for it: more
 //! attempts are looked for), and the server ejects the ship. After a run the P.E.T.'s put away
@@ -83,9 +84,6 @@ pub struct Trinity {
     ladder: Option<(i32, i64)>,
     /// The run's difficulty (0: none).
     active: i32,
-    /// The attempts left once the run entered is over, and that run having been the last.
-    left_after: Option<i32>,
-    last_run: bool,
     was_inside: bool,
     /// A run's been done (the P.E.T. put away outside since).
     ran: bool,
@@ -145,7 +143,6 @@ impl GateKind for Trinity {
         } else if self.was_inside {
             self.active = 0;
             self.window.reset();
-            self.last_run = self.left_after.take() == Some(0);
         }
         self.was_inside = inside;
         self.ran |= inside;
@@ -182,14 +179,6 @@ impl GateKind for Trinity {
         let set = i32::from(profile.trinity_trials.difficulty);
         if self.ladder != Some((set, floor.next_reset)) {
             (self.ladder, self.cursor) = (Some((set, floor.next_reset)), 0);
-        }
-        // The run just over took the last attempt: out without the window again.
-        if std::mem::take(&mut self.last_run) {
-            self.cursor = 0;
-            return Outside::Out {
-                why: "Run ended, that was the last attempt (no free run, no ticket left)".into(),
-                today: true,
-            };
         }
         if let Some((at, _)) = self.entering {
             let refused = (world.short_at).is_some_and(|t| t >= at && t <= at + REFUSAL_WINDOW);
@@ -256,7 +245,6 @@ impl GateKind for Trinity {
             };
             let free = w.free_attribute().is_some();
             self.cursor = next_difficulty(difficulty);
-            self.left_after = Some(w.left_after_entry());
             orders.trinity.push(TrinityOrder::Enter {
                 attribute,
                 difficulty,
@@ -445,19 +433,6 @@ mod tests {
     }
 
     #[test]
-    fn the_attempts_left_after_an_entry() {
-        let w = |open: Vec<(i32, i32)>, tickets| TrinityWindow {
-            open,
-            tickets,
-            ..Default::default()
-        };
-        assert_eq!(w(vec![(1, 1), (2, 2)], 3).left_after_entry(), 5);
-        assert_eq!(w(vec![(1, 1)], 0).left_after_entry(), 0);
-        assert_eq!(w(vec![(1, 0)], 2).left_after_entry(), 1);
-        assert_eq!(w(vec![(1, 0)], 1).left_after_entry(), 0);
-    }
-
-    #[test]
     fn jumps_the_portal_then_enters_once_the_window_has_been_open_1_5_s() {
         let profile = profile();
         let mut world = world(1);
@@ -630,20 +605,31 @@ mod tests {
     }
 
     #[test]
-    fn the_run_that_took_the_last_attempt_is_out_for_today_on_leaving() {
+    fn after_a_run_that_looked_like_the_last_the_window_says_if_another_is_left() {
         let profile = profile();
         let mut world = world(1);
+        world.portals.insert(
+            7,
+            Portal {
+                x: 1100,
+                y: 1000,
+                design: 304,
+            },
+        );
+        // One free run, no ticket: the run entered looks like the last.
         window(&mut world, &[(1, 1)], 0, 0);
         let mut gate = TrinityTrials::new(1);
         tick(&mut gate, &world, &profile, 0);
         assert!(entered(&tick(&mut gate, &world, &profile, 1500)).is_some());
         tick(&mut gate, &super::tests::world(779), &profile, 3000);
+        // Out again: not out for today, the portal jumped for the window again.
         let orders = tick(&mut gate, &world, &profile, 60_000);
-        assert_eq!(marks(&orders).len(), 1);
-        assert_eq!(
-            gate.status(&profile).as_deref(),
-            Some("Run ended, that was the last attempt (no free run, no ticket left); paused")
-        );
+        assert!(marks(&orders).is_empty());
+        assert!(orders.jump);
+        // A pass's second run: the window shows it, and it's entered.
+        window(&mut world, &[(1, 1)], 0, 61_000);
+        tick(&mut gate, &world, &profile, 61_000);
+        assert!(entered(&tick(&mut gate, &world, &profile, 62_500)).is_some());
     }
 
     #[test]
