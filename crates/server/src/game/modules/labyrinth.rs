@@ -670,6 +670,10 @@ impl Labyrinth {
     /// A jump landed in another zone (another map, or another side of this one, past its
     /// walls): where the corner jumped leads, learned.
     fn landed(&mut self, world: &World, now: Ms) {
+        // Just landed, the map's portals not in yet: its size, so the side, isn't known.
+        if world.map_id.is_some_and(is_lab_map) && world.portals.len() < 8 {
+            return;
+        }
         let zone = (world.map_id.and_then(lab_map))
             .zip(world.hero_at(now))
             .map(|(ordinal, hero)| ordinal * 4 + side_of(hero, lab_size(world)));
@@ -1283,8 +1287,17 @@ mod tests {
         gate(&mut world, 8, (1800, 1800), 83);
         let orders = tick(&mut module, &world, &profile, 0);
         assert!(orders.jump);
-        // Landed on Maia's bottom right instead.
-        let world = at(445, (30000, 20000));
+        // Landed on Maia's bottom right instead: known once its portals are in.
+        let mut world = at(445, (30000, 20000));
+        tick(&mut module, &world, &profile, 4000);
+        assert_eq!(module.routes.leads_to(0, 0), zone_named("VOLANTIS BR"));
+        let mut id = 10;
+        for x in [1800, 19200, 22800, 40200] {
+            for y in [1800, 25200] {
+                id += 1;
+                gate(&mut world, id, (x, y), 83);
+            }
+        }
         tick(&mut module, &world, &profile, 5000);
         assert_eq!(module.routes.leads_to(0, 0), Some(63));
     }
