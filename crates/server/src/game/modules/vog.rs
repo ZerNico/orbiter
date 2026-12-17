@@ -3,7 +3,8 @@
 //!
 //! Outside, it asks the server about the vortex (`StrikeAndExitInfoRequest`: every 10 s until
 //! it first answers, then every 60 s while it needs to know: the session's info 2 min old, or its
-//! opening due; the entry goes on meanwhile). Each out is only marked, never followed by the
+//! opening due; the entry goes on meanwhile; what it said before the end of a session done with
+//! counts as no answer). Each out is only marked, never followed by the
 //! "no attempts" action: it says why and looks again once the mark lapses. No first
 //! answer in 30 s: out for the recheck. The weekly coin cap reached: out until the next Monday's
 //! daily reset. Closed: out until 2 min before it opens, waiting on the company's X-1 meanwhile
@@ -20,8 +21,9 @@
 //! away), 2000 from the nearest; else the engine fights the NPCs ("Fight the Deadly Battleray" off:
 //! the boss left alone) and collects the coin boxes, those within 600 first unless its target's
 //! below a quarter of its hull. Destroyed with more than 45 s left, it's back by the vortex's own
-//! revive (Strike and exit). Out again with not enough of the session left to be worth it, done for
-//! 20 min.
+//! revive (Strike and exit). Out again with not enough of the session left to be worth it, done
+//! until the session's end and 15 s more, then the server's asked when the next one opens (20 min,
+//! the session's end not known).
 //!
 //! The Evacuation Zones: on the vortex, ships of type `RABBIT_TYPE` (anchors, never fought) with
 //! the `EXIT_AREA` effect on. The portal: the one the atlas knows leads to the vortex, else one of
@@ -35,7 +37,7 @@ use crate::game::company::home_map;
 use crate::game::geometry::{Nearest, distance};
 use crate::game::requests;
 use crate::game::rng::Rng;
-use crate::game::world::{DAY, Ms, Portal, World, due, secs, secs_left};
+use crate::game::world::{DAY, Ms, Portal, VogInfo, World, due, secs, secs_left};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The Vortex of Greed module.
@@ -48,12 +50,12 @@ impl VortexOfGreed {
 }
 
 const KEY: &str = "vortex_of_greed";
-/// Its maps (483–492), entered on 483.
+/// Its maps (483–493), entered on 483.
 const FIRST: u32 = 483;
-const LAST: u32 = 492;
+const LAST: u32 = 493;
 static VOG: Gate = Gate {
     key: KEY,
-    maps: &[483, 484, 485, 486, 487, 488, 489, 490, 491, 492],
+    maps: &[483, 484, 485, 486, 487, 488, 489, 490, 491, 492, 493],
     entry: Entry::Picked,
 };
 /// Its portal's design on X-1, as Galaxy Trek has it.
@@ -86,8 +88,10 @@ const NO_ANSWER: Ms = 30_000;
 const RECHECK: Ms = 120_000;
 /// Closed: out until this long before it opens.
 const OPEN_LEAD: i64 = 120_000;
-/// Done with a session, or no entry in time: out this long.
+/// Done with a session whose end isn't known, or no entry in time: out this long.
 const SESSION_DONE: i64 = 1_200_000;
+/// Done with a session: back this long after its end.
+const AFTER_SESSION: Ms = 15_000;
 const ENTRY_LIMIT: Ms = 90_000;
 /// In a zone: held this long to leave, given up on after this, left alone this long.
 const HOLD_NEEDED: Ms = 10_000;
@@ -223,8 +227,9 @@ pub struct Vog {
     first_ask: Option<Ms>,
     /// No answer: out, once.
     no_answer: bool,
-    /// Done with the session: out 20 min, once; and not before then anyway.
-    session_done: bool,
+    /// Done with the session, the seconds it had left (`UNKNOWN`: not known): out until its end,
+    /// once; and not before then anyway.
+    session_done: Option<i32>,
     done_until: Option<Ms>,
     /// On X-1 for the session since then.
     on_entry: Option<Ms>,
@@ -267,9 +272,14 @@ impl Vog {
         }
     }
 
+    /// What the server last said, unless it's from before the end of a session done with.
+    fn known(&self, world: &World) -> Option<VogInfo> {
+        (world.vog).filter(|v| self.done_until.is_none_or(|done| v.at >= done))
+    }
+
     /// The server's word wanted now: none yet, the session's 2 min old, or its opening due.
-    fn wants_info(world: &World, now: Ms) -> bool {
-        match world.vog {
+    fn wants_info(known: Option<VogInfo>, now: Ms) -> bool {
+        match known {
             None => true,
             Some(v) if v.in_session => now > v.at + RECHECK,
             Some(v) => opens_in(v, now) <= 0,
@@ -280,9 +290,10 @@ impl Vog {
     /// wanted; no answer 30 s after the first ask, the gate's out. Whether to go on: answered, and
     /// fresh or in session (the entry goes on while the session's info is refreshed).
     fn ask(&mut self, world: &World, now: Ms, orders: &mut Orders) -> bool {
-        let wants = Self::wants_info(world, now);
+        let known = self.known(world);
+        let wants = Self::wants_info(known, now);
         if wants {
-            let gap = if world.vog.is_none() {
+            let gap = if known.is_none() {
                 ASK_GAP
             } else {
                 ASK_GAP_ANSWERED
@@ -296,7 +307,7 @@ impl Vog {
                 orders.request(requests::vog_info());
             }
         }
-        if let Some(v) = world.vog {
+        if let Some(v) = known {
             self.first_ask = None;
             if !wants || v.in_session {
                 return true;
@@ -401,7 +412,7 @@ impl Vog {
         (self.holding, self.hold_since, self.ends_at) = (false, None, None);
         let below = profile.vortex_of_greed.evacuate_below_s as i32;
         if !worth_reentering(left, below) {
-            self.session_done = true;
+            self.session_done = Some(left);
         }
     }
 
@@ -587,7 +598,7 @@ fn remaining(m: &crate::game::world::VogMap, now: Ms) -> i32 {
 }
 
 /// The seconds until it opens, counted down since the server said.
-fn opens_in(v: crate::game::world::VogInfo, now: Ms) -> i64 {
+fn opens_in(v: VogInfo, now: Ms) -> i64 {
     i64::from(v.next_open_s) * 1000 - now.saturating_sub(v.at) as i64
 }
 
@@ -628,13 +639,24 @@ impl GateKind for Vog {
         orders: &mut Orders,
     ) -> Outside {
         (self.status, self.to_x1) = (None, false);
-        if self.session_done {
-            self.session_done = false;
-            self.done_until = Some(now + SESSION_DONE as Ms);
-            return Outside::Out {
-                why: "Vortex of Greed session done; looking again in 20 min".into(),
-                today: false,
-            };
+        match self.session_done.take() {
+            Some(UNKNOWN) => {
+                self.done_until = Some(now + SESSION_DONE as Ms);
+                return Outside::Out {
+                    why: "Vortex of Greed session done; looking again in 20 min".into(),
+                    today: false,
+                };
+            }
+            // Back once it's over, for when the next one opens.
+            Some(left) => {
+                let at = now + secs(left.max(0).unsigned_abs()) + AFTER_SESSION;
+                self.done_until = Some(at);
+                return Outside::Wait(format!(
+                    "Session done; asking when the next one opens in {} s",
+                    (at - now) / 1000
+                ));
+            }
+            None => {}
         }
         self.outside_step(world, now, floor, orders)
     }
@@ -646,8 +668,8 @@ impl GateKind for Vog {
         if v.coin_limit > 0 && v.coins >= v.coin_limit {
             return Some(weekly_reset(f.next_reset, f.wall));
         }
-        if self.done_until.is_some_and(|at| at > now) {
-            return Some(f.wall + SESSION_DONE);
+        if let Some(at) = self.done_until.filter(|&at| at > now) {
+            return Some(f.wall + (at - now) as i64);
         }
         if !v.in_session {
             let opens = opens_in(v, now);
@@ -1249,14 +1271,48 @@ mod tests {
         // 60 s on, 40 s left: no longer.
         tick(&mut gate, &w, &setup, 60_000);
         assert!(!gate.strike_and_exit(&w));
-        // Out with 30 s left: done 20 min.
+        // Out with 30 s left: done until the session's end and 15 s, not marked out.
         let mut home = world(1);
         home.vog = info(true, 0, 60_000);
         let orders = tick(&mut gate, &home, &setup, 70_000);
+        assert!(marks(&orders).is_empty());
+        assert_eq!(
+            gate.status(&profile()).as_deref(),
+            Some("Session done; asking when the next one opens in 45 s")
+        );
+        tick(&mut gate, &home, &setup, 114_000);
+        assert_eq!(
+            gate.status(&profile()).as_deref(),
+            Some("Done with this session")
+        );
+        // Over: the server asked when the next one opens.
+        let orders = tick(&mut gate, &home, &setup, 116_000);
+        assert!(!orders.requests.is_empty());
+        assert_ne!(
+            gate.status(&profile()).as_deref(),
+            Some("Done with this session")
+        );
+    }
+
+    #[test]
+    fn done_with_a_session_whose_end_is_not_known_is_out_20_min() {
+        let setup = setup();
+        let mut gate = VortexOfGreed::new(1);
+        tick(&mut gate, &world(483), &setup, 0);
+        let mut home = world(1);
+        home.vog = info(true, 0, 0);
+        let orders = tick(&mut gate, &home, &setup, 10_000);
         assert_eq!(
             marks(&orders)[0].out.map(|o| (o.until, o.source)),
             Some((setup.wall + SESSION_DONE, GateSource::ServerCooldown))
         );
+    }
+
+    #[test]
+    fn its_eleventh_map_is_the_vortex() {
+        let gate = VortexOfGreed::new(1);
+        assert!(gate.in_gate(&world(493)));
+        assert!(!gate.in_gate(&world(494)));
     }
 
     fn coin_box(w: &mut World, hash: &str, at: (i32, i32)) {
