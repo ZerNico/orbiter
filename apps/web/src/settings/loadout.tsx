@@ -1,12 +1,23 @@
-// Auto Loadout: the profile's template (one of the Loadouts page's), per module another, put on the
-// ship, docked; backed up first, saved as its server profile after.
+// The Auto Loadout page: the profile's template (one of the Loadouts page's), per module another,
+// put on the ship, docked; backed up first, saved as its server profile after.
 
 import { useClient, useCatalogue } from "../client";
 import type { AutoLoadoutSettings } from "../generated/AutoLoadoutSettings";
 import type { LoadoutContext } from "../generated/LoadoutContext";
 import type { ModuleKind } from "../generated/ModuleKind";
+import type { Profile } from "../generated/Profile";
 import { Button } from "../ui/button";
-import { Checkbox, Choice, keys, NumberField, type Setter, SubLabel } from "./fields";
+import {
+  Checkbox,
+  Choice,
+  keys,
+  NumberField,
+  type Save,
+  section,
+  type Setter,
+  sub,
+  SubLabel,
+} from "./fields";
 import { CONTEXTS } from "./loadouts";
 import { MODULES } from "./scheduler";
 
@@ -14,7 +25,20 @@ const SERVER = "Server-saved profile";
 const moduleKinds = keys(MODULES);
 const contexts = keys(CONTEXTS);
 
-export function AutoLoadout({
+export function AutoLoadoutPage({ profile, save }: { profile: Profile; save: Save }) {
+  const set = sub(section(save, "behaviours"), "autoLoadout");
+  const l = profile.behaviours.autoLoadout;
+  return (
+    <>
+      <Checkbox checked={l.enabled} onChange={(enabled) => set({ enabled })}>
+        Enabled
+      </Checkbox>
+      <AutoLoadout value={l} set={set} />
+    </>
+  );
+}
+
+function AutoLoadout({
   value: l,
   set,
 }: {

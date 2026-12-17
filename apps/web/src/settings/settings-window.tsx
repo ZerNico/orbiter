@@ -54,6 +54,7 @@ import { TasksPage } from "./tasks";
 import { ModulesPage } from "./modules";
 import { GroupPage } from "./group";
 import { LoadoutsPage } from "./loadouts";
+import { AutoLoadoutPage } from "./loadout";
 import { MapZones } from "./map-zones";
 import { SchedulerPage } from "./scheduler";
 import { AutoRotationPage } from "./auto-rotation";
@@ -94,6 +95,7 @@ const PAGES = [
   { id: "behaviours", label: "Behaviours", group: "Bot settings" },
   { id: "tasks", label: "Tasks", group: "Bot settings" },
   { id: "scheduler", label: "Scheduler", group: "Bot settings" },
+  { id: "autoLoadout", label: "Auto Loadout", group: "Bot settings" },
   { id: "autoRotation", label: "Auto Rotation", group: "Bot settings" },
   { id: "mapZones", label: "Map Zones", group: "Bot settings" },
   { id: "loadouts", label: "Loadouts", group: "Bot settings" },
@@ -602,6 +604,8 @@ function Settings({
       return <MapZones profile={profile} game={game} save={save} />;
     case "scheduler":
       return <SchedulerPage profile={profile} account={account} save={save} />;
+    case "autoLoadout":
+      return <AutoLoadoutPage profile={profile} save={save} />;
     case "autoRotation":
       return <AutoRotationPage account={account} />;
   }

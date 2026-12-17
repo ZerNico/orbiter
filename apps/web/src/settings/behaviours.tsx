@@ -43,7 +43,6 @@ import { Abilities, LearnedRanges } from "./abilities";
 import { AmmoRulesSettings } from "./ammo-rules";
 import { Assembly } from "./assembly";
 import { Auction } from "./auction";
-import { AutoLoadout } from "./loadout";
 import { CustomEvents } from "./custom-events";
 import { Dispatch, GateDispatch } from "./dispatch";
 import { FeatureList, type Feature } from "./feature-list";
@@ -179,10 +178,11 @@ export function BehavioursPage({
     },
     {
       name: "Auto Loadout",
-      about: "Equips the loadout template bound to the running profile and module",
+      about:
+        "Equips the loadout template bound to the running profile and module. Settings: Bot settings > Auto Loadout",
       on: b.autoLoadout.enabled,
       turn: (enabled) => edit("autoLoadout")({ enabled }),
-      settings: <AutoLoadout value={b.autoLoadout} set={edit("autoLoadout")} />,
+      settings: null,
     },
     {
       name: "Auto lab upgrade",
