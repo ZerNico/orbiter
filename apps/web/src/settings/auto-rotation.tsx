@@ -48,6 +48,7 @@ const RULES: Record<RuleKind, string> = {
   galaxyGates: "Galaxy Gates",
   vortexOfGreed: "Vortex of Greed",
   dailyQuests: "Daily Quests",
+  fiestaGate: "Fiesta Gate",
 };
 /** The module a rule runs whatever it says. */
 export const FIXED: Partial<Record<RuleKind, ModuleKind>> = {
@@ -62,6 +63,7 @@ export const FIXED: Partial<Record<RuleKind, ModuleKind>> = {
   galaxyGates: "galaxyGate",
   vortexOfGreed: "vortexOfGreed",
   dailyQuests: "dailyQuests",
+  fiestaGate: "fiestaGate",
 };
 /** The gate a gate rule waits for (its `gateKey`): it has a timer. */
 const GATE_KEYS: Partial<Record<RuleKind, string>> = {
@@ -74,6 +76,7 @@ const GATE_KEYS: Partial<Record<RuleKind, string>> = {
   deepSpaceEchoes: "deep_space_echoes",
   vortexOfGreed: "vortex_of_greed",
   dailyQuests: "daily_quests",
+  fiestaGate: "fiesta_gate",
 };
 const SOURCES = {
   completed: "run finished",

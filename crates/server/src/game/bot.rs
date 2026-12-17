@@ -816,6 +816,8 @@ pub fn tick(
         (crew.shared_danger).steer(world, profile, target)
     };
     world.detail = None;
+    // As Auto Loadout's last tick left it (this one's comes below, if nothing comes first).
+    world.loadout_waiting = crew.auto_loadout.waiting().map(str::to_owned);
     let captcha = crew.captcha.tick(world, profile, now, &mut orders);
     // Selling ores, the safety flees enemies only.
     if crew.ore_seller.selling() {

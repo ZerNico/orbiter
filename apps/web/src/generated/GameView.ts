@@ -76,6 +76,10 @@ onlineMs: number,
  */
 doing?: string, 
 /**
+ * What keeps Auto Loadout's template off the ship, while it waits.
+ */
+loadoutWaiting?: string, 
+/**
  * The quests running, then those of the quest list.
  */
 quests: Array<QuestView>, 

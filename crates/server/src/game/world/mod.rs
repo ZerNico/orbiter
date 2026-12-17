@@ -211,6 +211,8 @@ pub struct World {
     pub gate_wave: Option<i16>,
     /// The module's word on it (the quest worked, say).
     pub detail: Option<String>,
+    /// What keeps Auto Loadout's template off the ship, at the bot's last tick, for the map.
+    pub loadout_waiting: Option<String>,
     /// Why the module may not be switched away from now, at the bot's last tick (a gate run
     /// mid-way, Palladium's sell ship): the scheduler waits for it.
     pub holds_switch: Option<String>,
@@ -1746,6 +1748,7 @@ impl World {
                 Some(detail) => format!("{doing}: {detail}"),
                 None => doing.to_owned(),
             }),
+            loadout_waiting: self.loadout_waiting.clone(),
             boosters: (crate::api::BOOSTER_IDS.iter())
                 .filter_map(|&loot| {
                     let left_s = super::tasks::auto_buy_booster::left(self, loot, now);
@@ -2025,6 +2028,30 @@ mod tests {
         let mut new = World::default();
         new.carry_on(old.carried());
         assert_eq!((new.dock_switch, new.by_hand), (None, None));
+    }
+
+    /// The new map's server sends the schedule a moment after the login: Auto Rotation goes by
+    /// the last one meanwhile, and only what started or ended since is logged.
+    #[test]
+    fn the_event_schedule_goes_on_over_a_map_change() {
+        let update = |left: i32| {
+            Message::EventUpdateCommand(orbiter_protocol::EventUpdateCommand {
+                activeCommands: vec![Some(Box::new(orbiter_protocol::EventModule {
+                    r#type: "Birthday2025".into(),
+                    timeLeft: left,
+                    ..Default::default()
+                }))],
+                ..Default::default()
+            })
+        };
+        let mut old = World::default();
+        old.apply(&update(600), 1000);
+        old.schedule_log.clear();
+        let mut new = World::default();
+        new.carry_on(old.carried());
+        assert!(new.schedule.as_ref().unwrap().running("birthday2025", 2000));
+        new.apply(&update(599), 2000);
+        assert!(new.schedule_log.is_empty());
     }
 
     /// As zeni01's login sent the assembly: the list with nine finished upgrades, an empty part,

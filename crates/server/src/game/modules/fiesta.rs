@@ -14,7 +14,7 @@
 //! Inside (maps 494 to 498, Tranquil to Mythic), the engine fights each wave, DarkBot style,
 //! collecting nothing and roaming the middle with nothing to fight, the P.E.T. out; the wave is the
 //! highest an NPC's name gives after its `⦓`. The server ejects the ship once the run's done. No
-//! daily, no "no attempts" action, no Auto Rotation rule.
+//! daily, no "no attempts" action; Auto Rotation's Fiesta Gate rule runs it while its event does.
 
 use super::gate::{
     Entry, FightSetup, Floor, Gate, GateKind, GateRun, Outside, WindowEntry, wave_no,

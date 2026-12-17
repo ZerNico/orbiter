@@ -2,6 +2,7 @@
 
 /**
  * What a rule waits for, in their default
- * priority. Galaxy Gates is always due; the Vortex of Greed and Daily Quests come after it.
+ * priority. Galaxy Gates is always due; the Vortex of Greed, Daily Quests and the Fiesta Gate
+ * come after it.
  */
-export type RuleKind = "urgentQuest" | "vortexOfTerror" | "trinityTrials" | "voyagersAscent" | "gauntletOfPlutus" | "galaxyTrek" | "curcubitors" | "npcEvent" | "agatusEvent" | "worldBoss" | "kristallonApotheosis" | "mimesisMutiny" | "deepSpaceEchoes" | "galaxyGates" | "vortexOfGreed" | "dailyQuests";
+export type RuleKind = "urgentQuest" | "vortexOfTerror" | "trinityTrials" | "voyagersAscent" | "gauntletOfPlutus" | "galaxyTrek" | "curcubitors" | "npcEvent" | "agatusEvent" | "worldBoss" | "kristallonApotheosis" | "mimesisMutiny" | "deepSpaceEchoes" | "galaxyGates" | "vortexOfGreed" | "dailyQuests" | "fiestaGate";

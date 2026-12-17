@@ -25,6 +25,18 @@ export function statusText(account: AccountView) {
   return account.status === "running" && doing ? `Running: ${doing}` : statusLabel[account.status];
 }
 
+/** Under the status on the map, while the bot runs: what Auto Rotation does (with a plan
+ * running) and what keeps Auto Loadout's template off the ship. */
+export function planLine(account: AccountView, loadoutWaiting: string | undefined) {
+  if (account.status !== "running") return null;
+  const rotation = account.rotation.running ? account.rotationStatus?.line : undefined;
+  const parts = [
+    rotation && `Rotation: ${rotation}`,
+    loadoutWaiting && `Loadout: ${loadoutWaiting}`,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
 export function StatusDot({ status }: { status: AccountStatus }) {
   return (
     <span

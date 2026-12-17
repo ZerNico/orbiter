@@ -32,7 +32,7 @@ import { useAccount, useClient, useGame } from "../client";
 import type { AccountView } from "../generated/AccountView";
 import type { GameView } from "../generated/GameView";
 import { Button } from "../ui/button";
-import { Problem, StatusDot, statusText } from "../ui/status";
+import { planLine, Problem, StatusDot, statusText } from "../ui/status";
 import { serverLabel } from "../accounts/servers";
 import { signIn } from "./fleet";
 import { SpaceMap } from "./space-map";
@@ -112,6 +112,7 @@ function Hud({ account, game }: { account: AccountView; game: GameView }) {
     "inline-flex h-6 items-center gap-1.5 rounded-full border border-line bg-bg/75 px-2.5 text-xs backdrop-blur";
   const display = useMapDisplay();
   const state = display.hudState ? game.shipState : [];
+  const plan = planLine(account, game.loadoutWaiting);
   return (
     <>
       <div
@@ -141,6 +142,11 @@ function Hud({ account, game }: { account: AccountView; game: GameView }) {
             <span className={`${chip} text-ok`}>Equipment ready</span>
           )}
         </div>
+        {plan && (
+          <span className={`${chip} max-w-full`}>
+            <span className="truncate">{plan}</span>
+          </span>
+        )}
         <LeftPanels account={account} display={display} />
       </div>
       {account.problem && (

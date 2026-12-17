@@ -197,7 +197,7 @@ impl Default for AutoLoadoutSettings {
             backups_per_hull: 3,
             retry_min: 30,
             clear_over: 10,
-            move_pace_ms: 1000,
+            move_pace_ms: 400,
             module_contexts: default_module_contexts(),
         }
     }

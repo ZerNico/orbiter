@@ -235,6 +235,10 @@ pub struct GameView {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub doing: Option<String>,
+    /// What keeps Auto Loadout's template off the ship, while it waits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub loadout_waiting: Option<String>,
     /// The quests running, then those of the quest list.
     pub quests: Vec<QuestView>,
     /// The server's urgent quest on offer or running, and the seconds left on it.

@@ -30,7 +30,8 @@ impl World {
 
     /// What a new connection goes on with: every map change is a new game server and
     /// connection, so a Dock & switch or a stay at the dock outlives this world, and so do the
-    /// quest definitions read (they don't change, and reading them all again takes minutes).
+    /// quest definitions read (they don't change, and reading them all again takes minutes) and
+    /// the event schedule.
     pub fn carried(&self) -> Carried {
         Carried {
             dock_switch: self.dock_switch.clone(),
@@ -41,6 +42,7 @@ impl World {
             clan: self.clan.carried(),
             pages: super::super::windows::Kept::of(self),
             died_at: self.death.as_ref().map(|d| d.at).or(self.died_at),
+            schedule: self.schedule.clone(),
         }
     }
 
@@ -55,6 +57,7 @@ impl World {
         self.clan = carried.clan;
         carried.pages.carry_on(self);
         self.died_at = carried.died_at;
+        self.schedule = carried.schedule;
     }
 
     /// The ship picked on the Equipment page, while it isn't the flown one.
@@ -617,4 +620,7 @@ pub struct Carried {
     pub pages: crate::game::windows::Kept,
     /// The hero left dead: since when (see [`super::Death::at`]).
     pub died_at: Option<Ms>,
+    /// The server's event schedule: the new map's comes a moment after the login, and Auto
+    /// Rotation goes by this one meanwhile.
+    pub schedule: Option<super::Schedule>,
 }
