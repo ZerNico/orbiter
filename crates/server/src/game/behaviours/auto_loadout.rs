@@ -1883,6 +1883,8 @@ pub struct AutoLoadout {
     /// Moves the game refused [`STRIKES`] times (ship, config, row, items): items it won't take
     /// there. They don't make a fit "not worn" again (a trip to the dock after every jump).
     refused: BTreeSet<(i64, usize, &'static str, Vec<i64>)>,
+    /// What it waits on, said at its last tick (see [`Self::waiting`]).
+    waiting: Option<String>,
 }
 
 impl AutoLoadout {
@@ -2034,6 +2036,13 @@ impl AutoLoadout {
 
     fn say(&mut self, what: String) {
         self.said.say("auto loadout", &what);
+        self.waiting = Some(what);
+    }
+
+    /// What keeps the template off the ship, as its last tick said, while no run is under way:
+    /// for the map.
+    pub fn waiting(&self) -> Option<&str> {
+        self.run.as_ref().map_or(self.waiting.as_deref(), |_| None)
     }
 
     /// Off: no run, the gate run not asked to leave; the ship left to the rest.
@@ -2059,6 +2068,7 @@ impl AutoLoadout {
         orders: &mut Orders,
     ) -> bool {
         let s = &profile.behaviours.auto_loadout;
+        self.waiting = None;
         if !s.enabled {
             return self.stand_down(gate_exit);
         }
@@ -2141,8 +2151,12 @@ impl AutoLoadout {
         if !due {
             // Unarmed with lasers owned (a run that went wrong): kept still until it's tried
             // again, never flown on to fight with nothing.
-            let failed = self.retry.is_some_and(|(k, at)| k == key && now < at);
-            if failed && unarmed(world) {
+            let failed = self.retry.filter(|&(k, at)| k == key && now < at);
+            if let Some((_, at)) = failed {
+                let min = (at - now).div_ceil(60_000);
+                self.waiting = Some(format!("'{}' tried again in {min} min", template.name));
+            }
+            if failed.is_some() && unarmed(world) {
                 self.say(format!(
                     "no laser on the ship: holding until '{}' is tried again",
                     template.name
@@ -4925,6 +4939,11 @@ mod tests {
             (free, exit.wants_exit())
         };
         assert_eq!(tick(&mut al, &world, &profile), (true, true));
+        // What it waits on, for the map.
+        assert_eq!(
+            al.waiting(),
+            Some("'' is due, but we're inside GG α, asked it to leave at the next exit portal")
+        );
         // Leave gate early off: the run finishes.
         profile.behaviours.auto_loadout.leave_gate_early = false;
         assert_eq!(tick(&mut al, &world, &profile), (true, false));
@@ -4933,6 +4952,10 @@ mod tests {
         assert_eq!(tick(&mut al, &world, &profile), (true, true));
         world.map_id = Some(1);
         assert!(!tick(&mut al, &world, &profile).1);
+        // Off: nothing to wait on.
+        profile.behaviours.auto_loadout.enabled = false;
+        tick(&mut al, &world, &profile);
+        assert_eq!(al.waiting(), None);
     }
 
     #[test]

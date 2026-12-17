@@ -211,6 +211,8 @@ pub struct World {
     pub gate_wave: Option<i16>,
     /// The module's word on it (the quest worked, say).
     pub detail: Option<String>,
+    /// What keeps Auto Loadout's template off the ship, at the bot's last tick, for the map.
+    pub loadout_waiting: Option<String>,
     /// Why the module may not be switched away from now, at the bot's last tick (a gate run
     /// mid-way, Palladium's sell ship): the scheduler waits for it.
     pub holds_switch: Option<String>,
@@ -1744,6 +1746,7 @@ impl World {
                 Some(detail) => format!("{doing}: {detail}"),
                 None => doing.to_owned(),
             }),
+            loadout_waiting: self.loadout_waiting.clone(),
             boosters: (crate::api::BOOSTER_IDS.iter())
                 .filter_map(|&loot| {
                     let left_s = super::tasks::auto_buy_booster::left(self, loot, now);
