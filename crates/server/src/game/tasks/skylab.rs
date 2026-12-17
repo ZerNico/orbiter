@@ -12,8 +12,10 @@
 //!
 //! With Promerium or Seprom ticked, each check (before the robots and upgrades) sends each to
 //! the ship while the cargo holds less than Keep in cargo: Per send at most, no more than the
-//! Skylab stores, the cargo has room for right then (one unit takes one) or the cargo needs to
-//! reach Keep in cargo; under Min send, none. One transport at a time: the next once the one
+//! Skylab stores, the cargo has room for right then (one unit takes one) less 100 kept free
+//! for what the ship collects meanwhile, or the cargo needs to reach Keep in
+//! cargo; under Min send, none. Refused for the room, the next sends half that room (down to a
+//! sixteenth) until one starts. One transport at a time: the next once the one
 //! sent is in (the Skylab says it landed, or the cargo holds more of an ore sent), the Skylab
 //! refused it, or once it should long be in (7.2 s an ore, 3.6 s with premium, and 5 minutes;
 //! the Skylab then says if one still runs). Sent as the game's own Send button does: the
@@ -56,6 +58,12 @@ const TRANSPORT_MARGIN: Ms = 5 * 60_000;
 const TRANSPORT_SILENCE: Ms = 10_000;
 /// The Skylab's answer when one runs already.
 const ALREADY_ACTIVE: &str = "skylab_message_transport_alreadyActive";
+/// The Skylab's answer when the ship's cargo hasn't the room.
+const NO_ROOM: &str = "skylab_message_transport_notEnoughSpaceInShipStorage";
+/// The cargo's room kept free of a transport: for what the ship collects meanwhile.
+const KEPT_FREE: i64 = 100;
+/// The room halved at most this often after the Skylab refused for it.
+const MAX_ROOM_HALVINGS: u32 = 4;
 
 /// What to ask of the Skylab (`SkylabActionRequest`, `SkylabViewModuleRequest`,
 /// `SkylabPurchaseRobotRequest`): its main view, a module's view, a module's upgrade, a robot
@@ -97,6 +105,8 @@ pub struct SkylabBuilder {
     expected: BTreeMap<SkylabModule, i32>,
     /// The transport under way, as far as known.
     transport: Option<Transport>,
+    /// The room halved this often: the Skylab refused for it since one last started.
+    room_halvings: u32,
     /// A transport looked at on this check.
     transport_checked: bool,
     /// The last transport receipt acted on, and the last transport whose silence was logged
@@ -213,6 +223,7 @@ impl SkylabBuilder {
         self.answered = Some(r.at);
         match r.transport() {
             TransportAnswer::Started => {
+                self.room_halvings = 0;
                 if !t.started {
                     t.started = true;
                     let ms = (t.until - TRANSPORT_MARGIN).saturating_sub(now);
@@ -232,6 +243,9 @@ impl SkylabBuilder {
             }
             TransportAnswer::Refused(error) => {
                 tracing::warn!("skylab: transport refused ({error})");
+                if error == NO_ROOM {
+                    self.room_halvings = (self.room_halvings + 1).min(MAX_ROOM_HALVINGS);
+                }
                 self.transport = None;
             }
             TransportAnswer::Unclear => {
@@ -284,7 +298,7 @@ impl SkylabBuilder {
             return;
         }
         let (used, max) = (i64::from(hero.cargo), i64::from(hero.cargo_max));
-        let mut free = (max - used).max(0);
+        let mut free = (max - used - KEPT_FREE).max(0) >> self.room_halvings;
         let mut why = Vec::new();
         let mut send = [0, 0];
         let ores = [
@@ -996,8 +1010,8 @@ mod tests {
     #[test]
     fn sends_promerium_and_seprom_one_transport_at_a_time_each_check() {
         let profile = transport_profile();
-        // 3,880 of 4,000 used: 120 of room, all Promerium; Seprom then has none.
-        let mut world = transport_world(3880, 0, 0);
+        // 3,780 of 4,000 used, 100 kept free: 120 of room, all Promerium; Seprom then has none.
+        let mut world = transport_world(3780, 0, 0);
         let mut builder = SkylabBuilder::default();
         assert!(transports(&mut builder, &world, &profile, 0).is_empty());
         assert_eq!(
@@ -1062,6 +1076,44 @@ mod tests {
         assert!(transports(&mut builder, &world, &off, 700).is_empty());
         assert!(transported(&off).is_empty());
         assert_eq!(transported(&profile), vec![PROMERIUM, SEPROM]);
+    }
+
+    #[test]
+    fn refused_for_the_room_the_next_sends_half_until_one_starts() {
+        let mut profile = transport_profile();
+        profile.tasks.skylab.per_send = 1000;
+        // 3,100 used: 900 free, 100 kept free, 800 sent (Promerium only).
+        profile.tasks.skylab.transport_seprom = false;
+        let mut world = transport_world(3100, 0, 0);
+        let mut builder = SkylabBuilder::default();
+        let send = |world: &World, builder: &mut SkylabBuilder, check: Ms| {
+            transports(builder, world, &profile, check);
+            transports(builder, world, &profile, check + 700)
+        };
+        assert_eq!(send(&world, &mut builder, 0), vec![(800, 0)]);
+        transport_receipt(&mut world, &[NO_ROOM], 900);
+        transports(&mut builder, &world, &profile, 1000);
+        assert_eq!(send(&world, &mut builder, 40 * 60_000), vec![(400, 0)]);
+        transport_receipt(&mut world, &[NO_ROOM], 40 * 60_000 + 900);
+        transports(&mut builder, &world, &profile, 40 * 60_000 + 1000);
+        assert_eq!(send(&world, &mut builder, 80 * 60_000), vec![(200, 0)]);
+        // Started: the whole room again next time.
+        transport_receipt(
+            &mut world,
+            &["skylab_history_transfer_ship_started"],
+            80 * 60_000 + 900,
+        );
+        transports(&mut builder, &world, &profile, 80 * 60_000 + 1000);
+        builder.transport = None;
+        assert_eq!(send(&world, &mut builder, 120 * 60_000), vec![(800, 0)]);
+        // Another refusal leaves the room as it was.
+        transport_receipt(
+            &mut world,
+            &["skylab_message_transport_isNotActive"],
+            120 * 60_000 + 900,
+        );
+        transports(&mut builder, &world, &profile, 120 * 60_000 + 1000);
+        assert_eq!(send(&world, &mut builder, 160 * 60_000), vec![(800, 0)]);
     }
 
     #[test]
