@@ -57,6 +57,8 @@ const CURCUBITOR: &str = "curcubitor";
 
 /// The spin sale known from gate info younger than this.
 const DISCOUNT_STALE: Ms = 30 * 60_000;
+/// No event schedule on a new connection: an event gate's rule waits this long for it.
+const SCHEDULE_WAIT: Ms = 60_000;
 /// While the spin sale isn't known, the gate window is asked this often.
 const DISCOUNT_ASK: Ms = 60_000;
 /// A rule's status while the spin sale isn't known.
@@ -258,6 +260,7 @@ fn scheduled_event(kind: RuleKind) -> Option<&'static str> {
         RuleKind::DeepSpaceEchoes => "Expedition",
         RuleKind::VortexOfGreed => "StrikeAndExit",
         RuleKind::GalaxyTrek => "SpaceSearch",
+        RuleKind::FiestaGate => "Birthday2025",
         _ => return None,
     })
 }
@@ -277,12 +280,19 @@ fn availability(
     if kind == RuleKind::MimesisMutiny && !world.escort.active(now) {
         return Err(("not active".to_owned(), false));
     }
-    // An event gate only while the server's schedule (once it came) says its event runs.
-    if let Some(event) = scheduled_event(kind)
-        && let Some(schedule) = &world.schedule
-        && !schedule.running(event, now)
-    {
-        return Err(("not active".to_owned(), false));
+    // An event gate only while the server's schedule says its event runs; none yet on this
+    // connection, waited for a minute (its gate isn't known to be open), then gone by its
+    // availability.
+    if let Some(event) = scheduled_event(kind) {
+        match &world.schedule {
+            Some(schedule) if !schedule.running(event, now) => {
+                return Err(("not active".to_owned(), false));
+            }
+            None if now < world.map_since + SCHEDULE_WAIT => {
+                return Err(("waiting for the event list".to_owned(), true));
+            }
+            _ => {}
+        }
     }
     if let Some(key) = kind.gate_key() {
         return match setup.gates.out(key, setup.wall) {
@@ -326,7 +336,8 @@ fn availability(
         | RuleKind::MimesisMutiny
         | RuleKind::DeepSpaceEchoes
         | RuleKind::VortexOfGreed
-        | RuleKind::DailyQuests => {
+        | RuleKind::DailyQuests
+        | RuleKind::FiestaGate => {
             unreachable!("a gate kind")
         }
         #[cfg(test)]
@@ -1350,11 +1361,12 @@ mod tests {
     #[test]
     fn the_first_due_rule_wins_and_galaxy_gates_is_always_due() {
         let mut plan = RotationPlan::default();
-        // The gates last but the Vortex of Greed and Daily Quests.
-        let last: Vec<_> = plan.rules.iter().rev().take(3).map(|r| r.kind).collect();
+        // The gates last but the Vortex of Greed, Daily Quests and the Fiesta Gate.
+        let last: Vec<_> = plan.rules.iter().rev().take(4).map(|r| r.kind).collect();
         assert_eq!(
             last,
             [
+                RuleKind::FiestaGate,
                 RuleKind::DailyQuests,
                 RuleKind::VortexOfGreed,
                 RuleKind::GalaxyGates
@@ -2143,8 +2155,38 @@ mod tests {
                 .unwrap()
                 .rule
         };
-        // No schedule yet: the gate's own availability decides.
-        assert_eq!(due(&world, 0), Some(RuleKind::TrinityTrials));
+        // No schedule yet on this connection (as after a map change, the old one's not carried
+        // on): waited for a minute from the map's arrival, the gate not jumped to meanwhile;
+        // then the gate's own availability decides.
+        world.map_since = 5000;
+        assert_eq!(due(&world, 5000), Some(RuleKind::GalaxyGates));
+        let rules = select(&plan, &setup, &world, 5000, MON_NOON, &NO_URGENT, None).rules;
+        assert_eq!(
+            status(&rules, RuleKind::TrinityTrials),
+            "not due (waiting for the event list)"
+        );
+        // Kept while it's the one running.
+        let running = Target {
+            profile: Some("event".into()),
+            module: Some(ModuleKind::TrinityTrials),
+            hangar: None,
+            reason: String::new(),
+            rule: Some(RuleKind::TrinityTrials),
+            mode: None,
+            by_command: false,
+        };
+        let kept = select(
+            &plan,
+            &setup,
+            &world,
+            5000,
+            MON_NOON,
+            &NO_URGENT,
+            Some(&running),
+        );
+        assert_eq!(kept.target.unwrap().rule, Some(RuleKind::TrinityTrials));
+        assert_eq!(due(&world, 65_000), Some(RuleKind::TrinityTrials));
+        world.map_since = 0;
         // Running (any case), 60 s left: on, and off once counted down.
         world.schedule = Some(crate::game::world::Schedule {
             events: vec![("Expedition".into(), 0), ("trinitytrials".into(), 60)],
@@ -2159,6 +2201,44 @@ mod tests {
             status(&rules, RuleKind::TrinityTrials),
             "not due (not active)"
         );
+    }
+
+    #[test]
+    fn the_fiesta_gate_runs_its_module_while_its_event_runs() {
+        let mut plan = RotationPlan::default();
+        enable(&mut plan, RuleKind::GalaxyGates, "gates");
+        enable(&mut plan, RuleKind::FiestaGate, "event");
+        let at = (plan.rules.iter()).position(|r| r.kind == RuleKind::FiestaGate);
+        let rule = plan.rules.remove(at.unwrap());
+        plan.rules.insert(0, rule);
+        let mut setup = setup(plan.clone());
+        let mut world = world();
+        world.schedule = Some(crate::game::world::Schedule {
+            events: vec![("Birthday2025".into(), 3600)],
+            at: 0,
+        });
+        let pick = |world: &World, setup: &Setup| {
+            select(&plan, setup, world, 1000, MON_NOON, &NO_URGENT, None)
+                .target
+                .unwrap()
+        };
+        let target = pick(&world, &setup);
+        assert_eq!(target.rule, Some(RuleKind::FiestaGate));
+        assert_eq!(target.module, Some(ModuleKind::FiestaGate));
+        // Out of coupons (its gate out until the reset): the gates.
+        setup.gates.gates.insert(
+            "fiesta_gate".into(),
+            crate::api::GateOut {
+                until: setup.wall + H,
+                source: crate::api::GateSource::DailyDone,
+                at: setup.wall,
+            },
+        );
+        assert_eq!(pick(&world, &setup).rule, Some(RuleKind::GalaxyGates));
+        // The event over: not active.
+        setup.gates.gates.clear();
+        world.schedule.as_mut().unwrap().events.clear();
+        assert_eq!(pick(&world, &setup).rule, Some(RuleKind::GalaxyGates));
     }
 
     #[test]
@@ -2305,6 +2385,7 @@ mod tests {
                 RuleKind::NpcEvent,
                 RuleKind::VortexOfGreed,
                 RuleKind::DailyQuests,
+                RuleKind::FiestaGate,
             ]
         );
     }

@@ -805,7 +805,8 @@ mod tests {
                 | RuleKind::GalaxyGates
                 | RuleKind::VortexOfGreed
                 | RuleKind::DailyQuests
-                | RuleKind::TestGate => 16,
+                | RuleKind::FiestaGate
+                | RuleKind::TestGate => 17,
             },
         );
     }

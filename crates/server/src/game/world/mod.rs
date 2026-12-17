@@ -2025,6 +2025,30 @@ mod tests {
         assert_eq!((new.dock_switch, new.by_hand), (None, None));
     }
 
+    /// The new map's server sends the schedule a moment after the login: Auto Rotation goes by
+    /// the last one meanwhile, and only what started or ended since is logged.
+    #[test]
+    fn the_event_schedule_goes_on_over_a_map_change() {
+        let update = |left: i32| {
+            Message::EventUpdateCommand(orbiter_protocol::EventUpdateCommand {
+                activeCommands: vec![Some(Box::new(orbiter_protocol::EventModule {
+                    r#type: "Birthday2025".into(),
+                    timeLeft: left,
+                    ..Default::default()
+                }))],
+                ..Default::default()
+            })
+        };
+        let mut old = World::default();
+        old.apply(&update(600), 1000);
+        old.schedule_log.clear();
+        let mut new = World::default();
+        new.carry_on(old.carried());
+        assert!(new.schedule.as_ref().unwrap().running("birthday2025", 2000));
+        new.apply(&update(599), 2000);
+        assert!(new.schedule_log.is_empty());
+    }
+
     /// As zeni01's login sent the assembly: the list with nine finished upgrades, an empty part,
     /// then a part of two blueprints. The finished upgrades stay to be collected.
     #[test]
