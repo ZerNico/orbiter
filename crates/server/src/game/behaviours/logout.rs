@@ -1,10 +1,12 @@
 //! Logging out, which takes over from the module: the safety
-//! first, then to the nearest base, stopped there, and the logout asked for; again when the
-//! server breaks it off, and the connection dropped when no answer comes in time, or on a map
-//! where the server refuses logging out.
+//! first, the lasers stopped, then to the nearest base (on a map without one, a portal the safety
+//! may use), stopped there, and the logout asked for; again when the server breaks it off, and
+//! the connection dropped when no answer comes in time, or on a map where the server refuses
+//! logging out.
 //!
 //! Pure, like the module: the world and the time in, orders out.
 
+use crate::api::Profile;
 use crate::game::behaviours::safety;
 use crate::game::bot::Orders;
 use crate::game::geometry::{Nearest, distance};
@@ -39,6 +41,8 @@ pub struct Logout {
     peace_since: Option<Ms>,
     jumped_at: Option<Ms>,
     map: Option<u32>,
+    /// The portal chosen on a map without a base, kept while it's there.
+    portal: Option<(i32, i32)>,
     /// Where the ship stands: no base or portal flown to first (a hangar switch).
     here: bool,
 }
@@ -55,7 +59,14 @@ impl Logout {
     /// One tick; `escaping` says the safety has the ship. True
     /// once there's no logging out: the map refuses it, or the server didn't answer in time; the
     /// connection is to go.
-    pub fn tick(&mut self, world: &World, escaping: bool, now: Ms, orders: &mut Orders) -> bool {
+    pub fn tick(
+        &mut self,
+        world: &World,
+        profile: &Profile,
+        escaping: bool,
+        now: Ms,
+        orders: &mut Orders,
+    ) -> bool {
         let started = *self.started.get_or_insert(now);
         if self.sent.is_none() && world.in_galaxy_gate() {
             return true;
@@ -75,14 +86,16 @@ impl Logout {
         if world.map_id != self.map {
             self.map = world.map_id;
             self.peace_since = None;
+            self.portal = None;
         }
         // Fired at by anything: NPCs break a logout off too.
         let attacked = world.under_fire();
         let place = if self.here {
             None
         } else {
-            Place::nearest(world, here)
+            Place::nearest(world, profile, here, self.portal)
         };
+        self.portal = place.filter(|p| p.portal).map(|p| p.at);
         if let Some(sent) = self.sent {
             if world.logout_broken_at.is_some_and(|at| at >= sent) {
                 // Broken off: asked again below, once the ship may.
@@ -99,6 +112,10 @@ impl Logout {
                 };
                 return now > sent + countdown + ANSWER_MARGIN;
             }
+        }
+        // No more shooting: an attack keeps the ship in combat, and the logout is broken off.
+        if world.attacking.is_some() {
+            orders.stop_firing = true;
         }
         // In a zone that hurts (5-3's palladium field drains the shield, then the hull), every
         // hit breaks the logout off: out of it first, wherever the logout is to be.
@@ -213,7 +230,8 @@ fn zone_exit(world: &World, here: (i32, i32)) -> Option<(i32, i32)> {
 }
 
 /// Where to log out: the nearest base (a base asset, or a space station's peace area), else
-/// the nearest portal.
+/// a portal the safety may use (not set to Never): the one chosen before while it's there, else
+/// the nearest.
 #[derive(Clone, Copy)]
 struct Place {
     at: (i32, i32),
@@ -221,16 +239,19 @@ struct Place {
 }
 
 impl Place {
-    fn nearest(world: &World, here: (i32, i32)) -> Option<Self> {
+    fn nearest(
+        world: &World,
+        profile: &Profile,
+        here: (i32, i32),
+        kept: Option<(i32, i32)>,
+    ) -> Option<Self> {
         if let Some(at) = safety::bases(world).nearest(here, |&p| p) {
             return Some(Self { at, portal: false });
         }
-        (world.portals.values())
-            .nearest(here, |p| (p.x, p.y))
-            .map(|p| Self {
-                at: (p.x, p.y),
-                portal: true,
-            })
+        let portals = safety::usable_portals(world, profile);
+        kept.filter(|k| portals.contains(k))
+            .or_else(|| portals.into_iter().nearest(here, |&p| p))
+            .map(|at| Self { at, portal: true })
     }
 
     /// How near counts as there.
@@ -278,7 +299,13 @@ mod tests {
 
     fn tick(logout: &mut Logout, world: &World, escaping: bool, now: Ms) -> (Orders, bool) {
         let mut orders = Orders::default();
-        let overdue = logout.tick(world, escaping, now, &mut orders);
+        let overdue = logout.tick(world, &Profile::default(), escaping, now, &mut orders);
+        (orders, overdue)
+    }
+
+    fn tick_in(logout: &mut Logout, world: &World, profile: &Profile, now: Ms) -> (Orders, bool) {
+        let mut orders = Orders::default();
+        let overdue = logout.tick(world, profile, false, now, &mut orders);
         (orders, overdue)
     }
 
@@ -404,7 +431,7 @@ mod tests {
     fn fired_at_by_a_portal_it_jumps_through_and_logs_out_there() {
         let mut world = world(false);
         portal(&mut world);
-        world.map_id = Some(6);
+        world.map_id = Some(900);
         let mut logout = Logout::default();
         assert!(!tick(&mut logout, &world, false, 0).0.logout);
         assert!(tick(&mut logout, &world, false, 3000).0.logout);
@@ -417,6 +444,46 @@ mod tests {
         there.map_id = Some(7);
         assert!(!tick(&mut logout, &there, false, 6000).0.logout);
         assert!(tick(&mut logout, &there, false, 9000).0.logout);
+    }
+
+    /// On a map without a base it flies to a portal, not one the safety is set never to use,
+    /// and stops shooting first.
+    #[test]
+    fn without_a_base_it_stops_shooting_and_flies_to_a_usable_portal() {
+        use crate::api::{JumpMode, PlaceKind, RunMode, SafetyPlace};
+        let mut world = world(false);
+        world.map_id = Some(900);
+        portal(&mut world);
+        world.apply(
+            &Message::JumpgateCreateCommand(JumpgateCreateCommand {
+                gateId: 2,
+                x: 4000,
+                y: 1000,
+                ..Default::default()
+            }),
+            0,
+        );
+        world.attacking = Some(9);
+        let mut profile = Profile::default();
+        profile.safety_places.insert(
+            900,
+            vec![SafetyPlace {
+                kind: PlaceKind::Portal,
+                x: 1000,
+                y: 1000,
+                run_mode: RunMode::Never,
+                jump_mode: JumpMode::Never,
+            }],
+        );
+        let mut logout = Logout::default();
+        let (orders, _) = tick_in(&mut logout, &world, &profile, 0);
+        assert!(orders.stop_firing && !orders.logout);
+        assert_eq!(orders.move_to, Some((4000, 1000)));
+        // Allowed again and now the nearer one: the portal chosen is kept.
+        world.hero.as_mut().unwrap().motion = Motion::still(2400, 1000);
+        profile.safety_places.clear();
+        let (orders, _) = tick_in(&mut logout, &world, &profile, 100);
+        assert_eq!(orders.move_to, Some((4000, 1000)));
     }
 
     #[test]
