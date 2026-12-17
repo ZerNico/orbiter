@@ -77,7 +77,7 @@ export const LAUNCHERS = ids("rocketlauncher", [
   "cbr",
   "bdr1212",
 ]);
-export const PARTICLES = ["ths", "cos", "els"].flatMap((kind) =>
+export const PARTICLES = ["ths", "cos", "els", "aus"].flatMap((kind) =>
   ids(
     "slug",
     ["d01", "c02", "b03", "a04"].map((grade) => `${kind}-${grade}`),
@@ -357,6 +357,13 @@ function familyOf(map: number) {
   return name;
 }
 
+/** The table's order: the NPCs ticked to kill first, those by priority (lowest first), then by
+ * name. */
+export function npcOrder([a, x]: [string, NpcRow], [b, y]: [string, NpcRow]) {
+  const priority = x.kill && y.kill ? x.priority - y.priority : 0;
+  return Number(y.kill) - Number(x.kill) || priority || a.localeCompare(b);
+}
+
 function NpcTable({
   npcs,
   onEdit,
@@ -377,8 +384,7 @@ function NpcTable({
   const rows = all
     .filter(([name]) => name.toLowerCase().includes(filter.toLowerCase()))
     .filter(([, row]) => family === null || row.maps.some((m) => familyOf(m) === family))
-    // Killed ones first, then by name.
-    .toSorted(([a, x], [b, y]) => Number(y.kill) - Number(x.kill) || a.localeCompare(b));
+    .toSorted(npcOrder);
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-4">
