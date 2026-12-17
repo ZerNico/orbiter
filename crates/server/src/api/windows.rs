@@ -76,6 +76,16 @@ pub struct ClanOutcome {
     pub outcome: String,
 }
 
+/// Redeem voucher on the Fleet: how the code went on one account.
+#[derive(Serialize, TS, Debug, PartialEq)]
+#[ts(export)]
+pub struct VoucherOutcome {
+    pub account: String,
+    pub redeemed: bool,
+    /// `redeemed`, the website's verdict (`ALREADY_USED`…) or `failed`, then `: ` and its words.
+    pub answer: String,
+}
+
 /// One of the In-Game Windows: the game's windows, read and worked from Orbiter.
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "camelCase")]

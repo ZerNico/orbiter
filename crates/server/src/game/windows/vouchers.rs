@@ -33,17 +33,27 @@ pub enum RedeemStatus {
     Unknown,
 }
 
+impl RedeemStatus {
+    /// As the Vouchers page and Redeem voucher's report word it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Success => "SUCCESS",
+            Self::AlreadyUsed => "ALREADY_USED",
+            Self::Expired => "EXPIRED",
+            Self::RateLimited => "RATE_LIMITED",
+            Self::Invalid => "INVALID",
+            Self::NoToken => "NO_TOKEN",
+            Self::Unknown => "UNKNOWN",
+        }
+    }
+}
+
 impl Redeem {
     /// As the Vouchers page words it.
     fn text(&self) -> String {
         let what = match self.status {
             RedeemStatus::Success => "accepted",
-            RedeemStatus::AlreadyUsed => "ALREADY_USED",
-            RedeemStatus::Expired => "EXPIRED",
-            RedeemStatus::RateLimited => "RATE_LIMITED",
-            RedeemStatus::Invalid => "INVALID",
-            RedeemStatus::NoToken => "NO_TOKEN",
-            RedeemStatus::Unknown => "UNKNOWN",
+            status => status.name(),
         };
         if self.message.is_empty() {
             what.into()
