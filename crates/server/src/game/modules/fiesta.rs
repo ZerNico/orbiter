@@ -2,10 +2,11 @@
 //!
 //! Outside, each tick: back from a run, everything's reset and the gate's info asked for; while no
 //! activity rewards have come, they're asked for every minute; reached ones are claimed every 10 s
-//! (Auto-claim rewards). Too few Galaxy Coupons: nothing for 5 minutes. An enter request sent: the
-//! instance waited for 15 s. The gate's window open: held 1.5 s, then the tier entered (the one
-//! set, the hardest by default, at most the hardest unlocked and the coupons above the reserve pay
-//! for). Else, with the Fiesta portal in sight (one the atlas says leads into the gate, or design
+//! (Auto-claim rewards). An enter request sent: the instance waited for 15 s. The gate's window
+//! open: held 1.5 s, then the tier entered: the one set, only if it's unlocked and the coupons above
+//! the reserve pay for it; set to the hardest available, the hardest unlocked they pay for. None:
+//! it waits where it is for the daily reset, saying what's missing, and goes on as soon as the
+//! coupons it last heard of pay for a tier (Auto Buy's). Else, with the Fiesta portal in sight (one the atlas says leads into the gate, or design
 //! 303), the ship goes to it and jumps it, activating it as a map asset every 2.5 s, which opens the
 //! window; for 10 s after, the window's waited for, still going for the portal. With no portal in
 //! sight, to the company's X-1.
@@ -21,7 +22,7 @@ use super::gate::{
 use crate::api::Profile;
 use crate::game::bot::{FiestaOrder, Orders};
 use crate::game::company::home_map;
-use crate::game::world::{FiestaWindow, Ms, Portal, World, due};
+use crate::game::world::{DAY, FiestaWindow, Ms, Portal, Unix, World, due};
 
 /// The Fiesta Gate module.
 pub type FiestaGate = GateRun<Fiesta>;
@@ -50,8 +51,6 @@ const ENTER_DELAY: Ms = 1500;
 const INFO_GAP: Ms = 60_000;
 /// After an enter request, the instance waited for this long.
 const ENTER_WAIT: Ms = 15_000;
-/// With too few coupons, nothing tried for this long.
-const NO_COUPONS: Ms = 300_000;
 /// The portal activated (its window asked for) at most this often.
 const ACTIVATION_GAP: Ms = 2500;
 /// Rewards claimed at most this often.
@@ -84,27 +83,48 @@ fn wave_of(name: &str) -> Option<u32> {
     rest.trim().parse().ok()
 }
 
-/// The tier to enter: the one set (0: the hardest, Mythic), at most the hardest unlocked and paid
-/// for, then lower while it costs more than the coupons above the reserve; 0: none.
+/// The coupons kept back.
+fn reserve(profile: &Profile) -> i32 {
+    i32::try_from(profile.fiesta_gate.coupon_reserve).unwrap_or(i32::MAX)
+}
+
+/// The tier to enter: the one set if it's unlocked and the coupons above the reserve pay for it;
+/// set to the hardest available (0), the hardest unlocked they pay for; 0: none.
 fn pick(profile: &Profile, w: &FiestaWindow) -> i32 {
-    let s = &profile.fiesta_gate;
-    let want = match s.difficulty {
-        0 => 5,
-        set => i32::from(set),
+    let budget = w.coupons.saturating_sub(reserve(profile));
+    match i32::from(profile.fiesta_gate.difficulty) {
+        0 => (1..=w.max_open_tier())
+            .rev()
+            .find(|&t| w.cost(t) <= budget)
+            .unwrap_or(0),
+        set if set <= w.max_open_tier() && w.cost(set) <= budget => set,
+        _ => 0,
+    }
+}
+
+/// Why no tier's entered: the one set locked, or the coupons short.
+fn short_of(profile: &Profile, w: &FiestaWindow) -> String {
+    let set = i32::from(profile.fiesta_gate.difficulty);
+    if set > w.max_open_tier() {
+        return format!(
+            "{} is not unlocked yet - clear {} first",
+            tier_name(set),
+            tier_name(w.max_open_tier())
+        );
+    }
+    let tier = set.max(1);
+    let reserve = reserve(profile).max(0);
+    let kept = if reserve > 0 {
+        format!(" + {reserve} reserve")
+    } else {
+        String::new()
     };
-    let mut tier = w.affordable_tier(want);
-    if tier <= 0 {
-        return 0;
-    }
-    let reserve = i32::try_from(s.coupon_reserve).unwrap_or(i32::MAX);
-    if reserve == 0 {
-        return tier;
-    }
-    let budget = w.coupons - reserve;
-    while tier >= 1 && w.cost(tier) > budget {
-        tier -= 1;
-    }
-    tier.max(0)
+    format!(
+        "Waiting for Galaxy Coupons: {} costs {}{kept}, have {}",
+        tier_name(tier),
+        w.cost(tier),
+        w.coupons
+    )
 }
 
 /// The Fiesta portal in sight: one the atlas says leads into the gate, else one of its design.
@@ -145,8 +165,10 @@ pub struct Fiesta {
     claimed_at: Option<Ms>,
     /// In the gate last tick.
     inside: bool,
-    /// Too few coupons: nothing tried until then.
-    no_coupons_until: Option<Ms>,
+    /// No tier to enter: waiting until the daily reset (wall clock), and why.
+    short: Option<(Unix, String)>,
+    /// Waiting for it this tick: travel nowhere.
+    waiting: bool,
     activated_at: Option<Ms>,
     tier: i32,
     wave: u32,
@@ -154,7 +176,6 @@ pub struct Fiesta {
     enter_sent: Option<Ms>,
     /// The coupons, once the window's come.
     coupons: Option<i32>,
-    now: Ms,
 }
 
 impl Fiesta {
@@ -208,7 +229,6 @@ impl GateKind for Fiesta {
     }
 
     fn pre_tick(&mut self, world: &World, profile: &Profile, now: Ms, orders: &mut Orders) -> bool {
-        self.now = now;
         self.coupons = world.fiesta.as_ref().map(|w| w.coupons);
         if self.inside(world).is_none() {
             self.rewards(world, profile, now, orders);
@@ -232,17 +252,24 @@ impl GateKind for Fiesta {
 
     fn outside(
         &mut self,
-        _world: &World,
-        _profile: &Profile,
+        world: &World,
+        profile: &Profile,
         now: Ms,
-        _floor: &Floor,
+        floor: &Floor,
         _orders: &mut Orders,
     ) -> Outside {
-        if let Some(until) = self.no_coupons_until.filter(|&u| now < u) {
-            let secs = (until - now) / 1000;
-            self.show(format!("Not enough Galaxy Coupons, retrying in {secs}s"));
+        // No tier to enter: waiting for the daily reset, unless the coupons pay for one now.
+        self.waiting = false;
+        if let Some((until, why)) = &self.short
+            && floor.wall < *until
+            && world.fiesta.as_ref().is_none_or(|w| pick(profile, w) <= 0)
+        {
+            let why = format!("{why} - looking again after the daily reset");
+            self.waiting = true;
+            self.show(why);
             return Outside::Took;
         }
+        self.short = None;
         if self.state == State::Entering
             && let Some(at) = self.enter_sent
         {
@@ -277,9 +304,19 @@ impl GateKind for Fiesta {
             self.window.ready_at = None;
             let tier = pick(profile, w);
             if tier <= 0 {
-                self.no_coupons_until = Some(now + NO_COUPONS);
+                let why = short_of(profile, w);
+                if self.short.as_ref().is_none_or(|(_, said)| *said != why) {
+                    tracing::info!("{}: {why}", Self::NAME);
+                }
+                let reset = if floor.next_reset > floor.wall {
+                    floor.next_reset
+                } else {
+                    floor.wall + DAY
+                };
+                self.short = Some((reset, why.clone()));
+                self.waiting = true;
                 self.state = State::Idle;
-                self.show("Not enough Galaxy Coupons");
+                self.show(why);
                 return true;
             }
             // As the server refuses: the window's tried again while it's open.
@@ -339,9 +376,9 @@ impl GateKind for Fiesta {
         portal(world, floor).map(|(_, p)| p)
     }
 
-    /// The company's X-1; none in the gate, nor while there are too few coupons.
+    /// The company's X-1; none in the gate, nor while waiting for the daily reset.
     fn entry_map(&self, world: &World, _profile: &Profile) -> Option<u32> {
-        if self.no_coupons_until.is_some_and(|u| self.now < u) {
+        if self.waiting {
             return None;
         }
         home_map(world.hero.as_ref()?.faction)
@@ -520,7 +557,7 @@ mod tests {
     }
 
     #[test]
-    fn the_tier_is_the_hardest_unlocked_and_paid_for_above_the_reserve() {
+    fn hardest_available_is_the_hardest_unlocked_paid_for_and_a_set_tier_only_itself() {
         let w = |coupons, unlocked| FiestaWindow {
             coupons,
             unlocked,
@@ -534,15 +571,35 @@ mod tests {
         assert_eq!(pick(&profile, &w(100, 7)), 3);
         assert_eq!(pick(&profile, &w(25, 31)), 2);
         assert_eq!(pick(&profile, &w(5, 31)), 0);
-        // Set to Standard: no harder.
+        assert_eq!(
+            short_of(&profile, &w(5, 31)),
+            "Waiting for Galaxy Coupons: Tranquil costs 10, have 5"
+        );
+        // Set to Standard: that one, never another.
         profile.fiesta_gate.difficulty = 2;
         assert_eq!(pick(&profile, &w(100, 31)), 2);
+        assert_eq!(pick(&profile, &w(15, 31)), 0);
+        assert_eq!(
+            short_of(&profile, &w(15, 31)),
+            "Waiting for Galaxy Coupons: Standard costs 20, have 15"
+        );
+        // Set to Savage with up to Fierce unlocked: nothing.
+        profile.fiesta_gate.difficulty = 4;
+        assert_eq!(pick(&profile, &w(100, 7)), 0);
+        assert_eq!(
+            short_of(&profile, &w(100, 7)),
+            "Savage is not unlocked yet - clear Fierce first"
+        );
         // A reserve of 80 out of 100: 20 to spend.
         profile.fiesta_gate.difficulty = 0;
         profile.fiesta_gate.coupon_reserve = 80;
         assert_eq!(pick(&profile, &w(100, 31)), 2);
         profile.fiesta_gate.coupon_reserve = 95;
         assert_eq!(pick(&profile, &w(100, 31)), 0);
+        assert_eq!(
+            short_of(&profile, &w(100, 31)),
+            "Waiting for Galaxy Coupons: Tranquil costs 10 + 95 reserve, have 100"
+        );
     }
 
     #[test]
@@ -654,29 +711,54 @@ mod tests {
         );
     }
 
+    fn tick_at(gate: &mut FiestaGate, world: &World, wall: i64, now: Ms) -> Orders {
+        let setup = Setup {
+            wall,
+            next_reset: 24 * 3_600_000,
+            ..Setup::default()
+        };
+        let mut orders = Orders::default();
+        gate.gate_floor(&setup);
+        gate.tick(world, &profile(), now, &mut orders);
+        orders
+    }
+
     #[test]
-    fn too_few_coupons_nothing_for_5_minutes_not_even_travel() {
+    fn too_few_coupons_waits_where_it_is_for_the_daily_reset() {
         let profile = profile();
         let mut world = at_portal();
         window(&mut world, 5, 31, &[10, 20, 30, 40, 50], 0);
         let mut gate = FiestaGate::new(1);
-        tick(&mut gate, &world, &profile, 0);
-        let orders = tick(&mut gate, &world, &profile, 1500);
+        tick_at(&mut gate, &world, 0, 0);
+        let orders = tick_at(&mut gate, &world, 1500, 1500);
         assert_eq!(orders.fiesta, vec![]);
-        assert_eq!(
-            status(&gate, &profile),
-            "\u{29c9}5: Not enough Galaxy Coupons"
-        );
-        let orders = tick(&mut gate, &world, &profile, 61_500);
+        let short = "Waiting for Galaxy Coupons: Tranquil costs 10, have 5";
+        assert_eq!(status(&gate, &profile), format!("\u{29c9}5: {short}"));
+        // Hours on: still waiting, no jump, no travel.
+        let orders = tick_at(&mut gate, &world, 3_600_000, 3_600_000);
         assert!(!orders.jump);
         assert_eq!(
             status(&gate, &profile),
-            "\u{29c9}5: Not enough Galaxy Coupons, retrying in 240s"
+            format!("\u{29c9}5: {short} - looking again after the daily reset")
         );
         let atlas = crate::game::atlas::Atlas::default();
-        assert_eq!(gate.travel(&world, &profile, &atlas, 61_500), None);
-        // The 5 minutes over: to the portal again.
-        assert!(tick(&mut gate, &world, &profile, 301_500).jump);
+        assert_eq!(gate.travel(&world, &profile, &atlas, 3_600_000), None);
+        // The daily reset: to the portal again.
+        let day = 24 * 3_600_000;
+        assert!(tick_at(&mut gate, &world, day, day as Ms).jump);
+    }
+
+    #[test]
+    fn coupons_bought_while_waiting_go_on_at_once() {
+        let mut world = at_portal();
+        window(&mut world, 5, 31, &[10, 20, 30, 40, 50], 0);
+        let mut gate = FiestaGate::new(1);
+        tick_at(&mut gate, &world, 0, 0);
+        tick_at(&mut gate, &world, 1500, 1500);
+        assert!(!tick_at(&mut gate, &world, 60_000, 60_000).jump);
+        // Enough for Tranquil now: on to the portal before the reset.
+        window(&mut world, 12, 31, &[10, 20, 30, 40, 50], 70_000);
+        assert!(tick_at(&mut gate, &world, 120_000, 120_000).jump);
     }
 
     #[test]

@@ -599,14 +599,6 @@ impl FiestaWindow {
             None => self.coupons > 0,
         }
     }
-
-    /// The hardest tier up to `want` that's unlocked and paid for; 0: none.
-    pub fn affordable_tier(&self, want: i32) -> i32 {
-        (1..=want.min(self.max_open_tier()))
-            .rev()
-            .find(|&t| self.can_afford(t))
-            .unwrap_or(0)
-    }
 }
 
 /// The Fiesta Gate's activity rewards: the reward level reached and the levels claimed.

@@ -429,8 +429,9 @@ pub enum ApotheosisEntryMap {
     Map31,
 }
 
-/// Fiesta Gate module: the tier entered (0: the hardest unlocked, else 1 Tranquil to
-/// 5 Mythic, at most the hardest unlocked), never paying below the coupon reserve; reached
+/// Fiesta Gate module: the tier entered (0: the hardest unlocked the coupons pay for, else only
+/// 1 Tranquil to 5 Mythic, waited for while locked or short), never paying below the coupon
+/// reserve; reached
 /// activity rewards claimed outside the gate; status changes logged.
 #[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
