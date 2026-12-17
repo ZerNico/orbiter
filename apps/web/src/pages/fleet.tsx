@@ -48,6 +48,7 @@ import {
 } from "./fleet-bulk";
 import { AccountGroupsDialog } from "./fleet-groups";
 import { IngameGroups } from "./fleet-ingame";
+import { RedeemVoucherDialog } from "./fleet-voucher";
 import {
   SegmentedControl,
   SegmentedControlIndicator,
@@ -70,6 +71,8 @@ export function FleetPage() {
   const [folded, setFolded] = useStored<string[]>("orbiter.fleet.folded", []);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [groupsOpen, setGroupsOpen] = useState(false);
+  const [voucherOpen, setVoucherOpen] = useState(false);
+  const inGame = accounts.filter((a) => a.status === "online" || a.status === "running").length;
   const [view, setView] = useStored<"accounts" | "ingame">("orbiter.fleet.view", "accounts");
   const [drag, setDrag] = useState<Drag | null>(null);
 
@@ -228,6 +231,13 @@ export function FleetPage() {
                     <Button variant="ghost" onClick={() => setGroupsOpen(true)}>
                       Groups…
                     </Button>
+                    <Button
+                      variant="ghost"
+                      disabled={inGame === 0}
+                      onClick={() => setVoucherOpen(true)}
+                    >
+                      Redeem voucher…
+                    </Button>
                   </>
                 )}
               </div>
@@ -348,6 +358,7 @@ export function FleetPage() {
         )}
       </div>
       <AccountGroupsDialog open={groupsOpen} setOpen={setGroupsOpen} />
+      <RedeemVoucherDialog open={voucherOpen} setOpen={setVoucherOpen} inGame={inGame} />
       <ConfirmBulkDialog />
     </>
   );

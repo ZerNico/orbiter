@@ -362,27 +362,28 @@ pub enum Call {
         api_key: Option<String>,
         api_url: String,
     },
-    /// Account backup's Save, as a file: accounts `ids` (password logins
-    /// only) sealed with `password`, their proxies with them if `proxies`.
+    /// Account backup's Save, as a file: every account with a saved password, with its proxy
+    /// and group, sealed with `password`.
     ExportAccounts {
-        ids: Vec<String>,
         password: String,
-        proxies: bool,
     },
-    /// Account backup's Restore, first: the accounts a backup file holds.
+    /// Account backup's Restore, first: the groups a backup file holds.
     ReadBackup {
         file: String,
         password: String,
     },
-    /// Restore: the accounts `names` from a backup file. One of the same name is overwritten
-    /// (its session kept); with `replace`, every other account here is removed. A proxy comes
-    /// only with `proxies`, and an account without one in the file keeps its own.
+    /// Restore: the accounts of a backup file's `groups` (their keys). Missing accounts are
+    /// added, those of the same name updated (login, proxy, settings, group; the session kept
+    /// while the login is the same, the proxy when the file has none). Nothing is removed and
+    /// accounts not offline are skipped. A group is matched by name, or added.
     ImportAccounts {
         file: String,
         password: String,
-        names: Vec<String>,
-        replace: bool,
-        proxies: bool,
+        groups: Vec<String>,
+    },
+    /// Redeems a voucher code on every account in the game, as each one's Vouchers window does.
+    RedeemVoucherAll {
+        code: String,
     },
     /// NaNaClient's settings; without `key` the saved key stays, an empty one removes it.
     SaveNana {
@@ -516,17 +517,23 @@ pub enum Reply {
     TestCaptchaKey {
         balance: Option<f64>,
     },
-    /// The backup file's text, for the UI to download.
+    /// The backup file's text, for the UI to download, and how many accounts it holds.
     ExportAccounts {
         file: String,
+        accounts: u32,
     },
     ReadBackup {
-        accounts: Vec<BackupAccount>,
+        groups: Vec<BackupGroup>,
     },
-    /// How many accounts were restored, and how many of them with a proxy.
+    /// How many accounts were added and updated, and the names of those skipped (not offline).
     ImportAccounts {
-        accounts: u32,
-        proxies: u32,
+        added: u32,
+        updated: u32,
+        skipped: Vec<String>,
+    },
+    /// Each account in the game and what the website answered.
+    RedeemVoucherAll {
+        outcomes: Vec<VoucherOutcome>,
     },
     SaveNana {},
     NanaDownload {
