@@ -42,6 +42,7 @@ import {
   GauntletOfPlutus,
   Hades,
   KristallonApotheosis,
+  Labyrinth,
   LowGate,
   MimesisMutiny,
   Quarantine,
@@ -169,6 +170,13 @@ const ENTRIES: {
     group: "Gates",
     render: ({ profile, save }) => (
       <VortexOfGreed v={profile.vortexOfGreed} set={section(save, "vortexOfGreed")} />
+    ),
+  },
+  {
+    kind: "labyrinth",
+    group: "Gates",
+    render: ({ profile, save }) => (
+      <Labyrinth l={profile.labyrinth} set={section(save, "labyrinth")} />
     ),
   },
   {

@@ -56,6 +56,97 @@ impl Default for VortexOfGreedSettings {
     }
 }
 
+/// Labyrinth module: the Frozen Labyrinth farmed side by side, its portals crossed with keys to the
+/// Synk or an announced Skoll when chased, only through the maps and sides allowed unless there's
+/// no other way; while it's closed, the action.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct LabyrinthSettings {
+    pub chase_synk: bool,
+    pub chase_skoll: bool,
+    pub lab_maps: Vec<LabMap>,
+    pub zones: Vec<LabZone>,
+    /// While it's closed (the recheck unused: it opens when the server says).
+    pub when_closed: NoAttempts,
+}
+
+impl Default for LabyrinthSettings {
+    fn default() -> Self {
+        Self {
+            chase_synk: false,
+            chase_skoll: false,
+            lab_maps: LabMap::ALL.to_vec(),
+            zones: LabZone::ALL.to_vec(),
+            when_closed: NoAttempts::default(),
+        }
+    }
+}
+
+/// The Frozen Labyrinth's 16 maps (430–445), in order.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum LabMap {
+    AtlasA,
+    AtlasB,
+    AtlasC,
+    Cygni,
+    Helvetios,
+    Eridani,
+    Sirius,
+    Sadatoni,
+    Persei,
+    Volantis,
+    Alcyone,
+    Auriga,
+    Bootes,
+    Aquila,
+    Orion,
+    Maia,
+}
+
+impl LabMap {
+    pub const ALL: [Self; 16] = [
+        Self::AtlasA,
+        Self::AtlasB,
+        Self::AtlasC,
+        Self::Cygni,
+        Self::Helvetios,
+        Self::Eridani,
+        Self::Sirius,
+        Self::Sadatoni,
+        Self::Persei,
+        Self::Volantis,
+        Self::Alcyone,
+        Self::Auriga,
+        Self::Bootes,
+        Self::Aquila,
+        Self::Orion,
+        Self::Maia,
+    ];
+}
+
+/// A side of a labyrinth map, walled off from the others.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum LabZone {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+impl LabZone {
+    pub const ALL: [Self; 4] = [
+        Self::TopLeft,
+        Self::TopRight,
+        Self::BottomLeft,
+        Self::BottomRight,
+    ];
+}
+
 /// LoW Gate module: inside, the group waited for (at most 5 min) before
 /// the fight; or just parked in a corner (dead weight); the laser ammo the relays are charged
 /// with.

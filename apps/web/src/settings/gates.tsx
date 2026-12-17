@@ -18,6 +18,9 @@ import type { QuarantineStartPosition } from "../generated/QuarantineStartPositi
 import type { TrinityTrialsSettings } from "../generated/TrinityTrialsSettings";
 import type { VortexOfTerrorSettings } from "../generated/VortexOfTerrorSettings";
 import type { VortexOfGreedSettings } from "../generated/VortexOfGreedSettings";
+import type { LabyrinthSettings } from "../generated/LabyrinthSettings";
+import type { LabMap } from "../generated/LabMap";
+import type { LabZone } from "../generated/LabZone";
 import type { LowGateSettings } from "../generated/LowGateSettings";
 import { LASERS } from "./npc-killer";
 import type { VoyagersAscentSettings } from "../generated/VoyagersAscentSettings";
@@ -44,16 +47,19 @@ import {
   Section,
   type Setter,
   ShipModeField,
+  keys,
   sub,
   SubLabel,
   TableHead,
   TextRow,
+  Toggles,
   Table,
   cellSmall,
   narrowOnly,
   wideOnly,
 } from "./fields";
 import type { InfoKey } from "./info";
+import { withItem } from "../ui/list";
 import { MODULES } from "./scheduler";
 import { hangarName } from "./farming";
 import { BareCheckbox } from "../ui/checkbox";
@@ -190,6 +196,83 @@ export function VortexOfGreed({
         max={420}
         step={10}
         onCommit={(evacuateBelowS) => set({ evacuateBelowS })}
+      />
+    </Section>
+  );
+}
+
+const LAB_MAPS: Record<LabMap, string> = {
+  atlasA: "ATLAS A",
+  atlasB: "ATLAS B",
+  atlasC: "ATLAS C",
+  cygni: "Cygni",
+  helvetios: "Helvetios",
+  eridani: "Eridani",
+  sirius: "Sirius",
+  sadatoni: "Sadatoni",
+  persei: "Persei",
+  volantis: "Volantis",
+  alcyone: "Alcyone",
+  auriga: "Auriga",
+  bootes: "Bootes",
+  aquila: "Aquila",
+  orion: "Orion",
+  maia: "Maia",
+};
+
+const LAB_ZONES: Record<LabZone, string> = {
+  topLeft: "top left",
+  topRight: "top right",
+  bottomLeft: "bottom left",
+  bottomRight: "bottom right",
+};
+
+export function Labyrinth({ l, set }: { l: LabyrinthSettings; set: Setter<LabyrinthSettings> }) {
+  return (
+    <Section title="Labyrinth module">
+      <Checkbox
+        checked={l.chaseSynk}
+        info="labyrinth.chaseSynk"
+        onChange={(chaseSynk) => set({ chaseSynk })}
+      >
+        Chase Synk
+      </Checkbox>
+      <Checkbox
+        checked={l.chaseSkoll}
+        info="labyrinth.chaseSkoll"
+        onChange={(chaseSkoll) => set({ chaseSkoll })}
+      >
+        Chase skoll
+      </Checkbox>
+      <Toggles
+        label="Lab map to travel"
+        info="labyrinth.labMaps"
+        options={keys(LAB_MAPS)}
+        name={(m) => LAB_MAPS[m]}
+        value={l.labMaps}
+        onToggle={(m, on) => set((now) => ({ labMaps: withItem(now.labMaps, m, on) }))}
+      />
+      <Toggles
+        label="Map zone to travel"
+        info="labyrinth.zones"
+        options={keys(LAB_ZONES)}
+        name={(z) => LAB_ZONES[z]}
+        value={l.zones}
+        onToggle={(z, on) => set((now) => ({ zones: withItem(now.zones, z, on) }))}
+      />
+      <NoAttemptsFields
+        title="Action when closed"
+        info={{
+          title: "labyrinth.whenClosed",
+          action: "labyrinth.whenClosed.action",
+          pauseS: "labyrinth.whenClosed.pauseS",
+          profile: "labyrinth.whenClosed.profile",
+          module: "labyrinth.whenClosed.module",
+          recheckS: "labyrinth.whenClosed",
+        }}
+        recheck={false}
+        n={l.whenClosed}
+        set={sub(set, "whenClosed")}
       />
     </Section>
   );
@@ -1073,12 +1156,15 @@ const NO_ATTEMPTS_ACTIONS: Record<NoAttemptsAction, string> = {
 export function NoAttemptsFields({
   title,
   info,
+  recheck = true,
   n,
   set,
 }: {
   title: string;
   /** The texts: the block's (`title`) and each field's. */
   info?: Record<"title" | keyof NoAttempts, InfoKey>;
+  /** The recheck shown (not where the server says when it opens). */
+  recheck?: boolean;
   n: NoAttempts;
   set: Setter<NoAttempts>;
 }) {
@@ -1130,15 +1216,17 @@ export function NoAttemptsFields({
         none="None"
         onChange={(m) => set({ module: m })}
       />
-      <NumberField
-        label="Recheck (s)"
-        info={info?.recheckS}
-        value={n.recheckS}
-        min={60}
-        max={86400}
-        step={60}
-        onCommit={(recheckS) => set({ recheckS })}
-      />
+      {recheck && (
+        <NumberField
+          label="Recheck (s)"
+          info={info?.recheckS}
+          value={n.recheckS}
+          min={60}
+          max={86400}
+          step={60}
+          onCommit={(recheckS) => set({ recheckS })}
+        />
+      )}
     </>
   );
 }

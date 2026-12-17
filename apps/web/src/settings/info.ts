@@ -447,6 +447,26 @@ export const INFO = {
   "vortexOfGreed.evacuateBelowS":
     "Evacuate whatever is carried once the session has this many seconds left. Zones appear at minute 8, so up to 420",
 
+  // Labyrinth module
+  "labyrinth.chaseSynk":
+    "Cross maps to wherever the Synk is; every portal costs a Labyrinth key. The Synk must be on in the NPC table. With both chases on, the one with the lower priority number there goes first; if they are equal, the nearer one",
+  "labyrinth.chaseSkoll":
+    "Cross maps to wherever a Skoll was announced; every portal costs a Labyrinth key. The Skoll must be on in the NPC table. With both chases on, the one with the lower priority number there goes first; if they are equal, the nearer one",
+  "labyrinth.labMaps":
+    "The maps the bot may go to, also when it chases. It crosses another one only when there is no other way",
+  "labyrinth.zones":
+    "The sides of those maps the bot may go to, also when it chases. It crosses another one only when there is no other way",
+  "labyrinth.whenClosed":
+    "What to do while the Labyrinth is closed. The bot finishes what is near, leaves through the exit and does this until 2 minutes before it opens, then waits beside the entrance on X-1",
+  "labyrinth.whenClosed.action":
+    "Stop, wait beside the entrance, load another profile, run another module, or farm the working map. After Switch profile the bot does not come back by itself",
+  "labyrinth.whenClosed.pauseS":
+    "Longest pause before looking again; it ends sooner when the Labyrinth opens",
+  "labyrinth.whenClosed.profile":
+    "Profile loaded when the action is Switch profile. Empty stops the bot instead",
+  "labyrinth.whenClosed.module":
+    "Module that runs when the action is Switch module. Empty stops the bot instead",
+
   // Palladium
   "palladium.sellAtCargoPercent":
     "Cargo fill at which the collect ship stops collecting and the palladium is sold",

@@ -106,6 +106,9 @@ pub enum ModuleKind {
     /// Enters the Vortex of Greed from the company's X-1 while its session runs, farms its coins
     /// and evacuates with them.
     VortexOfGreed,
+    /// Farms the Frozen Labyrinth side by side, chasing the Synk and the Skolls when set; while
+    /// it's closed, the action set.
+    Labyrinth,
     /// Runs the LoW group gate from the company's X-3: its relays charged, its NPCs and the
     /// Century Falcon fought.
     LowGate,
@@ -155,6 +158,7 @@ impl ModuleKind {
             Self::BaseDefend => "Base Defend",
             Self::BaseDestroyer => "Base Destroyer",
             Self::VortexOfGreed => "Vortex of Greed",
+            Self::Labyrinth => "Labyrinth module",
             Self::LowGate => "LoW Gate",
             Self::PvpHelper => "PvP Helper (idle module)",
         }

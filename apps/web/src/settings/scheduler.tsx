@@ -37,6 +37,7 @@ export const MODULES: Record<ModuleKind, string> = {
   galaxyGate: "Galaxy Gate",
   vortexOfTerror: "Vortex of Terrors",
   vortexOfGreed: "Vortex of Greed",
+  labyrinth: "Labyrinth module",
   voyagersAscent: "Voyager's Ascent",
   trinityTrials: "Trinity Trials",
   gauntletOfPlutus: "Gauntlet of Plutus",
