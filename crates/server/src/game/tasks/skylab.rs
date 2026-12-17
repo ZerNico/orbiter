@@ -14,8 +14,8 @@
 //! the ship while the cargo holds less than Keep in cargo: Per send at most, no more than the
 //! Skylab stores, the cargo has room for right then (one unit takes one) less 100 kept free
 //! for what the ship collects meanwhile, or the cargo needs to reach Keep in
-//! cargo; under Min send, none. Refused for the room, the next sends half that room (down to a
-//! sixteenth) until one starts. One transport at a time: the next once the one
+//! cargo; under Min send, none. Refused for the room, none goes until the cargo holds less than
+//! it did then, and the next sends half that room (down to a sixteenth) until one starts. One transport at a time: the next once the one
 //! sent is in (the Skylab says it landed, or the cargo holds more of an ore sent), the Skylab
 //! refused it, or once it should long be in (7.2 s an ore, 3.6 s with premium, and 5 minutes;
 //! the Skylab then says if one still runs). Sent as the game's own Send button does: the
@@ -107,6 +107,8 @@ pub struct SkylabBuilder {
     transport: Option<Transport>,
     /// The room halved this often: the Skylab refused for it since one last started.
     room_halvings: u32,
+    /// The cargo when the Skylab last refused for the room: none goes until it holds less.
+    refused_at_cargo: Option<i32>,
     /// A transport looked at on this check.
     transport_checked: bool,
     /// The last transport receipt acted on, and the last transport whose silence was logged
@@ -223,7 +225,7 @@ impl SkylabBuilder {
         self.answered = Some(r.at);
         match r.transport() {
             TransportAnswer::Started => {
-                self.room_halvings = 0;
+                (self.room_halvings, self.refused_at_cargo) = (0, None);
                 if !t.started {
                     t.started = true;
                     let ms = (t.until - TRANSPORT_MARGIN).saturating_sub(now);
@@ -245,6 +247,7 @@ impl SkylabBuilder {
                 tracing::warn!("skylab: transport refused ({error})");
                 if error == NO_ROOM {
                     self.room_halvings = (self.room_halvings + 1).min(MAX_ROOM_HALVINGS);
+                    self.refused_at_cargo = world.hero.as_ref().map(|h| h.cargo);
                 }
                 self.transport = None;
             }
@@ -296,6 +299,16 @@ impl SkylabBuilder {
         if !world.ores_known {
             self.say("ore count not known yet");
             return;
+        }
+        if let Some(at) = self.refused_at_cargo {
+            if hero.cargo >= at {
+                self.say(&format!(
+                    "refused for room at cargo {}: waiting for less",
+                    thousands(i64::from(at))
+                ));
+                return;
+            }
+            self.refused_at_cargo = None;
         }
         let (used, max) = (i64::from(hero.cargo), i64::from(hero.cargo_max));
         let mut free = (max - used - KEPT_FREE).max(0) >> self.room_halvings;
@@ -1093,27 +1106,32 @@ mod tests {
         assert_eq!(send(&world, &mut builder, 0), vec![(800, 0)]);
         transport_receipt(&mut world, &[NO_ROOM], 900);
         transports(&mut builder, &world, &profile, 1000);
-        assert_eq!(send(&world, &mut builder, 40 * 60_000), vec![(400, 0)]);
-        transport_receipt(&mut world, &[NO_ROOM], 40 * 60_000 + 900);
-        transports(&mut builder, &world, &profile, 40 * 60_000 + 1000);
-        assert_eq!(send(&world, &mut builder, 80 * 60_000), vec![(200, 0)]);
+        // The cargo as full as then: none.
+        assert!(send(&world, &mut builder, 40 * 60_000).is_empty());
+        // A little less: half the room (901 less 100 kept free).
+        world.hero.as_mut().unwrap().cargo = 3099;
+        assert_eq!(send(&world, &mut builder, 80 * 60_000), vec![(400, 0)]);
+        transport_receipt(&mut world, &[NO_ROOM], 80 * 60_000 + 900);
+        transports(&mut builder, &world, &profile, 80 * 60_000 + 1000);
+        world.hero.as_mut().unwrap().cargo = 3098;
+        assert_eq!(send(&world, &mut builder, 120 * 60_000), vec![(200, 0)]);
         // Started: the whole room again next time.
         transport_receipt(
             &mut world,
             &["skylab_history_transfer_ship_started"],
-            80 * 60_000 + 900,
-        );
-        transports(&mut builder, &world, &profile, 80 * 60_000 + 1000);
-        builder.transport = None;
-        assert_eq!(send(&world, &mut builder, 120 * 60_000), vec![(800, 0)]);
-        // Another refusal leaves the room as it was.
-        transport_receipt(
-            &mut world,
-            &["skylab_message_transport_isNotActive"],
             120 * 60_000 + 900,
         );
         transports(&mut builder, &world, &profile, 120 * 60_000 + 1000);
-        assert_eq!(send(&world, &mut builder, 160 * 60_000), vec![(800, 0)]);
+        builder.transport = None;
+        assert_eq!(send(&world, &mut builder, 160 * 60_000), vec![(802, 0)]);
+        // Another refusal leaves the room as it was, and doesn't wait.
+        transport_receipt(
+            &mut world,
+            &["skylab_message_transport_isNotActive"],
+            160 * 60_000 + 900,
+        );
+        transports(&mut builder, &world, &profile, 160 * 60_000 + 1000);
+        assert_eq!(send(&world, &mut builder, 200 * 60_000), vec![(802, 0)]);
     }
 
     #[test]

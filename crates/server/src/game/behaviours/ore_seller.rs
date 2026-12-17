@@ -468,7 +468,9 @@ mod tests {
         ores(&mut world, &[(OreType::XENOMIT, 100)]);
         assert!(tick(&world, 0).0);
 
-        // Full of ore to sell: at the refinery, the trade opens, then a sale per interval.
+        // Full of ore to sell instead (the other things gone): at the refinery, the trade
+        // opens, then a sale per interval.
+        world.hero.as_mut().unwrap().cargo = 0;
         ores(
             &mut world,
             &[(OreType::PROMETIUM, 60), (OreType::TERBIUM, 40)],

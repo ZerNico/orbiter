@@ -104,7 +104,8 @@ impl World {
                 if let Some(hero) = self.hero.as_mut().filter(|h| h.cargo_max > 0)
                     && update.spaceType == SpaceType::CARGO
                 {
-                    hero.cargo = (hero.cargo_max - update.spaceLeft).clamp(0, hero.cargo_max);
+                    // Past the hold too: a Skylab transport lands on a full ship.
+                    hero.cargo = (hero.cargo_max - update.spaceLeft).max(0);
                 }
             }
             Message::UpdateCargoSpaceCommand(update) => {
@@ -283,7 +284,7 @@ impl World {
                         )
                     })
                     .collect();
-                // The cargo follows the ores (Xenomit takes no room in it).
+                // The cargo follows the ores (Xenomit takes no room in it), past the hold too.
                 let room = |ores: &BTreeMap<i32, i64>| -> i64 {
                     ores.iter()
                         .filter(|&(&id, _)| id != XENOMIT)
@@ -295,8 +296,7 @@ impl World {
                 {
                     let change = room(&ores) - room(&self.ores);
                     let cargo = i64::from(hero.cargo) + change;
-                    hero.cargo = i32::try_from(cargo.clamp(0, i64::from(hero.cargo_max)))
-                        .unwrap_or(hero.cargo);
+                    hero.cargo = i32::try_from(cargo.max(0)).unwrap_or(hero.cargo);
                 }
                 self.ores = ores;
                 self.ores_known = true;

@@ -2852,7 +2852,7 @@ mod tests {
     }
 
     #[test]
-    fn cargo_from_a_space_update_stays_within_the_hold() {
+    fn cargo_from_a_space_update_can_be_past_the_hold() {
         let mut world = with_hero(ShipInitializationCommand {
             cargoSpaceMax: 1000,
             ..Default::default()
@@ -2865,8 +2865,9 @@ mod tests {
         };
         world.apply(&left(1500), 0);
         assert_eq!(world.hero.as_ref().unwrap().cargo, 0);
+        // Overfilled (a Skylab transport landed on a full ship).
         world.apply(&left(-200), 0);
-        assert_eq!(world.hero.as_ref().unwrap().cargo, 1000);
+        assert_eq!(world.hero.as_ref().unwrap().cargo, 1200);
     }
 
     #[test]
