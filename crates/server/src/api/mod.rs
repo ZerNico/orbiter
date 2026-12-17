@@ -693,6 +693,7 @@ mod tests {
                 "Galaxy Gates",
                 "Vortex of Greed",
                 "Daily Quests",
+                "Fiesta Gate",
             ]
         );
     }
