@@ -11,10 +11,10 @@ export type DailyQuestsSettings = { seasonPass: boolean, returnBattlePass: boole
  */
 season: boolean, tasks: DailyQuestTasks, usePetLocator: boolean, 
 /**
- * A Mission Control mission the server failed taken again, up to 3 times a day.
+ * A pass's daily or weekly mission it can't do rerolled, a free reroll first.
  */
-retryFailed: boolean, 
+rerollUnworkable: boolean, 
 /**
- * A pass's daily or weekly mission it can't do rerolled, with a free reroll only.
+ * Season Pass rerolls it may pay uridium for a day, once the free one is used (0: none).
  */
-rerollUnworkable: boolean, };
+uridiumRerollsADay: number, };

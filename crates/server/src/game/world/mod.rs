@@ -499,6 +499,8 @@ pub struct World {
     pub hero_hits: VecDeque<HeroHit>,
     /// The Black Light times kept for the account, as read at the connection.
     pub bl_times: super::modules::blacklight::BlTimes,
+    /// Daily Quests' Season Pass rerolls paid for today, kept for the account.
+    pub paid_rerolls: super::modules::daily_quests::PaidRerolls,
     /// What only the In-Game Windows read (see [`super::windows::Seen`]).
     pub seen: super::windows::Seen,
     /// What the Events window reads (see [`super::events`]).

@@ -429,6 +429,7 @@ impl Fleet {
                 }),
                 ranges: self.ranges(&account.id),
                 bl_times: self.bl_times(&account.id),
+                paid_rerolls: self.paid_rerolls(&account.id),
                 clan_paid: self.clan_paid(&account.id),
                 chat: game::chat::Chat::new(session.instance_id, language, wall_zero),
                 ..Default::default()
@@ -625,6 +626,10 @@ impl Fleet {
                     if let Some(times) = module.bl_times() {
                         fleet.save_bl_times(&id, &times);
                         events.world().bl_times = times;
+                    }
+                    if let Some(paid) = module.paid_rerolls() {
+                        fleet.save_paid_rerolls(&id, &paid);
+                        events.world().paid_rerolls = paid;
                     }
                     if let Some((hull, backup, keep)) = crew.auto_loadout.to_back_up.take() {
                         fleet.save_backup(&id, &hull, &backup, keep);

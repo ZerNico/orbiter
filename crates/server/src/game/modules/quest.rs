@@ -154,6 +154,56 @@ fn ore_field(ore: &str) -> Option<&'static [u32]> {
     })
 }
 
+/// Where an ore lies thickest: the map numbers it's looked for on first (none: its fields).
+fn rich_maps(ore: &str) -> Option<&'static [u32]> {
+    Some(match ore.to_lowercase().as_str() {
+        "prometium" => &[2],
+        "endurium" | "terbium" => &[3, 4],
+        _ => return None,
+    })
+}
+
+/// Where on a map an ore lies (left, top, right, bottom): by the map's name, else its number.
+fn ore_zones(ore: &str, map: u32) -> &'static [[i32; 4]] {
+    let name = map_name(map);
+    let slot = slot_of(map).filter(|_| map < 91);
+    let zones: &[(&str, &'static [[i32; 4]])] = match ore.to_lowercase().as_str() {
+        "prometium" => &[
+            ("1-1", &[[4000, 500, 8500, 4500]]),
+            (
+                "2-1",
+                &[[12000, 500, 16000, 4500], [16000, 4000, 20000, 9000]],
+            ),
+            ("3-1", &[[9000, 4000, 19200, 12500]]),
+            ("x-2", &[[6500, 2500, 9500, 5500]]),
+        ],
+        "endurium" => &[
+            ("1-1", &[[9000, 3500, 16700, 11500]]),
+            ("2-1", &[[9000, 500, 16500, 9000]]),
+            ("3-1", &[[8000, 2000, 16200, 9000]]),
+            ("x-2", &[[1100, 2500, 6600, 7500]]),
+            (
+                "x-3",
+                &[[1100, 1500, 4500, 4500], [6500, 1500, 13500, 5500]],
+            ),
+            (
+                "x-4",
+                &[[5500, 500, 15000, 7500], [15000, 6000, 20000, 11500]],
+            ),
+        ],
+        "terbium" => &[
+            ("x-2", &[[6500, 7000, 9500, 9500]]),
+            ("x-3", &[[3500, 3500, 6500, 6500]]),
+            ("x-4", &[[1200, 2700, 5500, 7500]]),
+        ],
+        _ => &[],
+    };
+    let generic = slot.map(|n| format!("x-{n}"));
+    (zones.iter().find(|(k, _)| *k == name))
+        .or_else(|| zones.iter().find(|(k, _)| Some(*k) == generic.as_deref()))
+        .map_or(&[], |(_, z)| *z)
+}
+
 /// The NPCs an ore drops from, and the ores any NPC drops.
 fn ore_npcs(ore: &str) -> Option<&'static [&'static str]> {
     Some(match ore.to_lowercase().as_str() {
@@ -714,14 +764,22 @@ struct Need {
     named: bool,
 }
 
-/// Bonus boxes lie about on the x-N maps; an ore on its fields.
+/// Bonus boxes lie about on the x-N maps; an ore on its fields, where it lies thickest if it
+/// has such maps.
 fn spots(kind: &str, m: u32) -> bool {
+    let on = |f: &[u32]| f.contains(&m) || slot_of(m).is_some_and(|n| f.contains(&n)) && m < 91;
     match kind {
         BONUS => slot_of(m).is_some(),
-        ore => ore_field(ore).is_some_and(|f| {
-            f.contains(&m) || slot_of(m).is_some_and(|n| f.contains(&n)) && m < 91
-        }),
+        ore => rich_maps(ore).or_else(|| ore_field(ore)).is_some_and(on),
     }
+}
+
+/// An open condition of the quest can be done on `map`: the map it names, else its NPCs spawn
+/// or were seen there, or its boxes lie there.
+pub fn has_work_on(q: &Quest, map: u32, profile: &Profile) -> bool {
+    needs(q, profile, None)
+        .iter()
+        .any(|n| matches!(&n.places, Places::Maps(maps) if maps.contains(&map)))
 }
 
 /// What a quest's open conditions need, each where it can be done: its "on map" child's map,
@@ -1145,7 +1203,12 @@ pub struct QuestModule {
     pub track: bool,
     /// A quest worked though not held (a pass's mission, always running): never selected.
     pub direct: Option<Quest>,
+    /// Other quests whose NPCs and boxes on the map worked are gone for too (Daily Quests' other
+    /// missions of the period).
+    pub also: Vec<Quest>,
     pub host: Option<QuestHost>,
+    /// Its NPCs are on no map it may go to (looked through them all).
+    nowhere: bool,
     /// Push quests: the killer for players; the push map and since when; when last shooting;
     /// the player shot at.
     killer: NpcKiller,
@@ -1166,6 +1229,8 @@ impl QuestModule {
             host: None,
             track: false,
             direct: None,
+            also: Vec::new(),
+            nowhere: false,
             select: (None, 0),
             unselected: BTreeSet::new(),
             left_alone: BTreeSet::new(),
@@ -1198,6 +1263,20 @@ impl QuestModule {
     /// What's gone for now: the NPCs and boxes of the quests progressed.
     pub fn targets(&self) -> &Targets {
         &self.targets
+    }
+
+    /// The map it's working the quests on, while it's there (none: travelling, a trip, idle).
+    pub fn farming_map(&self, world: &World) -> Option<u32> {
+        let field = !self.targets.kill.is_empty()
+            || self.targets.kill_any
+            || !self.targets.boxes.is_empty()
+            || self.targets.from_table;
+        self.work_map.filter(|&m| field && world.map_id == Some(m))
+    }
+
+    /// The quest's NPCs are on no map it may go to: every one looked through.
+    pub fn nowhere_to_work(&self) -> bool {
+        self.nowhere
     }
 
     /// The quests worked and what each still needs (`2001: Lordakia 3/10`), once picked.
@@ -1339,7 +1418,10 @@ impl QuestModule {
         let here = hero.motion.at(now);
         let tag = p.players_tag.as_ref();
         let tagged = |id: i32| tag.is_none() || pvp::tagged(profile, id, tag);
+        // A mission worked though not held (Daily Quests') is done on Saturn NPCs only.
+        let players = self.direct.is_none();
         let target = (world.ships.values())
+            .filter(|_| players)
             .filter(|s| {
                 !s.npc
                     && s.user_id != hero.user_id
@@ -1569,14 +1651,13 @@ impl Module for QuestModule {
             .flatten()
             .collect();
         let here = (world.map_id).filter(|_| all.iter().any(|n| here_ok(n, world, &fits)));
-        self.work_map = here
-            .or_else(|| busiest(&all, world, atlas, &allowed, &fits))
-            .or_else(|| {
-                (!respect_working_map)
-                    .then(|| self.explore(&lost, world, atlas, &|m| allowed(m) && fits(m), now))
-                    .flatten()
-            })
-            .or(base);
+        let found = here.or_else(|| busiest(&all, world, atlas, &allowed, &fits));
+        let explored = found.is_none() && !respect_working_map && !lost.is_empty();
+        let looked = explored
+            .then(|| self.explore(&lost, world, atlas, &|m| allowed(m) && fits(m), now))
+            .flatten();
+        self.nowhere = explored && looked.is_none();
+        self.work_map = found.or(looked).or(base);
         // Worked: what can be done here, else on the map flown to, else everything.
         let on = |m: Option<u32>| -> Vec<&Need> {
             m.map_or_else(Vec::new, |m| {
@@ -1602,6 +1683,14 @@ impl Module for QuestModule {
                 .map(|n| n.condition)
                 .collect();
             t.merge(targets_of(q, &|c| mine.contains(&c.id)));
+        }
+        // The other quests' NPCs and boxes on this map, gone for on the way.
+        if let Some(m) = self.work_map {
+            for q in self.also.iter().filter(|q| has_work_on(q, m, profile)) {
+                let more = targets(q);
+                t.kill.extend(more.kill);
+                t.boxes.extend(more.boxes);
+            }
         }
         self.retarget(t);
         self.line = Some(line(&field));
@@ -1694,6 +1783,15 @@ impl Module for QuestModule {
             self.farm.host(Some(rows), Some(quest_boxes(t.clone())));
             self.farmed = Some(respect);
         }
+        // Ore only: searched for where it lies on the map.
+        let t = &self.targets;
+        let spots = match world.map_id {
+            Some(m) if t.kill.is_empty() && !t.kill_any && !t.from_table => (t.boxes.iter())
+                .flat_map(|b| ore_zones(b, m).iter().copied())
+                .collect(),
+            _ => Vec::new(),
+        };
+        self.farm.search(spots);
         self.farm.tick(world, profile, now, orders);
         // Located by the P.E.T. and none in sight: to where it points.
         let ping = (world.locator).filter(|&(_, _, at)| now.saturating_sub(at) < PING_FRESH);
@@ -2415,5 +2513,22 @@ mod tests {
         assert_eq!(module.push_map(&world, &profile, 700_000), Some(6));
         assert_eq!(module.push_map(&world, &profile, 800_000), Some(7));
         assert_eq!(module.push_map(&world, &profile, 1_100_000), Some(5));
+    }
+
+    #[test]
+    fn ore_is_looked_for_where_it_lies_thickest() {
+        client_ores();
+        // Prometium: the x-2, not the x-1; Endurium the x-3 and x-4; Palladium its fields.
+        assert!(spots("Prometium", 2) && spots("Prometium", 6) && !spots("Prometium", 1));
+        assert!(spots("Endurium", 3) && !spots("Endurium", 2));
+        assert!(spots("Palladium", 93));
+        let q = quest(vec![condition(1, C::COLLECT, &["1"], vec![])]);
+        let profile = Profile::default();
+        assert!(has_work_on(&q, 2, &profile) && !has_work_on(&q, 1, &profile));
+        // Where on the map: by its name, else its number.
+        assert_eq!(ore_zones("Prometium", 1), [[4000, 500, 8500, 4500]]);
+        assert_eq!(ore_zones("prometium", 10), [[6500, 2500, 9500, 5500]]);
+        assert_eq!(ore_zones("Endurium", 7).len(), 2);
+        assert!(ore_zones("Prometium", 3).is_empty() && ore_zones("Mucosum", 2).is_empty());
     }
 }

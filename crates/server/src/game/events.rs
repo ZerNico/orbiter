@@ -99,8 +99,9 @@ keep!(
 pub struct Kept {
     pub last: Last,
     pub season_missions: Vec<orbiter_protocol::SeasonPassMissionModule>,
-    /// The season missions' free rerolls left: daily, weekly.
-    pub season_rerolls: Option<(i32, i32)>,
+    /// The season missions' rerolls: the free ones left and the next one's uridium, daily and
+    /// weekly.
+    pub season_rerolls: Option<orbiter_protocol::RefreshQuestInfo>,
     pub escort_rewards: BTreeMap<i32, (i32, Vec<String>)>,
     /// When, the faction, its score, the gate.
     pub goals: Vec<(Ms, i32, i32, i32)>,
@@ -129,7 +130,7 @@ impl Kept {
                     self.season_missions.clear();
                 }
                 if let Some(r) = &info.refreshInfo {
-                    self.season_rerolls = Some((r.dailyLeft, r.weeklyLeft));
+                    self.season_rerolls = Some((**r).clone());
                 }
                 for m in info.missionItems.iter().flatten() {
                     let id = m.questDefinitionModule.as_ref().map(|q| q.id);
@@ -138,6 +139,39 @@ impl Kept {
                     {
                         Some(known) => *known = (**m).clone(),
                         None => self.season_missions.push((**m).clone()),
+                    }
+                }
+            }
+            // A pass's mission the server says is done is done, whatever its conditions say (a
+            // "do any of these" one keeps the others open).
+            Message::QuestCompletedCommand(done) => {
+                use orbiter_protocol::RecallBattlePassMissionStatusModuleMissionStatusType as R;
+                use orbiter_protocol::SeasonPassMissionStatusModuleMissionStatusType as S;
+                let id = Some(done.id);
+                for m in &mut self.season_missions {
+                    if m.questDefinitionModule.as_ref().map(|q| q.id) != id {
+                        continue;
+                    }
+                    let status = m.missionStatus.get_or_insert_with(Default::default);
+                    status.r#type = match status.r#type {
+                        S::NORMAL_RUNNING => S::NORMAL_COMPLETED,
+                        S::GOLD_RUNNING => S::GOLD_COMPLETED,
+                        S::GOLD_LOCKED_INCOMPLETE => S::GOLD_LOCKED_COMPLETE,
+                        done => done,
+                    };
+                }
+                if let Some((info, _)) = &mut last.RecallBattlePassMissionInfoCommand {
+                    for m in info.missionItems.iter_mut().flatten() {
+                        if m.questDefinitionModule.as_ref().map(|q| q.id) != id {
+                            continue;
+                        }
+                        let status = m.missionStatus.get_or_insert_with(Default::default);
+                        status.r#type = match status.r#type {
+                            R::NORMAL_RUNNING => R::NORMAL_COMPLETED,
+                            R::VIP_RUNNING => R::VIP_COMPLETED,
+                            R::VIP_LOCKED_INCOMPLETE => R::VIP_LOCKED_COMPLETE,
+                            done => done,
+                        };
                     }
                 }
             }
@@ -1257,7 +1291,10 @@ fn season_pass(cx: &Ctx, out: &mut Vec<EventPage>) {
         ),
         cell(
             "Free rerolls",
-            dash((k.season_rerolls).map(|(d, w)| format!("daily {d} · weekly {w}"))),
+            dash(
+                (k.season_rerolls.as_ref())
+                    .map(|r| format!("daily {} · weekly {}", r.dailyLeft, r.weeklyLeft)),
+            ),
         ),
     ]));
     let missions = (k.season_missions.iter())
