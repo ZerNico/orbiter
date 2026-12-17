@@ -483,6 +483,11 @@ fn run(
         return 0;
     }
     let sent = plan.steps.len().min(slots as usize);
+    // The server refuses an upgrade with the assembly not opened shortly before (a general
+    // error): opened anew first, as the game's window does.
+    if sent > 0 {
+        orders.assembly.push(AssemblyOrder::Open);
+    }
     for &(item, _, levels) in plan.steps.iter().take(sent) {
         orders.assembly.push(AssemblyOrder::Upgrade {
             recipe: recipe.recipe.clone(),
@@ -788,11 +793,16 @@ mod tests {
                 "sent again at minute {minute}"
             );
         }
-        // It's done and collected: one more goes.
+        // It's done and collected: one more goes, the assembly opened anew just before (the
+        // server refuses one sent long after the assembly was opened).
         world.upgrades.clear();
         let mut orders = Orders::default();
         up.tick(&world, &profile, 11 * 60_000, &mut orders);
         let next = upgraded(&orders);
+        assert!(matches!(
+            orders.assembly.as_slice(),
+            [AssemblyOrder::Open, AssemblyOrder::Upgrade { .. }]
+        ));
         assert_eq!(next.len(), 1);
         world
             .upgrades
