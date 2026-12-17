@@ -276,6 +276,16 @@ fn places(world: &World) -> Vec<Place> {
     portals.chain(stations).chain(space).collect()
 }
 
+/// The map's portals the safety may use, as the profile has them (not set to Never).
+pub fn usable_portals(world: &World, profile: &Profile) -> Vec<(i32, i32)> {
+    (places(world).into_iter())
+        .filter(|p| p.portal)
+        .map(|p| p.with_set(world, profile))
+        .filter(|p| p.run != RunMode::Never)
+        .map(|p| p.at())
+        .collect()
+}
+
 /// The map's bases (headquarters, repair and booster stations, and space stations).
 pub(crate) fn bases(world: &World) -> impl Iterator<Item = (i32, i32)> {
     (places(world).into_iter())

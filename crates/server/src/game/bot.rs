@@ -1156,7 +1156,7 @@ pub fn logout_tick(
     if escaping && let Some(mode) = crew.safety.mode(profile) {
         crew.loadout.set(world, mode, now, &mut orders);
     }
-    let overdue = logout.tick(world, escaping, now, &mut orders);
+    let overdue = logout.tick(world, profile, escaping, now, &mut orders);
     crew.human.tick(world, profile, now, &mut orders);
     (send(orders, world, profile, now), overdue)
 }

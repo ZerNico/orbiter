@@ -60,6 +60,15 @@ const PICK_GAP: Ms = 1000;
 const ATTACK_GAP: Ms = 500;
 const LOCK_RANGE: f64 = 800.0;
 const FIRE_RANGE: f64 = 750.0;
+/// The lasers hit this far: an NPC standing still is fought within it (its row's radius when
+/// nearer) unless the row has it 1000 or more away…
+const LASER_RANGE: f64 = 600.0;
+const FAR_RADIUS: f64 = 1000.0;
+/// …and, by a wall or a crowd, a spot round it is looked for no farther than this.
+const STANDING_SEARCH_RANGE: f64 = 580.0;
+/// One on the move is circled at most this far, inside the range, so it doesn't leave it at the
+/// edge and the attack stop and start.
+const MOVING_RANGE: f64 = 560.0;
 /// An NPC that went for us counts as provoked this long (Passive).
 const PROVOKED: Ms = 30_000;
 /// The current target gets a bonus when locked or this near.
@@ -1406,7 +1415,9 @@ impl NpcKiller {
         )
     }
 
-    /// The radius it circles at.
+    /// The radius it circles at: within laser range for one standing still (see
+    /// [`fight_radius`]), a little inside it for one on the move, so it doesn't leave the range
+    /// at the edge and the attack stop.
     fn effective_radius(
         &self,
         world: &World,
@@ -1415,6 +1426,8 @@ impl NpcKiller {
         radius: f64,
         now: Ms,
     ) -> f64 {
+        let moving = npc.motion.moving(now);
+        let radius = fight_radius(moving, radius);
         if radius > 650.0 {
             return radius;
         }
@@ -1428,10 +1441,10 @@ impl NpcKiller {
         let attacking = world.attacking == Some(npc.user_id);
         if !attacking || now < world.out_of_range_until {
             r.min(550.0)
-        } else if !npc.motion.moving(now) || low {
-            r.min(600.0)
+        } else if !moving {
+            r.min(LASER_RANGE)
         } else {
-            r
+            r.min(MOVING_RANGE)
         }
     }
 
@@ -1495,8 +1508,19 @@ impl NpcKiller {
                 || p.1 > f64::from(size.1) - 300.0
         };
         if near_edge(p) || big(p) < -200.0 || !open(areas, p, size) {
+            // By a wall or a crowd: a spot further out, but round one standing still not past
+            // the laser range (its shots missed from there).
+            let cap = if !npc.motion.moving(now) && r <= LASER_RANGE {
+                STANDING_SEARCH_RANGE
+            } else {
+                f64::MAX
+            };
+            let mut rings = [big_r, big_r + 150.0, big_r + 300.0]
+                .map(|ring| ring.min(cap))
+                .to_vec();
+            rings.dedup();
             let mut best: Option<(f64, (f64, f64), f64)> = None;
-            for ring in [big_r, big_r + 150.0, big_r + 300.0] {
+            for ring in rings {
                 for k in 1..=12 {
                     for side in [1.0, -1.0] {
                         let b = a + side * 0.26 * f64::from(k);
@@ -1532,7 +1556,8 @@ impl NpcKiller {
         orders.move_to = Some((p.0.round() as i32, p.1.round() as i32));
     }
 
-    /// Keeping at range without circling (the No circle flag).
+    /// Keeping at range without circling (the No circle flag): within laser range round one
+    /// standing still, a little inside it round one on the move (see [`fight_radius`]).
     #[allow(clippy::too_many_arguments)]
     fn hold(
         &mut self,
@@ -1545,6 +1570,11 @@ impl NpcKiller {
         orders: &mut Orders,
     ) {
         let Some(hero) = &world.hero else { return };
+        let moving = npc.motion.moving(now);
+        let mut r = fight_radius(moving, r);
+        if moving && r <= 650.0 {
+            r = r.min(MOVING_RANGE);
+        }
         let size = world.size();
         let here = f(hero.motion.at(now));
         let n = f(npc.motion.at(now + 250));
@@ -1801,6 +1831,17 @@ fn free(world: &World, ship: &Ship, now: Ms) -> bool {
 fn attacked_by_other(world: &World, ship: &Ship, now: Ms) -> bool {
     lock_owner(ship, now)
         .is_some_and(|owner| !ours(world, owner) && world.ships.get(&owner).is_some_and(|s| !s.npc))
+}
+
+/// The radius an NPC is fought at: within laser range when it stands still (shots from its
+/// row's radius past it missed, by a wall or in a crowd), unless the row has it far off on
+/// purpose; the row's radius when it moves.
+pub fn fight_radius(moving: bool, radius: f64) -> f64 {
+    if moving || radius >= FAR_RADIUS {
+        radius
+    } else {
+        radius.min(LASER_RANGE)
+    }
 }
 
 fn f((x, y): (i32, i32)) -> (f64, f64) {
@@ -2365,6 +2406,66 @@ mod tests {
             assert!(to.0 >= 300 && to.1 <= size.1 - 300, "{to:?} off the map");
             let away = distance(to, (-26, 12_183));
             assert!(away <= FIRE_RANGE - 150.0, "{to:?} {away} out of range");
+            at = to;
+        }
+    }
+
+    /// Standing still, an NPC is fought within laser range (from a row's 700, shots missed by a
+    /// wall or in a crowd), unless the row has it 1000 or more off; on the move, a little inside
+    /// it, so it doesn't leave the range at the edge.
+    #[test]
+    fn a_standing_npc_is_fought_within_laser_range_and_a_moving_one_inside_it() {
+        assert_eq!(fight_radius(false, 700.0), 600.0);
+        assert_eq!(fight_radius(false, 450.0), 450.0);
+        assert_eq!(fight_radius(false, 1000.0), 1000.0);
+        assert_eq!(fight_radius(true, 700.0), 700.0);
+
+        let (mut world, profile) = world();
+        world.attacking = Some(1);
+        let killer = NpcKiller::new(1);
+        let radius = |world: &World, r| {
+            let npc = &world.ships[&1];
+            killer.effective_radius(world, &profile, npc, r, 0)
+        };
+        assert_eq!(radius(&world, 700.0), 600.0);
+        assert_eq!(radius(&world, 1200.0), 1200.0);
+        // On the move.
+        world.ships.get_mut(&1).unwrap().motion = Motion {
+            from: (5600, 5000),
+            to: (9000, 5000),
+            start: 0,
+            duration: 10_000,
+        };
+        assert_eq!(radius(&world, 620.0), 560.0);
+        assert_eq!(radius(&world, 700.0), 700.0);
+    }
+
+    /// By the map's edge, a spot round an NPC standing still is looked for no farther than 580.
+    #[test]
+    fn by_a_wall_a_standing_npc_is_circled_within_laser_range() {
+        let (mut world, profile) = world();
+        spawn(
+            &mut world,
+            ShipCreateCommand {
+                userId: 9,
+                userName: "-=[ Streuner ]=-".into(),
+                npc: true,
+                x: 200,
+                y: 5000,
+                ..Default::default()
+            },
+        );
+        let npc = world.ships[&9].clone();
+        let mut killer = NpcKiller::new(1);
+        // Right on it: the circle pushed out past the range.
+        let mut at = (400, 5000);
+        for t in 0..20u64 {
+            world.hero.as_mut().unwrap().motion = Motion::still(at.0, at.1);
+            let mut orders = Orders::default();
+            killer.orbit(&world, &profile, &[], &npc, 560.0, t * 300, &mut orders);
+            let to = orders.move_to.unwrap();
+            let away = distance(to, (200, 5000));
+            assert!(away <= STANDING_SEARCH_RANGE + 1.0, "{to:?} {away}");
             at = to;
         }
     }
