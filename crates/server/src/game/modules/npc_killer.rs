@@ -111,10 +111,11 @@ const LEAVE_MARGIN: f64 = 1000.0;
 const LASER_KIND: &str = "ammunition_laser_";
 const ROCKET_KIND: &str = "ammunition_rocket_";
 const LAUNCHER_KIND: &str = "ammunition_rocketlauncher_";
+const PARTICLE_KIND: &str = "ammunition_slug_";
 
 /// An ammo id's kind (`ammunition_rocketlauncher_` before `ammunition_rocket_`).
 fn item_kind(id: &str) -> &'static str {
-    [LAUNCHER_KIND, ROCKET_KIND, LASER_KIND]
+    [LAUNCHER_KIND, ROCKET_KIND, LASER_KIND, PARTICLE_KIND]
         .into_iter()
         .find(|kind| id.starts_with(kind))
         .unwrap_or("")
@@ -1288,9 +1289,9 @@ impl NpcKiller {
         let particle = row.particle.clone().or_else(|| settings.particle.clone());
         // Ammo Rules over all that, kind by kind.
         let rules = &profile.behaviours.ammo_rules;
-        let ruled = |kind: &str, picked: String| {
+        let rule = |kind: &str| -> Option<String> {
             if !rules.enabled {
-                return picked;
+                return None;
             }
             let near = (world.hero.as_ref()).is_some_and(|h| {
                 rules.max_target_distance == 0
@@ -1316,11 +1317,11 @@ impl NpcKiller {
                         })
                 })
                 .cloned()
-                .unwrap_or(picked)
         };
-        let laser = ruled(LASER_KIND, laser);
-        let rocket = ruled(ROCKET_KIND, rocket);
-        let launcher = ruled(LAUNCHER_KIND, launcher);
+        let laser = rule(LASER_KIND).unwrap_or(laser);
+        let rocket = rule(ROCKET_KIND).unwrap_or(rocket);
+        let launcher = rule(LAUNCHER_KIND).unwrap_or(launcher);
+        let particle = rule(PARTICLE_KIND).or(particle);
         for item in [Some(laser), Some(rocket), Some(launcher), particle]
             .into_iter()
             .flatten()
@@ -2630,6 +2631,38 @@ mod tests {
             lasers(&mut killer, &world, &profile, 0),
             ["ammunition_laser_ucb-100"]
         );
+    }
+
+    #[test]
+    fn ammo_rules_load_a_particle_slug_aurum_too() {
+        use crate::api::AmmoRule;
+        let (mut world, mut profile) = world();
+        for id in ["ammunition_slug_ths-d01", "ammunition_slug_aus-d01"] {
+            world.menu.insert(
+                id.into(),
+                crate::game::world::MenuItem {
+                    available: true,
+                    count: 100,
+                    ..Default::default()
+                },
+            );
+        }
+        profile.npc_killer.particle = Some("ammunition_slug_ths-d01".into());
+        let slugs = |world: &World, profile: &Profile| {
+            let mut orders = Orders::default();
+            NpcKiller::new(1).tick(world, profile, 0, &mut orders);
+            (orders.use_items.into_iter())
+                .filter(|i| i.contains("slug"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(slugs(&world, &profile), ["ammunition_slug_ths-d01"]);
+        profile.behaviours.ammo_rules.enabled = true;
+        profile.behaviours.ammo_rules.rules.push(AmmoRule {
+            enabled: true,
+            items: vec!["ammunition_slug_aus-d01".into()],
+            ..AmmoRule::default()
+        });
+        assert_eq!(slugs(&world, &profile), ["ammunition_slug_aus-d01"]);
     }
 
     #[test]

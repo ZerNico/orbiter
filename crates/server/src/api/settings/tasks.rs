@@ -253,8 +253,37 @@ pub struct AutoBuySettings {
     /// "Luminaflux: buy full daily limit": an item with a daily limit bought up to it, whatever
     /// the account has.
     pub buy_full_daily_limit: bool,
-    /// Its item table.
+    /// "Galaxy Coupon (Fiesta): buy daily limit": the coupon row bought (it is on exactly while
+    /// this is).
+    pub buy_galaxy_coupons: bool,
+    /// Its item table: the saved rows, then any default row they lack.
+    #[serde(with = "default_rows")]
+    #[ts(as = "Vec<AutoBuyItem>")]
     pub items: Vec<AutoBuyItem>,
+}
+
+/// The Galaxy Coupon, which Fiesta's gate costs.
+pub const GALAXY_COUPON: &str = "resource_collectable_galaxy-coupon";
+
+/// Auto Buy Items' table as saved, read back with each default row whose item it lacks (one
+/// added since) at the end.
+mod default_rows {
+    use super::AutoBuyItem;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<S: Serializer>(rows: &[AutoBuyItem], s: S) -> Result<S::Ok, S::Error> {
+        rows.serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<AutoBuyItem>, D::Error> {
+        let mut rows = Vec::<AutoBuyItem>::deserialize(d)?;
+        for row in AutoBuyItem::defaults() {
+            if !rows.iter().any(|r| r.loot == row.loot) {
+                rows.push(row);
+            }
+        }
+        Ok(rows)
+    }
 }
 
 impl Default for AutoBuySettings {
@@ -263,6 +292,7 @@ impl Default for AutoBuySettings {
             enabled: false,
             check_every_min: 5,
             buy_full_daily_limit: true,
+            buy_galaxy_coupons: false,
             items: AutoBuyItem::defaults(),
         }
     }
@@ -336,8 +366,14 @@ impl AutoBuyItem {
         for (name, loot, min, buy) in BAR {
             row(name, loot, min, buy);
         }
-        for kind in ["ths", "cos", "els"] {
-            for grade in ["b03", "c02", "d01"] {
+        for kind in ["ths", "cos", "els", "aus"] {
+            // The shop sells aurum slugs from C02 down.
+            let grades: &[&str] = if kind == "aus" {
+                &["c02", "d01"]
+            } else {
+                &["b03", "c02", "d01"]
+            };
+            for grade in grades {
                 let loot = format!("ammunition_slug_{kind}-{grade}");
                 let name = format!("A: {}-{}", kind.to_uppercase(), grade.to_uppercase());
                 row(&name, &loot, 200, 500);
@@ -361,6 +397,8 @@ impl AutoBuyItem {
         ] {
             row(&format!("R: Echo Key ({quality})"), loot, 1_000_000, 1);
         }
+        // The day's coupons: below its stock always, bought while the daily limit lasts.
+        row("R: Galaxy Coupon (Fiesta)", GALAXY_COUPON, 1_000_000, 5);
         // The CPU row comes last, after the rows by loot id. The CL04K is
         // `equipment_extra_cpu_cl04k`; the shop sells it as `-xs`.
         row("C: CL04K", "equipment_extra_cpu_cl04k-xs", 5, 10);

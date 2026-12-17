@@ -1,16 +1,17 @@
 //! Auto Buy Items: every Check every minutes each row ticked whose item
 //! the account has less of than its Min Stock is bought, Buy Amount at once (no more than its
-//! limit has left), one at a time. With "Luminaflux: buy full daily limit" an item with a daily
+//! limit has left), one at a time. The Galaxy Coupon row is ticked by "Galaxy Coupon (Fiesta):
+//! buy daily limit" alone. With "Luminaflux: buy full daily limit" an item with a daily
 //! limit left is bought whatever the account has, each 2 s, until the limit's spent; otherwise
 //! an item bought isn't bought again for 15 s. Its tab is listed again when stale, or older than
 //! its last purchase, for the limit left.
 //!
-//! What the account has: the P.E.T.'s fuel, the Echo keys held, else the item bar's count
-//! or the inventory's; not known until the server said. An item whose count stays the same
+//! What the account has: the P.E.T.'s fuel, the Echo keys held, the Galaxy Coupons Fiesta's
+//! window shows, else the item bar's count or the inventory's; not known until the server said. An item whose count stays the same
 //! through [`STUCK_BUYS`] buys in a row isn't bought again until it changes: its count isn't
 //! read, and buying on would spend credits in a loop.
 
-use crate::api::{AutoBuyItem, Profile};
+use crate::api::{AutoBuyItem, AutoBuySettings, GALAXY_COUPON, Profile};
 use crate::game::bot::Orders;
 use crate::game::modules::dse::GRADES;
 use crate::game::said::Said;
@@ -56,10 +57,24 @@ pub fn have(world: &World, loot: &str) -> Option<i64> {
             .or((!world.booty_keys.is_empty()).then_some(0))
             .map(i64::from);
     }
+    if loot == GALAXY_COUPON
+        && let Some(window) = &world.fiesta
+    {
+        return Some(window.coupons.into());
+    }
     if let Some(item) = world.menu.get(loot) {
         return Some(item.count);
     }
     (!world.inventory.is_empty()).then(|| world.amount(loot))
+}
+
+/// A row on: ticked, the coupon row by its own checkbox.
+pub fn ticked(s: &AutoBuySettings, row: &AutoBuyItem) -> bool {
+    if row.loot == GALAXY_COUPON {
+        s.buy_galaxy_coupons
+    } else {
+        row.enabled
+    }
 }
 
 impl AutoBuy {
@@ -78,7 +93,7 @@ impl AutoBuy {
         if world.menu.len() < BAR_ITEMS {
             return self.said.say(TASK, "No hero items available");
         }
-        let rows: Vec<&AutoBuyItem> = s.items.iter().filter(|r| r.enabled).collect();
+        let rows: Vec<&AutoBuyItem> = s.items.iter().filter(|r| ticked(s, r)).collect();
         // Each row's tab listed fresh, for its limit left.
         for row in &rows {
             let tab = (world.shop.find(&row.loot).map(|(tab, _)| tab)).or(likely_tab(&row.loot));
@@ -352,9 +367,44 @@ mod tests {
     }
 
     #[test]
+    fn the_day_s_galaxy_coupons_by_their_own_checkbox() {
+        let (mut task, mut shop) = (AutoBuy::default(), Shop::default());
+        // Ticking the row does nothing; the checkbox does.
+        let mut profile = profile(&[GALAXY_COUPON], true);
+        let mut world = world(0);
+        world.fiesta = Some(crate::game::world::FiestaWindow {
+            coupons: 3,
+            ..Default::default()
+        });
+        assert_eq!(have(&world, GALAXY_COUPON), Some(3));
+        list(&mut world, "extras", &[(GALAXY_COUPON, 5, 5)], 0);
+        assert_eq!(tick(&mut task, &world, &profile, &mut shop, 1000), vec![]);
+        profile.tasks.auto_buy.buy_galaxy_coupons = true;
+        let orders = tick(&mut task, &world, &profile, &mut shop, 400_000);
+        assert!(
+            orders.contains(&buy(GALAXY_COUPON, "extras", 5)),
+            "{orders:?}"
+        );
+    }
+
+    #[test]
+    fn a_saved_table_gets_the_rows_added_since() {
+        let row = serde_json::json!({
+            "loot": LCB, "name": "L: LCB_10", "enabled": true, "minStock": 1, "buyAmount": 2
+        });
+        let json = serde_json::json!({ "items": [row] });
+        let s: AutoBuySettings = serde_json::from_value(json).unwrap();
+        assert_eq!(s.items.len(), AutoBuyItem::defaults().len());
+        assert!(s.items[0].enabled && s.items[0].min_stock == 1);
+        assert!(s.items.iter().any(|r| r.loot == "ammunition_slug_aus-d01"));
+        assert!(s.items.iter().any(|r| r.loot == GALAXY_COUPON));
+        assert!(!s.buy_galaxy_coupons);
+    }
+
+    #[test]
     fn the_default_rows() {
         let rows = AutoBuyItem::defaults();
-        assert_eq!(rows.len(), 49);
+        assert_eq!(rows.len(), 52);
         assert!(rows.iter().all(|r| !r.enabled));
         assert_eq!(rows[0].name, "L: LCB_10");
         assert_eq!(rows.last().map(|r| r.name.as_str()), Some("C: CL04K"));

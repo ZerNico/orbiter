@@ -1,8 +1,8 @@
 {
   "format": 1,
-  "dim": 225,
+  "dim": 232,
   "hidden": 256,
-  "heads": [7, 4, 11, 2, 7, 4, 4],
+  "heads": [7, 4, 15, 2, 7, 4, 4],
   "head_names": ["stance", "target", "item", "config", "formation", "ammo", "fire"],
   "choices": [
     ["fight_orbit", "kite_450", "kite_650", "kite_800", "run_portal", "run_away", "logout"],
@@ -18,7 +18,11 @@
       "leech",
       "ability",
       "mobility_ability",
-      "pet_hp_link"
+      "pet_hp_link",
+      "rocket_ric3",
+      "rocket_k300m",
+      "rocket_sp100x",
+      "rocket_sr5"
     ],
     ["cfg1", "cfg2"],
     ["dynamic", "pincer", "drill", "moth", "crab", "diamond", "heart"],
@@ -250,13 +254,55 @@
     "e4_reaction",
     "e4_aggression",
     "e4_offense_ability",
-    "e4_mobility_ability"
+    "e4_mobility_ability",
+    "style_mixed",
+    "style_flee",
+    "style_fight",
+    "rocket_ric3_ready",
+    "rocket_k300m_ready",
+    "rocket_sp100x_ready",
+    "rocket_sr5_ready"
   ],
   "obs_clip": 5.0,
   "activation": "tanh",
-  "floats": 134121,
+  "floats": 136955,
   "layout": "mean[dim] std[dim] W1[hidden][dim] b1 W2[hidden][hidden] b2 W3[sum(heads)][hidden] b3, float32 LE",
-  "source": "pvp-sim/runs/lg-v4-2026-12-07/final-def.pt",
-  "update": 3975,
-  "sha256": "3813868088c346c64259970fac00ea0a265afb370e9e387b70eda7eda548c19f"
+  "source": "pvp-sim/runs/lg-v7-2026-12-12/final-def.pt",
+  "update": 3848,
+  "sha256": "d9f55d1466c9ff0a3094250c385e14b763682f3c2d6d7eb573c5bf4d71fa8ef0",
+  "obs_version": 3,
+  "model_version": 6,
+  "style_onehot": {
+    "mixed": 225,
+    "flee": 226,
+    "fight": 227
+  },
+  "rocket_ready_features": {
+    "ric3": 228,
+    "k300m": 229,
+    "sp100x": 230,
+    "sr5": 231
+  },
+  "item_order": [
+    "none",
+    "ish",
+    "emp",
+    "smb",
+    "slow_mine",
+    "damage_mine",
+    "cloak",
+    "leech",
+    "ability",
+    "mobility_ability",
+    "pet_hp_link",
+    "rocket_ric3",
+    "rocket_k300m",
+    "rocket_sp100x",
+    "rocket_sr5"
+  ],
+  "style_stance_mask": {
+    "mixed": "all",
+    "flee": "stance >= 4 (run_portal, run_away, logout)",
+    "fight": "stance <= 3"
+  }
 }

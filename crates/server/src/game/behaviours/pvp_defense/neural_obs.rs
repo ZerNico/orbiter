@@ -1,6 +1,7 @@
-//! The neural defender's observation: 225 numbers from a [`Picture`] of the fight (the hero,
-//! its items and place, up to five enemies nearest first) and a [`Tracker`] of what came before
-//! (damage rates, enemies' reaction times and aggression, the last stance). Missing values are
+//! The neural defender's observation: 232 numbers from a [`Picture`] of the fight (the hero,
+//! its items and place, up to five enemies nearest first, the defense style, the special rockets
+//! ready) and a [`Tracker`] of what came before (damage rates, enemies' reaction times and
+//! aggression, the last stance). Missing values are
 //! NaN (the network reads them as the mean), infinite ones 0; the network clips the rest.
 //!
 //! Also the masks the picture puts on the heads: no logout, no running away from nobody, no
@@ -9,8 +10,9 @@
 use std::collections::BTreeMap;
 
 use super::neural::{HEADS, ITEM, OUT, STANCE, offset};
+use crate::api::DefenseStyle;
 
-pub const DIM: usize = 225;
+pub const DIM: usize = 232;
 /// Enemies described, nearest first.
 pub const MAX_ENEMIES: usize = 5;
 /// An enemy within this is "in lock range" for its reaction time.
@@ -149,10 +151,24 @@ pub const ENEMY: [&str; 26] = [
     "mobility_ability",
 ];
 
+/// The features after the enemies, in order: the defense style, then each special rocket the
+/// item head can fire (R-IC3, K-300M, SP-100X, SR-5) ready.
+pub const TAIL: [&str; 7] = [
+    "style_mixed",
+    "style_flee",
+    "style_fight",
+    "rocket_ric3_ready",
+    "rocket_k300m_ready",
+    "rocket_sp100x_ready",
+    "rocket_sr5_ready",
+];
+
 /// Feature `i`'s name, as the meta file lists them.
 pub fn feature(i: usize) -> String {
+    let enemies = GLOBAL.len() + MAX_ENEMIES * ENEMY.len();
     match i.checked_sub(GLOBAL.len()) {
         None => GLOBAL[i].to_owned(),
+        Some(_) if i >= enemies => TAIL[i - enemies].to_owned(),
         Some(e) => format!("e{}_{}", e / ENEMY.len(), ENEMY[e % ENEMY.len()]),
     }
 }
@@ -344,6 +360,10 @@ pub struct Picture {
     pub mate_dist: f64,
     /// The attackers, nearest first.
     pub enemies: Vec<Enemy>,
+    /// The defense style the page sets.
+    pub style: DefenseStyle,
+    /// R-IC3, K-300M, SP-100X and SR-5: allowed, owned, ready and the attacker within its reach.
+    pub rocket_ready: [bool; 4],
 }
 
 impl Default for Picture {
@@ -417,6 +437,8 @@ impl Default for Picture {
             jump_allowed: true,
             mate_dist: na,
             enemies: Vec::new(),
+            style: DefenseStyle::Mixed,
+            rocket_ready: [false; 4],
         }
     }
 }
@@ -862,12 +884,23 @@ pub fn build(p: &Picture, tr: &Tracker) -> [f32; DIM] {
             o.put(name, v);
         }
     }
+    o.pre = String::new();
+    o.b("style_mixed", p.style == DefenseStyle::Mixed);
+    o.b("style_flee", p.style == DefenseStyle::Flee);
+    o.b("style_fight", p.style == DefenseStyle::Fight);
+    for (name, ready) in ["ric3", "k300m", "sp100x", "sr5"]
+        .iter()
+        .zip(p.rocket_ready)
+    {
+        o.b(&format!("rocket_{name}_ready"), ready);
+    }
     assert_eq!(o.n, DIM, "observation has {} features, want {DIM}", o.n);
     o.v
 }
 
 /// The picture's masks on the heads: logout never, running away only from someone; items only
-/// when owned and ready (a cloak when not cloaked, Energy Leech when off).
+/// when owned and ready (a cloak when not cloaked, Energy Leech when off, a special rocket when
+/// ready for the attacker).
 pub fn mask(p: &Picture) -> [bool; OUT] {
     let mut m = [true; OUT];
     let stance = offset(STANCE);
@@ -886,6 +919,10 @@ pub fn mask(p: &Picture) -> [bool; OUT] {
         p.ability_ready,
         p.mobility_ready,
         ready(p.has_hp_link, p.hp_link_cd),
+        p.rocket_ready[0],
+        p.rocket_ready[1],
+        p.rocket_ready[2],
+        p.rocket_ready[3],
     ];
     debug_assert_eq!(items.len(), HEADS[ITEM]);
     m[offset(ITEM)..offset(ITEM) + items.len()].copy_from_slice(&items);
@@ -901,11 +938,13 @@ mod tests {
     }
 
     #[test]
-    fn names_the_225_features_in_the_meta_files_order() {
-        assert_eq!(GLOBAL.len() + MAX_ENEMIES * ENEMY.len(), DIM);
+    fn names_the_232_features_in_the_meta_files_order() {
+        assert_eq!(GLOBAL.len() + MAX_ENEMIES * ENEMY.len() + TAIL.len(), DIM);
         assert_eq!(feature(0), "hp_pct");
         assert_eq!(feature(95), "e0_present");
         assert_eq!(feature(224), "e4_mobility_ability");
+        assert_eq!(feature(225), "style_mixed");
+        assert_eq!(feature(231), "rocket_sr5_ready");
         // Every name the builder writes is checked against these as it goes (debug builds).
         build(&Picture::default(), &Tracker::default());
     }
@@ -1040,6 +1079,20 @@ mod tests {
         assert!(at(&o, "e0_offense_ability").is_nan());
         assert_eq!(at(&o, "e1_present"), 0.0);
         assert_eq!(at(&o, "e4_mobility_ability"), 0.0);
+        assert_eq!(at(&o, "style_mixed"), 1.0);
+        assert_eq!(at(&o, "style_fight"), 0.0);
+        assert_eq!(at(&o, "rocket_ric3_ready"), 0.0);
+        let o = build(
+            &Picture {
+                style: DefenseStyle::Fight,
+                rocket_ready: [false, true, false, false],
+                ..p
+            },
+            &tr,
+        );
+        assert_eq!(at(&o, "style_mixed"), 0.0);
+        assert_eq!(at(&o, "style_fight"), 1.0);
+        assert_eq!(at(&o, "rocket_k300m_ready"), 1.0);
     }
 
     #[test]
@@ -1085,6 +1138,9 @@ mod tests {
         let m = mask(&p);
         assert!(m[offset(ITEM) + 1]);
         assert!(!m[offset(ITEM) + 10], "HP-Link cooling down");
+        assert!(!m[offset(ITEM) + 11], "no R-IC3 ready");
+        p.rocket_ready[3] = true;
+        assert!(mask(&p)[offset(ITEM) + 14], "SR-5 ready");
         assert!(m[OUT - 1], "the fire head is never masked");
     }
 }

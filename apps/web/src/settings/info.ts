@@ -763,6 +763,8 @@ export const INFO = {
     "Fight only while the bot is paused, as an assistant for manual play, instead of alongside the running module. Exactly one of the two applies.",
   "behaviours.pvpDefense.style":
     "Flee: get away the best way from the first moment. Fight: fight back and never flee on its own. Mixed: fight, and flee when the fight is being lost",
+  "behaviours.pvpDefense.respondTo":
+    "PvP Defense never shoots players of an unticked group and flees when they hit you. Same company and friendlies, when ticked, are shot only while they keep hitting you: destroying one that stopped fighting costs honor",
   "behaviours.pvpDefense.postFightHoldS":
     "Seconds with no hostile player near before handing back to the farming module (0 = hand back at once). While holding: no config switch, no flying back toward NPCs, a hostile that hits or targets us resumes the same fight",
   "behaviours.pvpDefense.decisionMode":
@@ -791,7 +793,7 @@ export const INFO = {
   "behaviours.pvpDefense.launcherAmmo":
     "Best owned first: HSTRM-01, SAR-02, CBR, ECO-10, SAR-01. None ticked: the loaded ammo stays",
   "behaviours.pvpDefense.cannonAmmo":
-    "One attacker: corrosive first; two or more within 1000: thermal and electro first; highest tier owned first. None ticked: the loaded slug stays",
+    "One attacker: corrosive first; two or more within 1000: thermal and electro first; aurum (AUS) only when no other ticked slug is in stock; highest tier owned first. None ticked: the loaded slug stays",
   "behaviours.pvpDefense.useSab":
     "SAB-50 (CBO-100 first) while our shield is below half and the target still has a tenth of its shield. RSB goes first",
   "behaviours.pvpDefense.useFortify":

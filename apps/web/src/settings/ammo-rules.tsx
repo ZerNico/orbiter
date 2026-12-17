@@ -6,7 +6,7 @@ import type { AmmoRulesSettings } from "../generated/AmmoRulesSettings";
 import { ALWAYS, ConditionField } from "./condition";
 import { PickMany, RuleList } from "./rule-list";
 import { NumberField, type Setter } from "./fields";
-import { LASERS, LAUNCHERS, ROCKETS } from "./npc-killer";
+import { LASERS, LAUNCHERS, PARTICLES, ROCKETS } from "./npc-killer";
 import { itemName } from "../ui/names";
 import { withItem } from "../ui/list";
 
@@ -14,6 +14,7 @@ const KINDS = [
   ["Lasers", LASERS],
   ["Rockets", ROCKETS],
   ["Launcher", LAUNCHERS],
+  ["Particle", PARTICLES],
 ] as const;
 
 const NEW_RULE: AmmoRule = {

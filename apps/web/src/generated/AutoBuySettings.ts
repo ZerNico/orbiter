@@ -12,6 +12,11 @@ export type AutoBuySettings = { enabled: boolean, checkEveryMin: number,
  */
 buyFullDailyLimit: boolean, 
 /**
- * Its item table.
+ * "Galaxy Coupon (Fiesta): buy daily limit": the coupon row bought (it is on exactly while
+ * this is).
+ */
+buyGalaxyCoupons: boolean, 
+/**
+ * Its item table: the saved rows, then any default row they lack.
  */
 items: Array<AutoBuyItem>, };

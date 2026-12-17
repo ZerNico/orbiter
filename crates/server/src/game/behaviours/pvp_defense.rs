@@ -54,8 +54,8 @@ use crate::game::rng::Rng;
 use crate::game::world::{Hero, HeroHit, Ms, Ship, World, due, effect, secs};
 use formations::{SWITCH_GAIN, choose};
 use tactics::{
-    Cand, Gate, HoldStep, Refusal, Scorer, Threat, finish_off, flee_reason, hold_step, pick_gate,
-    prefer_base,
+    Cand, Gate, HoldStep, Refusal, Scorer, Threat, finish_off, flee_reason, group, hold_step,
+    pick_gate, prefer_base,
 };
 
 /// Between two activations.
@@ -222,12 +222,12 @@ const LAUNCHERS: [&str; 8] = [
     "ammunition_rocketlauncher_pir-100",
 ];
 /// Particle slugs, highest tier first: against one, corrosive first; two or more hostiles
-/// within 1000, thermal and electro first.
+/// within 1000, thermal and electro first; aurum only when none of the others is in stock.
 fn slugs(group: bool) -> Vec<String> {
     let kinds = if group {
-        ["ths", "els", "cos"]
+        ["ths", "els", "cos", "aus"]
     } else {
-        ["cos", "ths", "els"]
+        ["cos", "ths", "els", "aus"]
     };
     (kinds.iter())
         .flat_map(|k| ["a04", "b03", "c02", "d01"].map(|t| format!("ammunition_slug_{k}-{t}")))
@@ -338,6 +338,8 @@ pub struct PvpDefense {
     /// Deaths by attacker, and attackers ignored until then.
     deaths: BTreeMap<i32, u32>,
     ignored: BTreeMap<i32, Ms>,
+    /// When each player last hit the hero, kept 8 s.
+    hit_at: BTreeMap<i32, Ms>,
     seen_death: Option<Ms>,
     /// The last item, EMP, PLD-8, P.E.T. order.
     item_at: Option<Ms>,
@@ -395,22 +397,6 @@ pub struct PvpDefense {
     rng: Rng,
     /// The neural defender's memory (Who decides in a fight: Neural).
     neural: neural_play::Neural,
-}
-
-/// An enemy player firing at the hero, the nearest, that isn't ignored.
-fn attacker(world: &World, hero: &Hero, ignored: &BTreeMap<i32, Ms>, now: Ms) -> Option<i32> {
-    let here = hero.motion.at(now);
-    (world.ships.values())
-        .filter(|s| enemy(s, hero, ignored, now) && s.fires_at(hero.user_id))
-        .nearest(here, |s| s.motion.at(now))
-        .map(|s| s.user_id)
-}
-
-/// An enemy player not ignored.
-fn enemy(s: &Ship, hero: &Hero, ignored: &BTreeMap<i32, Ms>, now: Ms) -> bool {
-    !s.npc
-        && s.kind(hero.faction) == ShipKind::Enemy
-        && ignored.get(&s.user_id).is_none_or(|&until| now >= until)
 }
 
 /// Any player targets the hero.
@@ -651,14 +637,77 @@ impl PvpDefense {
         fresh
     }
 
-    /// The newest hit on the hero by an enemy player, lately.
-    fn hit_by_enemy(&self, world: &World, hero: &Hero, hits: &[HeroHit], now: Ms) -> Option<i32> {
+    /// How long ago `id` last hit the hero, if within the last 8 s.
+    fn hit_ago(&self, id: i32, now: Ms) -> Option<Ms> {
+        self.hit_at.get(&id).map(|&at| now.saturating_sub(at))
+    }
+
+    /// A player PvP Defense takes on (Respond to attacks from, or it hit us lately), not
+    /// ignored.
+    fn hostile(&self, ship: &Ship, hero: &Hero, s: &PvpDefenseSettings, now: Ms) -> bool {
+        !ship.npc
+            && ship.user_id != hero.user_id
+            && (self.ignored.get(&ship.user_id)).is_none_or(|&until| now >= until)
+            && tactics::hostile(group(ship, hero), s, self.hit_ago(ship.user_id, now))
+    }
+
+    /// A player PvP Defense may shoot: its group ticked in Respond to attacks from, and our
+    /// company or a friend only while it keeps hitting us.
+    fn may_shoot(&self, ship: &Ship, hero: &Hero, s: &PvpDefenseSettings, now: Ms) -> bool {
+        tactics::may_shoot(group(ship, hero), s, self.hit_ago(ship.user_id, now))
+    }
+
+    /// A hostile player firing at the hero, the nearest.
+    fn first_attacker(
+        &self,
+        world: &World,
+        hero: &Hero,
+        s: &PvpDefenseSettings,
+        now: Ms,
+    ) -> Option<i32> {
+        let here = hero.motion.at(now);
+        (world.ships.values())
+            .filter(|o| self.hostile(o, hero, s, now) && o.fires_at(hero.user_id))
+            .nearest(here, |o| o.motion.at(now))
+            .map(|o| o.user_id)
+    }
+
+    /// The newest hit on the hero by a hostile player, lately.
+    fn hit_by_enemy(
+        &self,
+        world: &World,
+        hero: &Hero,
+        s: &PvpDefenseSettings,
+        hits: &[HeroHit],
+        now: Ms,
+    ) -> Option<i32> {
         (hits.iter().rev())
             .filter(|h| h.victim == hero.user_id && now.saturating_sub(h.at) <= HURT)
-            .find(|h| {
-                (world.ships.get(&h.attacker)).is_some_and(|s| enemy(s, hero, &self.ignored, now))
-            })
+            .find(|h| (world.ships.get(&h.attacker)).is_some_and(|o| self.hostile(o, hero, s, now)))
             .map(|h| h.attacker)
+    }
+
+    /// The attacker may not be shot: the nearest one that may becomes the attacker; with none,
+    /// `true`: only running is left.
+    fn run_only(&mut self, world: &World, hero: &Hero, s: &PvpDefenseSettings, now: Ms) -> bool {
+        let Some(ship) = self.attacker.and_then(|id| world.ships.get(&id)) else {
+            return false;
+        };
+        if self.may_shoot(ship, hero, s, now) {
+            return false;
+        }
+        let here = hero.motion.at(now);
+        let other = (self.targets(world, hero, s, now))
+            .nearest(here, |o| o.motion.at(now))
+            .map(|o| o.user_id);
+        match other {
+            Some(id) => {
+                tracing::info!("pvp defense: may not shoot {}, shooting {id}", ship.user_id);
+                (self.attacker, self.retarget_at) = (Some(id), now);
+                false
+            }
+            None => true,
+        }
     }
 
     /// Our laser hits learned as the flown config's volley (a hit over the ammo's multiplier),
@@ -813,6 +862,11 @@ impl PvpDefense {
         self.hp.note(hero.hitpoints, now);
         self.shield.note(hero.shield.into(), now);
         self.ignored.retain(|_, until| now < *until);
+        for h in hits.iter().filter(|h| h.victim == hero.user_id) {
+            self.hit_at.insert(h.attacker, h.at);
+        }
+        self.hit_at
+            .retain(|_, at| now.saturating_sub(*at) < tactics::HONOR_SAFE);
         self.learn_volleys(world, hero, &hits);
         self.note_config(world, hero, now);
         self.note_mines(world, now);
@@ -820,8 +874,8 @@ impl PvpDefense {
             return true;
         }
         if self.attacker.is_none() {
-            let Some(id) = (attacker(world, hero, &self.ignored, now))
-                .or_else(|| self.hit_by_enemy(world, hero, &hits, now))
+            let Some(id) = (self.first_attacker(world, hero, s, now))
+                .or_else(|| self.hit_by_enemy(world, hero, s, &hits, now))
                 .filter(|_| due(self.activated_at, ACTIVATION_COOLDOWN, now))
             else {
                 return false;
@@ -846,10 +900,13 @@ impl PvpDefense {
         {
             return self.neural_tick(&model, world, profile, hero, &hits, now, orders);
         }
+        let run_only = self.run_only(world, hero, s, now);
         let hp = hero.hull_share();
         let low = hp <= fraction(s.flee_hp_percent);
-        let finishing =
-            s.style != DefenseStyle::Flee && !low && self.finishing(world, hero, s, now);
+        let finishing = s.style != DefenseStyle::Flee
+            && !low
+            && !run_only
+            && self.finishing(world, hero, s, now);
         if finishing && let Some(flee) = self.flee.take() {
             tracing::info!(
                 "pvp defense: finishing off instead of fleeing ({})",
@@ -858,6 +915,10 @@ impl PvpDefense {
         }
         if self.flee.is_some() {
             return self.fleeing(world, profile, hero, now, orders);
+        }
+        if run_only {
+            let why = "an attacker it may not shoot".into();
+            return self.start_flee(world, profile, hero, why, now, orders);
         }
         if s.style != DefenseStyle::Fight && low {
             return self.start_flee(world, profile, hero, "hp low".into(), now, orders);
@@ -896,7 +957,8 @@ impl PvpDefense {
         s.hold_fire_on_redirect && world.has_effect(id, ShipEffect::DisruptorRedirect)
     }
 
-    /// The attackers we may shoot: enemies within 2000 that hit or target us, none redirecting.
+    /// The attackers we may shoot (Respond to attacks from) within 2000 that hit or target us,
+    /// none redirecting.
     fn targets<'a>(
         &'a self,
         world: &'a World,
@@ -905,7 +967,7 @@ impl PvpDefense {
         now: Ms,
     ) -> impl Iterator<Item = &'a Ship> + 'a {
         (self.attackers(world, hero, TARGET_RANGE, now)).filter(move |ship| {
-            ship.kind(hero.faction) == ShipKind::Enemy && !Self::redirecting(world, s, ship.user_id)
+            self.may_shoot(ship, hero, s, now) && !Self::redirecting(world, s, ship.user_id)
         })
     }
 
@@ -969,7 +1031,9 @@ impl PvpDefense {
                     .or(kept)
             }
         };
-        let pick = pick.or_else(|| attacker(world, hero, &self.ignored, now));
+        let pick = pick
+            .or_else(|| self.first_attacker(world, hero, s, now))
+            .filter(|id| (world.ships.get(id)).is_some_and(|o| self.may_shoot(o, hero, s, now)));
         if let Some(id) = pick.filter(|&id| Some(id) != self.attacker) {
             let name = world.ships.get(&id).map_or("", |s| s.name.as_str());
             tracing::info!("pvp defense: shooting {name} ({id})");
@@ -1769,7 +1833,7 @@ impl PvpDefense {
         }
         let here = hero.motion.at(now);
         self.hostile_near = (world.ships.values()).any(|o| {
-            enemy(o, hero, &self.ignored, now) && distance(here, o.motion.at(now)) <= TARGET_RANGE
+            self.hostile(o, hero, s, now) && distance(here, o.motion.at(now)) <= TARGET_RANGE
         });
         if self.mine_at.is_none_or(|at| now > at + MINE_GAP) {
             if let Some(mine) = flee_mine(world, s) {
@@ -1881,17 +1945,18 @@ impl PvpDefense {
             return false;
         };
         let (since, mut quiet_since) = (hold.since, hold.quiet_since);
-        let (here, ignored) = (hero.motion.at(now), &self.ignored);
+        let here = hero.motion.at(now);
+        let this = &*self;
         let hostile = |range: f64| {
             (world.ships.values()).filter(move |ship| {
-                enemy(ship, hero, ignored, now) && distance(here, ship.motion.at(now)) <= range
+                this.hostile(ship, hero, s, now) && distance(here, ship.motion.at(now)) <= range
             })
         };
         let near = hostile(HOLD_CLEAR).next().is_some();
         if near {
             quiet_since = now;
         }
-        let back = self.hit_by_enemy(world, hero, hits, now).or_else(|| {
+        let back = self.hit_by_enemy(world, hero, s, hits, now).or_else(|| {
             (now >= since + HOLD_MIN)
                 .then(|| {
                     hostile(HOLD_REENGAGE)
@@ -1935,6 +2000,7 @@ impl PvpDefense {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::AttackerGroup;
     use crate::game::testing::world_with;
     use crate::game::world::MenuItem;
     use orbiter_protocol::AttackTypeModuleAttackType;
@@ -2005,6 +2071,41 @@ mod tests {
         hit(&mut world, 2, 1, 500, 0);
         assert!(d.tick(&world, &profile, 100, &mut Orders::default()));
         assert_eq!(d.attacker, Some(2));
+    }
+
+    #[test]
+    fn our_company_hitting_us_is_fled_from_unless_ticked_and_then_shot_only_while_it_hits() {
+        let mut world = world_with(&[(3, 1400, "ship_goliath", 1)]);
+        let mut profile = on();
+        let mut d = PvpDefense::default();
+        world.ships.get_mut(&3).unwrap().laser_target = Some(1);
+        hit(&mut world, 3, 1, 500, 0);
+        let mut orders = Orders::default();
+        assert!(d.tick(&world, &profile, 100, &mut orders));
+        assert_eq!(d.attacker, Some(3));
+        assert!(d.flee.is_some(), "never shot, fled from");
+        // Ticked: fought back while it keeps hitting.
+        profile.behaviours.pvp_defense.respond_to =
+            vec![AttackerGroup::EnemyCompany, AttackerGroup::SameCompany];
+        let mut d = PvpDefense::default();
+        assert!(d.tick(&world, &profile, 100, &mut Orders::default()));
+        assert!(d.flee.is_none());
+        // 8 s on with no hit: no longer one to shoot.
+        assert!(d.tick(&world, &profile, 8100, &mut Orders::default()));
+        assert!(d.flee.is_some());
+    }
+
+    #[test]
+    fn an_enemy_is_not_taken_on_with_enemies_unticked_until_it_hits() {
+        let mut world = world_with(&[(2, 1500, "ship_goliath", 2)]);
+        let mut profile = on();
+        profile.behaviours.pvp_defense.respond_to = vec![];
+        let mut d = PvpDefense::default();
+        world.ships.get_mut(&2).unwrap().laser_target = Some(1);
+        assert!(!d.tick(&world, &profile, 0, &mut Orders::default()));
+        hit(&mut world, 2, 1, 500, 100);
+        assert!(d.tick(&world, &profile, 200, &mut Orders::default()));
+        assert!(d.flee.is_some());
     }
 
     #[test]

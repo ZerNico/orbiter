@@ -1,7 +1,8 @@
 //! The neural defender at work (Who decides in a fight: Neural): every 0.5 s the network picks a
 //! stance (fight in orbit, kite at 450, 650 or 800, run through a portal, run away), a target
-//! choice, an item, a config, a formation, an ammo and a fire mode, under masks (what isn't
-//! owned or ready, no running in Fight style, no fighting in Flee style, no switch into a config
+//! choice, an item (a special rocket among them), a config, a formation, an ammo and a fire mode,
+//! under masks (what isn't owned or ready, no running in Fight style, no fighting in Flee style or
+//! against attackers it may not shoot, no switch into a config
 //! with no shield unless it wins the race); between decisions the same code moves, fires and
 //! flees as the rules do. Running stays at least 3 s, and a change between fighting and running
 //! needs two decisions in a row; finish off overrides a run; a run with no escape kites at 800.
@@ -15,7 +16,8 @@ use super::neural::{
 use super::neural_obs::{self, Enemy, MapKind, Picture, State, Tracker, frac};
 use super::tactics::threat;
 use super::{
-    CLOAKS, DDM, Flee, LEECH_LASERS, PvpDefense, SLM, SMB, first_allowed, flee_mine, flown, laser,
+    CLOAKS, DDM, Flee, K300M, LEECH_LASERS, PvpDefense, RIC3, SLM, SMB, SP100X, SR5, allowed,
+    first_allowed, flee_mine, flown, laser,
 };
 use crate::api::{
     DefenseStyle, EscapeMethod, Formation, FormationMode, Profile, PvpDefenseSettings, PvpTech,
@@ -61,7 +63,7 @@ const SAFE_RADIUS: f64 = 600.0;
 const LASER_RANGE: f64 = 600.0;
 
 /// The item head's items, by choice (none, the abilities and HP-Link have none).
-const NET_ITEMS: [Option<&str>; 8] = [
+const NET_ITEMS: [Option<&str>; 15] = [
     None,
     Some(ISH),
     Some(EMP),
@@ -70,7 +72,19 @@ const NET_ITEMS: [Option<&str>; 8] = [
     Some(DDM),
     Some(CLOAKS[3]),
     Some(LEECH),
+    None,
+    None,
+    None,
+    Some(RIC3),
+    Some(K300M),
+    Some(SP100X),
+    Some(SR5),
 ];
+/// The item head's special rockets (its last four choices) and the attacker's distance each
+/// needs.
+const NET_ROCKETS: [(&str, f64); 4] =
+    [(RIC3, 700.0), (K300M, 500.0), (SP100X, 525.0), (SR5, 525.0)];
+const FIRST_ROCKET: usize = 11;
 
 /// What a ship ability does in PvP.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -375,7 +389,7 @@ pub struct Neural {
     last_fight_stance: usize,
     prev_dist: f64,
     closing: bool,
-    backoff: [Ms; 11],
+    backoff: [Ms; HEADS[ITEM]],
     /// The players in this fight (the first attacker, and any that hit us).
     attackers: BTreeSet<i32>,
     last_hit: Option<Ms>,
@@ -741,6 +755,13 @@ impl PvpDefense {
             }
         }
         p.enemies = enemies;
+        p.style = s.style;
+        let foe = self.attacker.and_then(|id| world.ships.get(&id));
+        for (ready, (item, reach)) in p.rocket_ready.iter_mut().zip(NET_ROCKETS) {
+            *ready = allowed(&s.rockets, item)
+                && foe.is_some_and(|f| distance(here, f.motion.at(now)) <= reach)
+                && world.ready(item);
+        }
         p
     }
 
@@ -888,8 +909,9 @@ impl PvpDefense {
                 tracing::debug!("pvp defense: neural: config {to} masked ({why:?})");
             }
         }
-        if s.style != DefenseStyle::Mixed {
-            let flee = s.style == DefenseStyle::Flee;
+        let run_only = self.run_only(world, hero, s, now);
+        if s.style != DefenseStyle::Mixed || run_only {
+            let flee = run_only || s.style == DefenseStyle::Flee;
             for i in 0..HEADS[STANCE] {
                 if is_run(i) != flee {
                     mask[offset(STANCE) + i] = false;
@@ -897,8 +919,9 @@ impl PvpDefense {
             }
         }
         let mut act = model.act(&obs, &mask);
-        let finishing =
-            s.style != DefenseStyle::Flee && self.neural_finish_off(world, hero, s, &mut act, now);
+        let finishing = s.style != DefenseStyle::Flee
+            && !run_only
+            && self.neural_finish_off(world, hero, s, &mut act, now);
         if is_run(act[STANCE]) && self.escape(world, hero, None, now).is_none() {
             tracing::debug!("pvp defense: neural: no escape, kiting");
             act[STANCE] = 3;
@@ -1013,7 +1036,9 @@ impl PvpDefense {
             return Some(format!("{} -> none (fleeing)", CHOICES[ITEM][pick]));
         }
         let item: Option<String> = match choice {
-            1..=5 | 7 => NET_ITEMS[choice].map(str::to_owned),
+            1..=5 | 7 | FIRST_ROCKET.. => {
+                NET_ITEMS.get(choice).copied().flatten().map(str::to_owned)
+            }
             6 => CLOAKS
                 .iter()
                 .find(|c| world.ready(c))
