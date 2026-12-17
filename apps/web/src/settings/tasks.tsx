@@ -174,6 +174,10 @@ function AutoBuyBooster({
   );
 }
 
+const GALAXY_COUPON = "resource_collectable_galaxy-coupon";
+/** The coupon row is on exactly while its own checkbox is. */
+const coupon = (r: AutoBuyItem) => r.loot === GALAXY_COUPON;
+
 function AutoBuyItems({
   value: s,
   details,
@@ -193,6 +197,8 @@ function AutoBuyItems({
     set((now) => ({
       items: now.items.map((r) => (r.loot === loot ? { ...r, ...change } : r)),
     }));
+  const enable = (r: AutoBuyItem, enabled: boolean) =>
+    coupon(r) ? set({ buyGalaxyCoupons: enabled }) : setRow(r.loot, { enabled });
   return (
     <>
       <NumberField
@@ -207,6 +213,12 @@ function AutoBuyItems({
         onChange={(buyFullDailyLimit) => set({ buyFullDailyLimit })}
       >
         Luminaflux: buy full daily limit
+      </Checkbox>
+      <Checkbox
+        checked={s.buyGalaxyCoupons}
+        onChange={(buyGalaxyCoupons) => set({ buyGalaxyCoupons })}
+      >
+        Galaxy Coupon (Fiesta): buy daily limit
       </Checkbox>
       <div className="flex flex-col gap-2">
         <Search label="Search items" value={search} set={setSearch} />
@@ -237,8 +249,8 @@ function AutoBuyItems({
                   <td className="py-1 pr-2">
                     <BareCheckbox
                       label={`Buy ${r.name}`}
-                      checked={r.enabled}
-                      onChange={(enabled) => setRow(r.loot, { enabled })}
+                      checked={coupon(r) ? s.buyGalaxyCoupons : r.enabled}
+                      onChange={(enabled) => enable(r, enabled)}
                     />
                   </td>
                   <td className={`py-1 pr-2 text-muted tabular-nums ${wideOnly}`}>{owned}</td>
