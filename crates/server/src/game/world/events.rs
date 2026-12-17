@@ -541,17 +541,6 @@ impl TrinityWindow {
             .map(|(a, _)| *a)
     }
 
-    /// The attempts left once one more is taken: a free run if there's one, else a ticket.
-    pub fn left_after_entry(&self) -> i32 {
-        let free: i32 = self.open.iter().map(|(_, left)| (*left).max(0)).sum();
-        let tickets = self.tickets.max(0);
-        if self.free_attribute().is_some() {
-            (free - 1).max(0) + tickets
-        } else {
-            free + (tickets - 1).max(0)
-        }
-    }
-
     /// The attribute to enter: one with a free run, else with a ticket the first open;
     /// none: no attempt left.
     pub fn entry_attribute(&self) -> Option<i32> {
