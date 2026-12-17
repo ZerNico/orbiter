@@ -58,11 +58,12 @@ fn symbol(gate: &Gate) -> (char, Option<u32>) {
 }
 
 /// Its settings key, its name in the gate builder, its maps, and the design of the portal into
-/// it on the home map; its default priority.
+/// it on the home map; its default priority. α, β and γ go on to a second and third map (520–525,
+/// "Alpha 2", "Alpha 3"…), through portals from the first.
 static GATES: [Abg; 10] = [
-    abg("alpha", "alpha", &[51], 2, 100),
-    abg("beta", "beta", &[52], 3, 110),
-    abg("gamma", "gamma", &[53], 4, 120),
+    abg("alpha", "alpha", &[51, 520, 521], 2, 100),
+    abg("beta", "beta", &[52, 522, 523], 3, 110),
+    abg("gamma", "gamma", &[53, 524, 525], 4, 120),
     abg("delta", "delta", &[55], 5, 130),
     abg("epsilon", "epsilon", &[70], 53, 140),
     abg("zeta", "zeta", &[71, 72, 73], 54, 150),
@@ -463,6 +464,28 @@ mod tests {
         let mut orders = Orders::default();
         gate.tick(&world, &profile, 5000, &mut orders);
         assert!(orders.jump);
+    }
+
+    #[test]
+    fn the_second_and_third_maps_of_alpha_beta_and_gamma_are_their_gates() {
+        let profile = profile();
+        let gate = GalaxyGate::new(1);
+        for (map, key) in [
+            (520, "alpha"),
+            (521, "alpha"),
+            (522, "beta"),
+            (523, "beta"),
+            (524, "gamma"),
+            (525, "gamma"),
+        ] {
+            let world = world(map);
+            assert_eq!(gate_of(world.map_id).map(|g| g.gate.key), Some(key));
+            // In it: no travel out, revived there, fought as its gate.
+            assert_eq!(travel_target(&world, &profile), None);
+            assert!(gate.in_gate(&world));
+            assert!(gate.revive_in_gate(&world));
+            assert!(world.in_galaxy_gate());
+        }
     }
 
     #[test]
