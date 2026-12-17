@@ -9,9 +9,11 @@
 //!    empty), kept per account and hull;
 //! 3. CLEAR: replacing more than so many items, both configs emptied first;
 //! 4. APPLY: item moves between the inventory and the ship, its drones and P.E.T., the config
-//!    not active first (all removals, then all additions), then the active one row by row; each
-//!    move checked on the fit the server sends back; one refused three times is left out
-//!    (the rest fitted on), three silences and the run's given up;
+//!    not active first (all removals, then all additions), then the active one row by row, a
+//!    row's items in one move (a drone's removals one by one; a P.E.T. or drone list not taken
+//!    whole goes one item a move on its row); each move checked on the fit the server sends
+//!    back; one refused three times is left out (the rest fitted on), three silences and the
+//!    run's given up;
 //! 5. SAVE: with "Save the template to the server profile", the fit saved as the ship's server
 //!    profile, unless the ship doesn't wear the plan, a config is hollow or sparse;
 //! 6. a failure after the clear (or the load) loads the server's saved profile back, unless it
@@ -1600,9 +1602,10 @@ struct Step {
 
 /// The moves from the fit to the one wanted: the config not active first, all
 /// its removals (last row first) then all additions; the active one row by row, an item in
-/// another row taken off there first. The P.E.T. and drones one item a step; the extras' slot
-/// CPUs a step before the rest, as they open the slots. `cleared`: both configs emptied, nothing
-/// to take off.
+/// another row taken off there first. A row's items a step, but for a drone's removals, one item
+/// a step (a list not taken whole splits its row's, see [`single_file`]); the extras' slot CPUs a
+/// step before the rest, as they open the slots. `cleared`: both configs emptied, nothing to take
+/// off.
 fn steps(want: &Want, world: &World, eq: &Equipment, cleared: bool) -> Vec<Step> {
     let active = usize::try_from(eq.active - 1).unwrap_or(0).min(1);
     let current = |config: usize, on: On, row: &str| -> Vec<i64> {
@@ -1630,15 +1633,7 @@ fn steps(want: &Want, world: &World, eq: &Equipment, cleared: bool) -> Vec<Step>
                     items,
                 });
             }
-        } else if on == On::Ship {
-            out.push(Step {
-                config,
-                on,
-                row,
-                equip,
-                items,
-            });
-        } else {
+        } else if !equip && matches!(on, On::Drone(_)) {
             for item in items {
                 out.push(Step {
                     config,
@@ -1648,6 +1643,14 @@ fn steps(want: &Want, world: &World, eq: &Equipment, cleared: bool) -> Vec<Step>
                     items: vec![item],
                 });
             }
+        } else {
+            out.push(Step {
+                config,
+                on,
+                row,
+                equip,
+                items,
+            });
         }
     };
     for config in [1 - active, active] {
@@ -1699,6 +1702,31 @@ fn steps(want: &Want, world: &World, eq: &Equipment, cleared: bool) -> Vec<Step>
         }
     }
     out
+}
+
+/// A list of a P.E.T. or drone row not taken whole (refused, or not all of it there after):
+/// that row's steps left, this one's on, one item a step from now on. Whether it split any.
+fn single_file(run: &mut Run, step: &Step, why: &str) -> bool {
+    if step.on == On::Ship || step.items.len() < 2 {
+        return false;
+    }
+    let same = |s: &Step| (s.config, s.on, s.row) == (step.config, step.on, step.row);
+    let rest = run.steps.split_off(run.next);
+    for s in rest {
+        if same(&s) && s.items.len() > 1 {
+            (run.steps).extend(s.items.iter().map(|&id| Step {
+                items: vec![id],
+                ..s.clone()
+            }));
+        } else {
+            run.steps.push(s);
+        }
+    }
+    tracing::info!(
+        "auto loadout: {} list not taken whole ({why}): one item a move on this row from now on",
+        step.row
+    );
+    true
 }
 
 /// Whether a step shows in the fit.
@@ -2672,6 +2700,11 @@ impl AutoLoadout {
                  log in with the password"
                     .to_owned(),
             );
+        } else if let Some((_, false, why)) = verdict
+            && single_file(run, &step, why)
+        {
+            run.sent_at = None;
+            run.stage_at = now;
         } else if let Some((_, false, why)) = verdict {
             // A refused move is the game saying no to those items there (a module the hull
             // doesn't take, say): tried again, then left out, the rest fitted on.
@@ -2701,8 +2734,13 @@ impl AutoLoadout {
             && now >= t + VERDICT_GRACE
         {
             // Taken, but not there after a push since: no room for it (the server cut it).
-            run.short.push(format!("{:?} ({})", step.items, step.row));
-            next(run);
+            if single_file(run, &step, "not all of it fitted") {
+                run.sent_at = None;
+                run.stage_at = now;
+            } else {
+                run.short.push(format!("{:?} ({})", step.items, step.row));
+                next(run);
+            }
         } else if now >= at + SILENCE {
             run.strikes += 1;
             run.sent_at = None;
@@ -4746,10 +4784,71 @@ mod tests {
         assert_eq!(want[&(0, On::Pet, "gears")], vec![1, 3]);
         assert_eq!(want[&(0, On::Pet, "protocols")], vec![4, 5]);
         assert_eq!(short, vec!["2 empty (P.E.T. gears, config 1)"]);
-        // One move per item.
+        // A move per row, all its items in one.
         let s = steps(&want, &world, &eq, false);
-        assert_eq!(s.len(), 4);
-        assert!(s.iter().all(|s| s.on == On::Pet && s.items.len() == 1));
+        let rows: Vec<_> = s.iter().map(|s| (s.on, s.row, s.items.clone())).collect();
+        assert_eq!(
+            rows,
+            [
+                (On::Pet, "gears", vec![1, 3]),
+                (On::Pet, "protocols", vec![4, 5])
+            ]
+        );
+    }
+
+    #[test]
+    fn a_pet_or_drone_list_not_taken_whole_goes_one_item_a_move_on_its_row() {
+        let step = |on, row, items: &[i64]| Step {
+            config: 0,
+            on,
+            row,
+            equip: true,
+            items: items.to_vec(),
+        };
+        let gears = step(On::Pet, "gears", &[1, 2]);
+        let mut run = Run {
+            steps: vec![
+                step(On::Ship, "lasers", &[7, 8]),
+                gears.clone(),
+                step(On::Pet, "protocols", &[3, 4]),
+                step(On::Pet, "gears", &[5, 6]),
+            ],
+            next: 1,
+            ..Run::new(1, 0)
+        };
+        // The ship's rows and single items aren't split.
+        let lasers = run.steps[0].clone();
+        assert!(!single_file(&mut run, &lasers, "refused"));
+        assert!(!single_file(
+            &mut run,
+            &step(On::Pet, "gears", &[1]),
+            "refused"
+        ));
+        assert!(single_file(&mut run, &gears, "refused"));
+        let rows: Vec<_> = (run.steps.iter())
+            .map(|s| (s.row, s.items.clone()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("lasers", vec![7, 8]),
+                ("gears", vec![1]),
+                ("gears", vec![2]),
+                ("protocols", vec![3, 4]),
+                ("gears", vec![5]),
+                ("gears", vec![6]),
+            ]
+        );
+        // A drone's additions are one move, its removals one item a move.
+        let (world, mut eq) = owning(&[]);
+        eq.configs[0].drones.insert((9, "default"), vec![13, 14]);
+        let want = BTreeMap::from([((0, On::Drone(9), "default"), vec![11, 12])]);
+        let s = steps(&want, &world, &eq, false);
+        let moves: Vec<_> = s.iter().map(|s| (s.equip, s.items.clone())).collect();
+        assert_eq!(
+            moves,
+            [(false, vec![13]), (false, vec![14]), (true, vec![11, 12])]
+        );
     }
 
     #[test]
