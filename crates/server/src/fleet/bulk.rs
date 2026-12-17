@@ -295,7 +295,11 @@ impl Fleet {
     }
 
     /// Writes `groups` to disk, then makes them current and tells the UIs.
-    fn save_groups(&self, state: &mut State, groups: Vec<AccountGroup>) -> Result<(), ApiError> {
+    pub(super) fn save_groups(
+        &self,
+        state: &mut State,
+        groups: Vec<AccountGroup>,
+    ) -> Result<(), ApiError> {
         let file = GroupsFile { groups };
         self.write(GROUPS_FILE, "account groups", &file)?;
         state.groups = file.groups;
@@ -361,7 +365,7 @@ fn reordered<T: Clone>(
 }
 
 /// A group as given: a name, and a colour like `#3fb97a`.
-fn group(id: String, name: &str, colour: &str) -> Result<AccountGroup, ApiError> {
+pub(super) fn group(id: String, name: &str, colour: &str) -> Result<AccountGroup, ApiError> {
     let name = valid_name(name, "A group", 40)?;
     let hex = colour.strip_prefix('#').unwrap_or_default();
     if hex.len() != 6 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {

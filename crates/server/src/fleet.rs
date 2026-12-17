@@ -44,6 +44,7 @@ mod pacts;
 mod profiles;
 mod schedules;
 mod sign_in;
+mod vouchers;
 
 use connection::{GameEvents, REPAIR_BOT};
 use sign_in::{SignIn, saved_dosid, sign_in};
@@ -1062,6 +1063,7 @@ impl Fleet {
             | Call::ExportAccounts { .. }
             | Call::ReadBackup { .. }
             | Call::ImportAccounts { .. }
+            | Call::RedeemVoucherAll { .. }
             | Call::ApplyToClan { .. }
             | Call::RefreshPlayerName { .. } => {
                 Err(ApiError::new("Not a call for the fleet's lock"))
@@ -1369,54 +1371,6 @@ impl Fleet {
                 self.hold(state, id, HoldWhy::AntiPush, until);
             }
         }
-    }
-
-    /// A voucher code redeemed on the website (the Vouchers page's Redeem), its outcome
-    /// kept in the account's game for the Vouchers window, which, when it went, asks for the
-    /// list again.
-    fn redeem_voucher(self: &Arc<Self>, id: &str, dosid: Dosid, code: String) {
-        use game::windows::{Redeem, RedeemStatus};
-        let fleet = Arc::downgrade(self);
-        let id = id.to_owned();
-        tokio::spawn(async move {
-            let answer =
-                tokio::time::timeout(WEB_CALL_TIMEOUT, login::redeem_voucher(&dosid, &code)).await;
-            let (status, message) = match answer {
-                Ok(Ok(answer)) => answer,
-                Ok(Err(e)) => (RedeemStatus::Unknown, e.to_string()),
-                Err(_) => {
-                    let secs = WEB_CALL_TIMEOUT.as_secs();
-                    (RedeemStatus::Unknown, format!("no answer in {secs} s"))
-                }
-            };
-            tracing::info!(account = %id, "voucher {code}: {status:?} {message}");
-            let Some(fleet) = fleet.upgrade() else {
-                return;
-            };
-            let state = fleet.state.lock().unwrap();
-            let Some(events) = (state.live.get(&id))
-                .and_then(|l| l.connection.as_ref())
-                .map(|c| &c.events)
-            else {
-                return;
-            };
-            let at = events.now();
-            events.world().seen.redeems.insert(
-                0,
-                Redeem {
-                    code,
-                    status,
-                    message,
-                    at,
-                },
-            );
-            if status == RedeemStatus::Success {
-                events.send_all([orbiter_protocol::Message::EvoucherHistoryListRequest(
-                    orbiter_protocol::EvoucherHistoryListRequest {},
-                )]);
-            }
-            events.touch();
-        });
     }
 
     /// The stuck detector's recovery: a relog logs out
@@ -2909,65 +2863,114 @@ mod tests {
         (state.accounts.iter().find(|a| a.name == name).cloned()).unwrap()
     }
 
+    fn group_named(fleet: &Arc<Fleet>, name: &str) -> String {
+        match fleet
+            .call(Call::CreateAccountGroup {
+                name: name.into(),
+                colour: "#3fb97a".into(),
+            })
+            .unwrap()
+        {
+            Reply::CreateAccountGroup { id } => id,
+            _ => unreachable!(),
+        }
+    }
+
+    fn put_in(fleet: &Arc<Fleet>, ids: &[String], group: &str) {
+        let call = Call::SetAccountGroup {
+            ids: ids.to_vec(),
+            group: Some(group.into()),
+        };
+        fleet.call(call).unwrap();
+    }
+
+    async fn backup_of(fleet: &Arc<Fleet>) -> String {
+        match fleet.export_accounts("long enough".into()).await.unwrap() {
+            Reply::ExportAccounts { file, .. } => file,
+            _ => unreachable!(),
+        }
+    }
+
+    async fn restore(fleet: &Arc<Fleet>, file: &str, groups: &[&str]) -> (u32, u32, Vec<String>) {
+        let groups: Vec<_> = groups.iter().map(|&g| g.to_owned()).collect();
+        let reply = fleet.import_accounts(file.into(), "long enough".into(), &groups);
+        match reply.await.unwrap() {
+            Reply::ImportAccounts {
+                added,
+                updated,
+                skipped,
+            } => (added, updated, skipped),
+            _ => unreachable!(),
+        }
+    }
+
     #[tokio::test]
-    async fn a_backup_restores_its_accounts_on_another_fleet() {
+    async fn a_backup_restores_its_accounts_with_proxies_and_groups_on_another_fleet() {
         let (from_dir, to_dir) = (TestDir::new(), TestDir::new());
         let from = fleet_at(&from_dir).await;
         let main = create(&from, with_proxy("Main", "pilot", "pw1", "ppw"));
-        let alt = create(&from, with_proxy("Alt", "alt", "pw2", "ppw2"));
+        create(&from, with_proxy("Alt", "alt", "pw2", "ppw2"));
         let mut sid = password(None, AccountOptions::default());
         sid.name = "Sid".into();
         sid.server = Some(Server::Int1);
         sid.login = LoginInput::Sid {
             sid: Some("abc".into()),
         };
-        let sid = create(&from, sid);
-        let ids = vec![main.clone(), alt, sid];
-        let short = from.export_accounts(&ids, "short".into(), true).await;
+        create(&from, sid);
+        let farm = group_named(&from, "Farm");
+        put_in(&from, std::slice::from_ref(&main), &farm);
+        let short = from.export_accounts("short".into()).await;
         assert_eq!(short.err().unwrap().message, "Use at least 10 characters");
-        let Reply::ExportAccounts { file } =
-            (from.export_accounts(&ids, "long enough".into(), false))
-                .await
-                .unwrap()
+        let Reply::ExportAccounts { file, accounts } =
+            from.export_accounts("long enough".into()).await.unwrap()
         else {
             unreachable!()
         };
-        // Sealed: no secret readable in the file.
-        assert!(!file.contains("pw1") && !file.contains("pilot"));
+        // Password logins only, sealed: no secret readable in the file.
+        assert_eq!(accounts, 2);
+        assert!(!file.contains("pw1") && !file.contains("pilot") && !file.contains("ppw"));
+        assert!(!file.contains("Farm"));
 
         let to = fleet_at(&to_dir).await;
         let wrong = to.read_backup(file.clone(), "not the one".into()).await;
         assert_eq!(wrong.err().unwrap().message, "Wrong password.");
-        let Reply::ReadBackup { accounts } = to
-            .read_backup(file.clone(), "long enough".into())
+        let Reply::ReadBackup { groups } = (to.read_backup(file.clone(), "long enough".into()))
             .await
             .unwrap()
         else {
             unreachable!()
         };
-        // Password logins only, and no proxy asked for.
-        let listed: Vec<_> = accounts
-            .iter()
-            .map(|a| (a.name.as_str(), a.has_proxy))
+        let listed: Vec<_> = (groups.iter())
+            .map(|g| (g.key.as_str(), g.name.as_str(), g.accounts.join(",")))
             .collect();
-        assert_eq!(listed, [("Main", false), ("Alt", false)]);
+        assert_eq!(
+            listed,
+            [
+                ("Farm", "Farm", "Main".to_owned()),
+                ("", "Ungrouped", "Alt".to_owned())
+            ]
+        );
+        assert_eq!(groups[0].colour.as_deref(), Some("#3fb97a"));
 
-        let names = vec!["Main".to_owned(), "Alt".to_owned()];
-        let reply = (to.import_accounts(file, "long enough".into(), &names, false, true)).await;
-        assert!(matches!(
-            reply.unwrap(),
-            Reply::ImportAccounts {
-                accounts: 2,
-                proxies: 0
-            }
-        ));
+        // Only the Farm group: Main, its proxy, and a Farm group made for it.
+        assert_eq!(restore(&to, &file, &["Farm"]).await, (1, 0, vec![]));
         let restored = saved(&to, "Main");
         assert!(matches!(
             restored.login,
             Login::Password { ref username, ref password } if username == "pilot" && password == "pw1"
         ));
-        assert!(restored.proxy.is_none() && restored.session.is_none());
+        assert_eq!(restored.proxy.as_ref().unwrap().password, "ppw");
+        assert!(restored.session.is_none());
         assert_ne!(restored.id, main);
+        let state = to.state.lock().unwrap();
+        assert_eq!(state.accounts.len(), 1);
+        let group = &state.groups[0];
+        assert_eq!(
+            (group.name.as_str(), group.colour.as_str()),
+            ("Farm", "#3fb97a")
+        );
+        assert_eq!(restored.group.as_ref(), Some(&group.id));
+        drop(state);
     }
 
     /// Names needn't be unique: two accounts of one name restore as two, not one over the other.
@@ -2975,25 +2978,13 @@ mod tests {
     async fn accounts_of_the_same_name_restore_as_each() {
         let (from_dir, to_dir) = (TestDir::new(), TestDir::new());
         let from = fleet_at(&from_dir).await;
-        let ids = vec![
-            create(&from, with_proxy("Main", "one", "pw1", "p")),
-            create(&from, with_proxy("Main", "two", "pw2", "p")),
-        ];
-        let Reply::ExportAccounts { file } =
-            (from.export_accounts(&ids, "long enough".into(), false))
-                .await
-                .unwrap()
-        else {
-            unreachable!()
-        };
-        let names = vec!["Main".to_owned()];
-        for fleet in [&from, &fleet_at(&to_dir).await] {
-            let reply =
-                fleet.import_accounts(file.clone(), "long enough".into(), &names, false, false);
-            assert!(matches!(
-                reply.await.unwrap(),
-                Reply::ImportAccounts { accounts: 2, .. }
-            ));
+        create(&from, with_proxy("Main", "one", "pw1", "p"));
+        create(&from, with_proxy("Main", "two", "pw2", "p"));
+        let file = backup_of(&from).await;
+        assert_eq!(restore(&from, &file, &[""]).await, (0, 2, vec![]));
+        let to = fleet_at(&to_dir).await;
+        assert_eq!(restore(&to, &file, &[""]).await, (2, 0, vec![]));
+        for fleet in [&from, &to] {
             let state = fleet.state.lock().unwrap();
             let mut users: Vec<_> = (state.accounts.iter())
                 .map(|a| match &a.login {
@@ -3007,11 +2998,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn restoring_adds_or_replaces_and_proxies_only_when_asked() {
+    async fn restoring_updates_in_place_keeps_the_rest_and_skips_accounts_in_use() {
         let dir = TestDir::new();
         let fleet = fleet_at(&dir).await;
         let main = create(&fleet, with_proxy("Main", "pilot", "old", "local"));
-        let other = create(&fleet, with_proxy("Other", "other", "pw", "x"));
+        let busy = create(&fleet, with_proxy("Busy", "busy", "pw", "x"));
+        let farm = group_named(&fleet, "Farm");
+        put_in(&fleet, &[main.clone(), busy.clone()], &farm);
         {
             let mut state = fleet.state.lock().unwrap();
             let account = state.accounts.iter_mut().find(|a| a.id == main).unwrap();
@@ -3020,14 +3013,8 @@ mod tests {
                 dosid: "d".into(),
             });
         }
-        let Reply::ExportAccounts { file } =
-            (fleet.export_accounts(std::slice::from_ref(&main), "long enough".into(), true))
-                .await
-                .unwrap()
-        else {
-            unreachable!()
-        };
-        // The file's Main has proxy password "local"; change the one here.
+        let file = backup_of(&fleet).await;
+        // Changed here after the backup: another proxy host and group, one more account.
         let mut changed = with_proxy("Main", "pilot", "old", "changed");
         changed.proxy.as_mut().unwrap().host = "10.9.9.9".into();
         fleet
@@ -3036,42 +3023,24 @@ mod tests {
                 account: changed,
             })
             .unwrap();
-        let names = vec!["Main".to_owned()];
+        let other = create(&fleet, with_proxy("Other", "other", "pw", "x"));
+        fleet.state.lock().unwrap().live_mut(&busy).status = Status::Online;
 
-        // Add, without proxies: Main overwritten in place, its proxy and session kept.
-        let add = fleet.import_accounts(file.clone(), "long enough".into(), &names, false, false);
-        assert!(matches!(
-            add.await.unwrap(),
-            Reply::ImportAccounts {
-                accounts: 1,
-                proxies: 0
-            }
-        ));
+        assert_eq!(
+            restore(&fleet, &file, &["Farm"]).await,
+            (0, 1, vec!["Busy".to_owned()])
+        );
         let kept = saved(&fleet, "Main");
         assert_eq!(kept.id, main);
-        assert_eq!(kept.proxy.as_ref().unwrap().host, "10.9.9.9");
+        assert_eq!(kept.group.as_ref(), Some(&farm));
+        // The file's proxy, the same login's session.
+        assert_eq!(kept.proxy.as_ref().unwrap().host, "10.0.0.1");
+        assert_eq!(kept.proxy.as_ref().unwrap().password, "local");
         assert!(kept.session.is_some());
-        assert!(fleet.state.lock().unwrap().find(&other).is_ok());
-
-        // Replace, with proxies: the file's proxy, and Other gone.
-        let replace = fleet.import_accounts(file, "long enough".into(), &names, true, true);
-        assert!(matches!(
-            replace.await.unwrap(),
-            Reply::ImportAccounts {
-                accounts: 1,
-                proxies: 1
-            }
-        ));
-        let proxy = saved(&fleet, "Main").proxy.unwrap();
-        assert_eq!(
-            (proxy.host.as_str(), proxy.password.as_str()),
-            ("10.0.0.1", "local")
-        );
         let state = fleet.state.lock().unwrap();
-        assert_eq!(state.accounts.len(), 1);
-        assert!(state.find(&other).is_err());
-        drop(state);
-        drop(fleet);
+        assert!(state.find(&other).is_ok() && state.find(&busy).is_ok());
+        // No second Farm group.
+        assert_eq!(state.groups.len(), 1);
     }
 
     #[tokio::test]

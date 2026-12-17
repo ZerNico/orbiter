@@ -130,19 +130,15 @@ async fn handle(
         Call::NanaDownload {} => fleet.nana_download().await,
         Call::TestProxy { id, proxy } => fleet.test_proxy(id, proxy).await,
         // Sealing and opening a backup take a moment: not under the fleet's lock.
-        Call::ExportAccounts {
-            ids,
-            password,
-            proxies,
-        } => fleet.export_accounts(&ids, password, proxies).await,
+        Call::ExportAccounts { password } => fleet.export_accounts(password).await,
         Call::ReadBackup { file, password } => fleet.read_backup(file, password).await,
         Call::ImportAccounts {
             file,
             password,
-            names,
-            replace,
-            proxies,
-        } => (fleet.import_accounts(file, password, &names, replace, proxies)).await,
+            groups,
+        } => (fleet.import_accounts(file, password, &groups)).await,
+        // Asks the website for each account (2 min at most), not under the fleet's lock.
+        Call::RedeemVoucherAll { code } => fleet.redeem_voucher_all(&code).await,
         // Waits for the game's answers (12 s at most), not under the fleet's lock.
         Call::ApplyToClan { profile } => fleet.apply_to_clan(&profile).await,
         // Asks the website (45 s at most), not under the fleet's lock.

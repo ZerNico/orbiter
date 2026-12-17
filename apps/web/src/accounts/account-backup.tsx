@@ -1,26 +1,27 @@
-// The Account backup dialog: a set of accounts is a file. Save seals the ticked accounts (password
-// logins) with a password; Restore opens a file, ticks its accounts and adds them or replaces the
-// accounts here with them.
+// The Account backup dialog: one backup file of every account with a saved password, each with
+// its proxy and group, sealed with a password. Restore opens a file and brings back the groups
+// ticked: missing accounts added, existing ones updated, nothing removed.
 
 import { Dialog, DialogBackdrop, DialogClose, DialogContent } from "@ui-sdk/react/dialog";
 import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { Input } from "@ui-sdk/react/input";
 import { useState } from "react";
 import { call, useAccounts } from "../client";
-import type { BackupAccount } from "../generated/BackupAccount";
+import type { BackupGroup } from "../generated/BackupGroup";
 import { Button, buttonClass } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import { DialogHeader, dialogBody, dialogFooter, FormRow, formGrid, Result } from "../ui/dialog";
 import { backdrop, dialog, input } from "../ui/styles";
-import { confirmDelete } from "./actions";
 import { errorText } from "../ui/attempt";
 import { withItem } from "../ui/list";
+import { Swatch } from "./groups";
 
 const MIN_PASSWORD = 10;
 
 /** What the last step said: `ok` null while it runs. */
 type Note = { ok: boolean | null; text: string };
 const failed = (text: string): Note => ({ ok: false, text });
+const plural = (n: number) => `${n} ${n === 1 ? "account" : "accounts"}`;
 
 /** Opened from the Accounts window's Tools menu. */
 export function AccountBackupDialog({
@@ -48,65 +49,28 @@ export function AccountBackupDialog({
   );
 }
 
-/** A tick for each item, with All / none above them. */
-function Checklist({
-  items,
-  ticked,
-  setTicked,
-}: {
-  items: { key: string; label: string }[];
-  ticked: string[];
-  setTicked: (ticked: string[]) => void;
-}) {
-  const all = items.every((i) => ticked.includes(i.key));
-  return (
-    <div className="flex max-h-40 flex-col gap-1 overflow-y-auto rounded-md border border-line p-2">
-      <Checkbox checked={all} onChange={(on) => setTicked(on ? items.map((i) => i.key) : [])}>
-        All / none
-      </Checkbox>
-      {items.map((i) => (
-        <Checkbox
-          key={i.key}
-          checked={ticked.includes(i.key)}
-          onChange={(on) => setTicked(withItem(ticked, i.key, on))}
-        >
-          {i.label}
-        </Checkbox>
-      ))}
-    </div>
-  );
-}
-
 function Save() {
-  const accounts = useAccounts();
-  const saveable = accounts.filter((a) => a.login.type === "Password");
-  const [ticked, setTicked] = useState(() => saveable.map((a) => a.id));
-  const [proxies, setProxies] = useState(false);
+  const saveable = useAccounts().filter((a) => a.login.type === "Password").length;
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
   const [note, setNote] = useState<Note | null>(null);
 
-  if (saveable.length === 0) {
+  if (saveable === 0) {
     return <p className="text-muted">Nothing to save: no account here has a saved password.</p>;
   }
 
   async function save() {
-    const ids = saveable.map((a) => a.id).filter((id) => ticked.includes(id));
-    if (ids.length === 0) return setNote(failed("Pick at least one account"));
     if (password.length < MIN_PASSWORD) return setNote(failed("Use at least 10 characters."));
     if (password !== again) return setNote(failed("The two passwords differ."));
     setNote({ ok: null, text: "Saving…" });
     try {
-      const { file } = await call({ type: "ExportAccounts", ids, password, proxies });
+      const { file, accounts } = await call({ type: "ExportAccounts", password });
       const link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob([file], { type: "application/json" }));
       link.download = `orbiter-accounts-${new Date().toISOString().slice(0, 10)}.json`;
       link.click();
       URL.revokeObjectURL(link.href);
-      setNote({
-        ok: true,
-        text: `Saved ${ids.length} ${ids.length === 1 ? "account" : "accounts"}.`,
-      });
+      setNote({ ok: true, text: `Saved ${plural(accounts)}.` });
       setPassword("");
       setAgain("");
     } catch (e) {
@@ -117,14 +81,6 @@ function Save() {
   return (
     <section className="flex flex-col gap-2">
       <h3 className="text-xs font-semibold text-muted">Save</h3>
-      <Checklist
-        items={saveable.map((a) => ({ key: a.id, label: a.name }))}
-        ticked={ticked}
-        setTicked={setTicked}
-      />
-      <Checkbox checked={proxies} onChange={setProxies}>
-        Include each account's proxy
-      </Checkbox>
       <div className={formGrid}>
         <FormRow label="Password:">
           <Input
@@ -148,7 +104,7 @@ function Save() {
       </div>
       <div className="flex justify-end">
         <Button variant="primary" onClick={() => save()}>
-          Save
+          Save {plural(saveable)}
         </Button>
       </div>
     </section>
@@ -156,13 +112,11 @@ function Save() {
 }
 
 function Restore() {
-  const accounts = useAccounts();
   const [files, setFiles] = useState<File[]>([]);
   const [password, setPassword] = useState("");
-  // The file's text and accounts once opened.
-  const [opened, setOpened] = useState<{ text: string; accounts: BackupAccount[] } | null>(null);
+  // The file's text and groups once opened.
+  const [opened, setOpened] = useState<{ text: string; groups: BackupGroup[] } | null>(null);
   const [ticked, setTicked] = useState<string[]>([]);
-  const [proxies, setProxies] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
 
   function reset() {
@@ -177,38 +131,32 @@ function Restore() {
     try {
       const text = await file.text();
       const reply = await call({ type: "ReadBackup", file: text, password });
-      setOpened({ text, accounts: reply.accounts });
-      setTicked(reply.accounts.map((a) => a.name));
+      setOpened({ text, groups: reply.groups });
+      setTicked(reply.groups.map((g) => g.key));
       setNote(null);
     } catch (e) {
       setNote(failed(errorText(e)));
     }
   }
 
-  async function restore(replace: boolean) {
+  async function restore() {
     if (!opened) return;
-    if (ticked.length === 0) return setNote(failed("Pick at least one account"));
-    const removed = accounts.filter((a) => !ticked.includes(a.name)).map((a) => a.name);
-    if (replace && removed.length > 0) {
-      const detail = "Replace my accounts removes them from this Orbiter. This can't be undone.";
-      if (!(await confirmDelete({ name: removed.join(", "), detail }))) return;
-    }
+    if (ticked.length === 0) return setNote(failed("Tick at least one group."));
     setNote({ ok: null, text: "Restoring…" });
     try {
       const done = await call({
         type: "ImportAccounts",
         file: opened.text,
         password,
-        names: ticked,
-        replace,
-        proxies,
+        groups: ticked,
       });
-      const count = `${done.accounts} ${done.accounts === 1 ? "account" : "accounts"}`;
       setOpened(null);
       setPassword("");
+      const skipped =
+        done.skipped.length > 0 ? ` Skipped, not offline: ${done.skipped.join(", ")}.` : "";
       setNote({
         ok: true,
-        text: `Restored ${count}.${done.proxies > 0 ? " A proxy applies from that account's next login." : ""}`,
+        text: `Added ${plural(done.added)}, updated ${done.updated}.${skipped}`,
       });
     } catch (e) {
       setNote(failed(errorText(e)));
@@ -250,31 +198,35 @@ function Restore() {
       </div>
       {opened ? (
         <>
-          <Checklist
-            items={opened.accounts.map((a) => ({
-              key: a.name,
-              label: a.hasProxy ? `${a.name} (proxy)` : a.name,
-            }))}
-            ticked={ticked}
-            setTicked={setTicked}
-          />
-          {opened.accounts.some((a) => a.hasProxy) && (
-            <Checkbox checked={proxies} onChange={setProxies}>
-              Restore proxies too
-            </Checkbox>
-          )}
+          <div className="flex max-h-48 flex-col gap-1.5 overflow-y-auto rounded-md border border-line p-2">
+            {opened.groups.map((g) => (
+              <div key={g.key} className="flex flex-col">
+                <Checkbox
+                  checked={ticked.includes(g.key)}
+                  onChange={(on) => setTicked(withItem(ticked, g.key, on))}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Swatch colour={g.colour ?? undefined} />
+                    {g.name} ({g.accounts.length})
+                  </span>
+                </Checkbox>
+                <span className="truncate pl-6 text-xs text-muted" title={g.accounts.join(", ")}>
+                  {g.accounts.join(", ")}
+                </span>
+              </div>
+            ))}
+          </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button onClick={() => reset()}>Cancel</Button>
-            <Button onClick={() => restore(true)}>Replace my accounts</Button>
-            <Button variant="primary" onClick={() => restore(false)}>
-              Add to my accounts
+            <Button variant="primary" onClick={() => restore()}>
+              Restore ticked groups
             </Button>
           </div>
         </>
       ) : (
         <div className="flex justify-end">
           <Button variant="primary" onClick={() => open()}>
-            Restore
+            Restore…
           </Button>
         </div>
       )}

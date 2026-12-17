@@ -275,15 +275,17 @@ pub struct AccountInput {
     pub group: Option<String>,
 }
 
-/// An account in a backup file, as Restore lists it.
+/// A group in a backup file, as Restore lists it.
 #[derive(Serialize, TS, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
 #[ts(export)]
-pub struct BackupAccount {
+pub struct BackupGroup {
+    /// What Restore names it by: the group's name, empty for ungrouped.
+    pub key: String,
     pub name: String,
-    pub username: String,
-    pub server: Option<Server>,
-    pub has_proxy: bool,
+    /// `null`: ungrouped, or a group the file doesn't describe.
+    pub colour: Option<String>,
+    /// Its accounts' names.
+    pub accounts: Vec<String>,
 }
 
 /// A proxy's protocol.
