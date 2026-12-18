@@ -456,6 +456,8 @@ pub struct World {
     pub station_modules_at: Option<Ms>,
     /// The last answer to a move, a clear or a load: when, done, and why not.
     pub equip_answer: Option<(Ms, bool, String)>,
+    /// The server's last error popup (`PopupErrorMessageCommand`): when, and its code.
+    pub refused: Option<(Ms, String)>,
     /// The active hangar and all of the account's with their ship's loot id, as the login said
     /// (the fleet's), the active one moved by a ship activated docked; no switch asked for
     /// before then (one failed).

@@ -4,4 +4,4 @@ import type { UpgradeFill } from "./UpgradeFill";
 /**
  * The assembly and the upgrades.
  */
-export type AssemblyAction = { "type": "assemblyRefresh" } | { "type": "assemblyBuild", recipe: string, amount: number, } | { "type": "assemblyCollect", recipe: string, } | { "type": "assemblyCollectAll" } | { "type": "upgrade", item: string, level: number, copies: number, fill: UpgradeFill, skipEquipped: boolean, } | { "type": "upgradeCollect" };
+export type AssemblyAction = { "type": "assemblyRefresh" } | { "type": "assemblyBuild", recipe: string, amount: number, } | { "type": "assemblyCollect", recipe: string, } | { "type": "assemblyCollectAll" } | { "type": "upgrade", item: string, level: number, copies: number, fill: UpgradeFill, skipEquipped: boolean, } | { "type": "upgradeCopy", id: bigint, level: number, } | { "type": "upgradeCollect" };

@@ -9,9 +9,9 @@ use crate::api::Look;
 use crate::api::{AssemblyAction, Cell, Item, Kpi, Line, Section, Tone, WindowPage};
 use crate::game::behaviours::assembly::AssemblyOrder;
 use crate::game::bot::Orders;
-use crate::game::fmt::{capital, item_name, thousands};
+use crate::game::fmt::{ago, capital, item_name, thousands};
 use crate::game::world::Recipe as R;
-use crate::game::world::{Recipe, World};
+use crate::game::world::{Ms, Recipe, World};
 
 /// The category the client's assembly files a recipe under, by what it makes.
 fn recipe_category(recipe: &str) -> &'static str {
@@ -151,13 +151,21 @@ pub(super) fn assembly(page: &mut WindowPage, world: &World) {
     }
 }
 
-pub(super) fn assembly_upgrade(page: &mut WindowPage, world: &World) {
+/// The server's refusal shown this long after it came.
+const REFUSAL_SHOWN: Ms = 120_000;
+
+pub(super) fn assembly_upgrade(page: &mut WindowPage, world: &World, now: Ms) {
     let items = crate::game::behaviours::upgrade::upgradeable(world);
     let ready: BTreeSet<i64> = (world.upgrades.iter())
         .filter(|(_, r)| **r == R::Ready)
         .map(|((_, item), _)| *item)
         .collect();
     page.wallet.push(uridium(world));
+    if let Some((at, code)) = &world.refused
+        && now.saturating_sub(*at) < REFUSAL_SHOWN
+    {
+        page.notice = Some(format!("The server refused: {code}, {}", ago(*at, now)));
+    }
     page.actions.push(
         go(
             &format!("Collect · {}", ready.len()),
@@ -279,6 +287,93 @@ pub(super) fn assembly_upgrade(page: &mut WindowPage, world: &World) {
         rows,
         "Nothing to upgrade",
     ));
+    page.sections.push(copies(world, &items));
+}
+
+/// Every copy of the items that aren't maxed, each raised on its own.
+fn copies(world: &World, items: &[crate::api::UpgradeableView]) -> Section {
+    use crate::game::behaviours::upgrade::display;
+    let busy: BTreeMap<i64, R> = (world.upgrades.iter())
+        .map(|((_, id), r)| (*id, *r))
+        .collect();
+    let ship = |hangar: i64| -> String {
+        if hangar == 0 {
+            return "Spare".into();
+        }
+        let name = (world.hangars.iter())
+            .find(|(id, _)| *id == hangar)
+            .map_or_else(|| format!("Hangar {hangar}"), |(_, loot)| item_name(loot));
+        if world.hangar == Some(hangar) {
+            format!("{name} (flown)")
+        } else {
+            name
+        }
+    };
+    let mut rows = Vec::new();
+    for i in items
+        .iter()
+        .filter(|i| i.levels.iter().any(|l| *l < i.max_level))
+    {
+        let mut mine: Vec<(&i64, &crate::game::world::Item)> = (world.inventory.iter())
+            .filter(|(_, it)| it.loot == i.item)
+            .collect();
+        mine.sort_by_key(|(id, it)| (std::cmp::Reverse(it.level), **id));
+        for (id, it) in mine {
+            let level = display(it.level);
+            let state = match busy.get(id) {
+                Some(R::Building) => "Upgrading",
+                Some(R::Ready) => "Ready",
+                _ => "",
+            };
+            let mut row = Item::new(id.to_string(), item_name(&i.item))
+                .of(&i.item)
+                .cells(vec![
+                    Cell::text(item_name(&i.item)).of(&i.item),
+                    Cell::text(id.to_string()),
+                    Cell::text(format!("L{level}")),
+                    Cell::text(ship(it.hangar)),
+                    Cell::text(state).tone(if state.is_empty() {
+                        Tone::None
+                    } else {
+                        Tone::Run
+                    }),
+                ]);
+            if level < i.max_level && state.is_empty() {
+                row = row.act(
+                    primary(
+                        "Upgrade",
+                        AssemblyAction::UpgradeCopy {
+                            id: *id,
+                            level: level + 1,
+                        },
+                    )
+                    .with(number(
+                        "level",
+                        Some("To level"),
+                        i64::from(level + 1),
+                        i64::from(level + 1),
+                        Some(i64::from(i.max_level)),
+                    )),
+                );
+            }
+            rows.push(row);
+        }
+    }
+    let mut section = Section::new(
+        "Copies",
+        table(&[
+            ("Item", false),
+            ("Copy", false),
+            ("Level", false),
+            ("Where", false),
+            ("State", false),
+        ]),
+        rows,
+        "Nothing to upgrade",
+    );
+    section.filter = true;
+    section.folded = true;
+    section
 }
 
 /// [`super::act_at`] for these actions.
@@ -337,6 +432,10 @@ pub(super) fn act(
                 fill,
                 skip_equipped,
             )?;
+            orders.assembly.extend(steps);
+        }
+        A::UpgradeCopy { id, level } => {
+            let steps = crate::game::behaviours::upgrade::copy_by_hand(world, id, level)?;
             orders.assembly.extend(steps);
         }
         A::UpgradeCollect => {
@@ -429,6 +528,77 @@ mod tests {
                 "recipe_blueprint-1hbooster-hp".into()
             )]
         );
+    }
+
+    #[test]
+    fn one_copy_is_raised_on_its_own_and_a_refusal_is_shown() {
+        use crate::game::behaviours::assembly::AssemblyOrder;
+        let mut world = World::default();
+        let lf1 = "equipment_weapon_laser_lf-1";
+        let item = |loot: &str, amount, level, hangar| crate::game::world::Item {
+            loot: loot.into(),
+            amount,
+            level,
+            hangar,
+            ..Default::default()
+        };
+        world.inventory.insert(1, item(lf1, 1, 0, 0));
+        world.inventory.insert(2, item(lf1, 1, 3, 77));
+        world
+            .inventory
+            .insert(9, item("currency_uridium", 10_000_000, 0, 0));
+        world
+            .inventory
+            .insert(10, item("currency_credits", 100_000_000, 0, 0));
+        world.inventory.insert(
+            11,
+            item("resource_collectable_axion-beam-regulator", 1000, 0, 0),
+        );
+        world.hangars = vec![(77, "ship_solace".into())];
+        world.hangar = Some(77);
+        // The fitted L4 copy to L6: two levels, the assembly opened first.
+        let orders = act(AssemblyAction::UpgradeCopy { id: 2, level: 6 }, &mut world).unwrap();
+        assert!(matches!(
+            orders.assembly.as_slice(),
+            [
+                AssemblyOrder::Open,
+                AssemblyOrder::Upgrade {
+                    item: 2,
+                    levels: 2,
+                    ..
+                }
+            ]
+        ));
+        let err = act(AssemblyAction::UpgradeCopy { id: 2, level: 4 }, &mut world).unwrap_err();
+        assert_eq!(err, "Already at level 4");
+        let err = act(AssemblyAction::UpgradeCopy { id: 5, level: 4 }, &mut world).unwrap_err();
+        assert_eq!(err, "No such copy");
+        world.upgrades.insert(("r".into(), 1), Recipe::Building);
+        let err = act(AssemblyAction::UpgradeCopy { id: 1, level: 2 }, &mut world).unwrap_err();
+        assert_eq!(err, "Already upgrading");
+
+        // The page lists each copy, where it's fitted, and the server's refusal.
+        world.refused = Some((1000, "ASSEMBLY_GENERAL_ERROR".into()));
+        let view = crate::game::windows::view(
+            GameWindow::AssemblyUpgrade,
+            &world,
+            None,
+            &crate::game::windows::testing::context(),
+            2000,
+        );
+        assert_eq!(
+            view.page.notice.as_deref(),
+            Some("The server refused: ASSEMBLY_GENERAL_ERROR, 1s ago")
+        );
+        let copies = (view.page.sections.iter())
+            .find(|s| s.title == "Copies")
+            .unwrap();
+        let cells: Vec<Vec<String>> = (copies.items.iter())
+            .map(|i| i.cells.iter().map(|c| c.text.clone()).collect())
+            .collect();
+        assert_eq!(cells[0][1..], ["2", "L4", "SOLACE (flown)", ""]);
+        assert_eq!(cells[1][1..], ["1", "L1", "Spare", "Upgrading"]);
+        assert!(copies.items[1].actions.is_empty());
     }
 
     #[test]

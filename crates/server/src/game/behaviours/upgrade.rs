@@ -612,6 +612,43 @@ pub fn by_hand(
         .collect())
 }
 
+/// One copy (its item id) raised to `level` by hand: the orders, or why not.
+pub fn copy_by_hand(world: &World, id: i64, level: i32) -> Result<Vec<AssemblyOrder>, String> {
+    let item = world.inventory.get(&id).ok_or("No such copy")?;
+    let recipe = for_item(&item.loot).ok_or("No upgrade recipe for it")?;
+    if busy(world).contains(&id) {
+        return Err("Already upgrading".into());
+    }
+    let now = display(item.level);
+    let level = level.min(recipe.max_level);
+    if level <= now {
+        return Err(format!("Already at level {now}"));
+    }
+    let plan = plan(
+        recipe,
+        &[(id, now)],
+        level,
+        1,
+        UpgradeFill::FinishFirst,
+        &|loot| budget(world, 0, loot),
+        rate(world, false),
+    );
+    match plan.steps.first() {
+        Some(&(_, from, levels)) if from + levels >= level => Ok(vec![
+            AssemblyOrder::Open,
+            AssemblyOrder::Upgrade {
+                recipe: recipe.recipe.clone(),
+                item: id,
+                levels: i64::from(levels),
+            },
+        ]),
+        _ => Err(match plan.short {
+            Some(loot) => format!("short of {}", short_loot(&loot)),
+            None => format!("Can't reach level {level}"),
+        }),
+    }
+}
+
 /// Every item the catalogue upgrades, by loot id.
 pub fn targets() -> Vec<UpgradeTarget> {
     let c = &*CATALOGUE;

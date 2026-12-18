@@ -663,6 +663,11 @@ pub enum AssemblyAction {
         fill: UpgradeFill,
         skip_equipped: bool,
     },
+    /// Raises one copy (its item id) to a level.
+    UpgradeCopy {
+        id: i64,
+        level: i32,
+    },
     UpgradeCollect,
 }
 

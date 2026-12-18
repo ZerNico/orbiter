@@ -389,6 +389,7 @@ impl World {
             }
             Message::PopupErrorMessageCommand(popup) => {
                 tracing::info!("the server refused: {:?}", popup.errorCode);
+                self.refused = Some((now, format!("{:?}", popup.errorCode)));
             }
             Message::AssemblyRecipeContentModule(content) => {
                 // The list comes in parts. The one with the upgrade recipes is the whole list of

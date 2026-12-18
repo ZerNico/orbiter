@@ -283,7 +283,7 @@ fn page(
     use GameWindow as W;
     match window {
         W::Assembly => assembly(p, world),
-        W::AssemblyUpgrade => assembly_upgrade(p, world),
+        W::AssemblyUpgrade => assembly_upgrade(p, world, now),
         W::Auction => auction(p, world, now),
         W::BattleStation => battle_station(p, world, now),
         W::Boosters => boosters(p, world, now),
