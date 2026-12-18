@@ -400,6 +400,7 @@ impl World {
                     .any(|r| r.targetItemId == 0 && r.recipeLootId.starts_with("upgrade_"));
                 if upgrades_listed {
                     self.upgrades.clear();
+                    self.upgrade_lists += 1;
                 }
                 for r in content.recipes.iter().flatten() {
                     if r.targetItemId == 0 {

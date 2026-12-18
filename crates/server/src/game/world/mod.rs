@@ -273,6 +273,8 @@ pub struct World {
     pub boosted: BTreeMap<String, f32>,
     /// Upgrades of one item: by recipe and the item's id, what each is doing.
     pub upgrades: BTreeMap<(String, i64), Recipe>,
+    /// How many whole lists of upgrades came (`upgrades` is what the last one said, since).
+    pub upgrade_lists: u32,
     /// The NPC and Agatus events: their window, and the seconds to the end of their spawn as
     /// the server last said (not counted down).
     pub npc_event: Option<(WindowType, i64)>,

@@ -19,6 +19,8 @@ use crate::game::world::{Ms, Recipe, World, due, mins, secs, short_loot};
 
 /// After sending, a rule rests this long, and then the upgrade must be running.
 const CONFIRM: Ms = 30_000;
+/// After a login, the assembly opened again if its list of upgrades hasn't come in this long.
+const REOPEN: Ms = 60_000;
 const COLLECT_TRIES: u32 = 3;
 const COLLECT_PARK: Ms = 1_800_000;
 /// An item without a recipe in the catalogue: looked at again after this long.
@@ -220,7 +222,9 @@ struct Rule {
 #[derive(Default)]
 pub struct AutoUpgrade {
     checked_at: Option<Ms>,
-    opened: bool,
+    /// The assembly opened on this connection: how many whole lists of upgrades had come then,
+    /// and when. Nothing is planned before the next one says what is running.
+    opened: Option<(u32, Ms)>,
     rules: BTreeMap<String, Rule>,
     collects: BTreeMap<i64, u32>,
     parked: BTreeMap<i64, Ms>,
@@ -232,7 +236,7 @@ pub struct AutoUpgrade {
 impl AutoUpgrade {
     /// A new connection: the assembly opened again; the rests stay.
     pub fn joined(&mut self) {
-        self.opened = false;
+        self.opened = None;
         self.server_cap = None;
     }
 
@@ -246,11 +250,18 @@ impl AutoUpgrade {
         {
             return;
         }
-        self.checked_at = Some(now);
-        if !self.opened {
-            self.opened = true;
-            orders.assembly.push(AssemblyOrder::Open);
+        // After a login, the assembly opened and its list of upgrades awaited first: what's
+        // already running isn't sent again (the server refuses it).
+        match self.opened {
+            Some((lists, _)) if world.upgrade_lists != lists => {}
+            Some((_, at)) if now < at + REOPEN => return,
+            _ => {
+                self.opened = Some((world.upgrade_lists, now));
+                orders.assembly.push(AssemblyOrder::Open);
+                return;
+            }
         }
+        self.checked_at = Some(now);
         if s.auto_collect {
             self.collect(world, now, orders);
         }
@@ -767,6 +778,43 @@ mod tests {
         world
     }
 
+    /// Auto Upgrade on a new connection, the assembly opened and its list of upgrades come.
+    fn listed(world: &mut World, profile: &Profile) -> AutoUpgrade {
+        let mut up = AutoUpgrade::default();
+        let mut orders = Orders::default();
+        up.tick(world, profile, 0, &mut orders);
+        assert_eq!(orders.assembly, [AssemblyOrder::Open]);
+        world.upgrade_lists += 1;
+        up
+    }
+
+    #[test]
+    fn nothing_is_sent_after_a_login_before_the_list_of_upgrades() {
+        let world = world(2);
+        let mut profile = Profile::default();
+        let s = &mut profile.behaviours.upgrade;
+        s.enabled = true;
+        s.rules = vec![UpgradeRule {
+            enabled: true,
+            item: LF1.into(),
+            target_level: 5,
+            ..UpgradeRule::default()
+        }];
+        let mut up = AutoUpgrade::default();
+        let mut orders = Orders::default();
+        up.tick(&world, &profile, 0, &mut orders);
+        assert_eq!(orders.assembly, [AssemblyOrder::Open]);
+        for minute in 0..3 {
+            let mut orders = Orders::default();
+            up.tick(&world, &profile, minute * 60_000 + 30_000, &mut orders);
+            assert!(orders.assembly.is_empty(), "minute {minute}");
+            let mut orders = Orders::default();
+            up.tick(&world, &profile, (minute + 1) * 60_000 + 1, &mut orders);
+            // No list yet: the assembly opened again, nothing sent.
+            assert_eq!(orders.assembly, [AssemblyOrder::Open], "minute {minute}");
+        }
+    }
+
     fn upgraded(orders: &Orders) -> Vec<i64> {
         (orders.assembly.iter())
             .filter_map(|o| match o {
@@ -793,8 +841,9 @@ mod tests {
             only_equipped: true,
             ..UpgradeRule::default()
         }];
+        let mut up = listed(&mut world, &profile);
         let mut orders = Orders::default();
-        AutoUpgrade::default().tick(&world, &profile, 0, &mut orders);
+        up.tick(&world, &profile, 0, &mut orders);
         let mut sent = upgraded(&orders);
         sent.sort_unstable();
         assert_eq!(sent, [1, 3]);
@@ -813,7 +862,7 @@ mod tests {
             target_level: 5,
             ..UpgradeRule::default()
         }];
-        let mut up = AutoUpgrade::default();
+        let mut up = listed(&mut world, &profile);
         let mut orders = Orders::default();
         up.tick(&world, &profile, 0, &mut orders);
         let sent = upgraded(&orders);
@@ -847,8 +896,12 @@ mod tests {
         let mut orders = Orders::default();
         up.tick(&world, &profile, 12 * 60_000, &mut orders);
         assert!(upgraded(&orders).is_empty());
-        // A new connection: the limit is forgotten, the other five go.
+        // A new connection: the limit is forgotten, the other five go once the list came.
         up.joined();
+        let mut orders = Orders::default();
+        up.tick(&world, &profile, 13 * 60_000, &mut orders);
+        assert_eq!(orders.assembly, [AssemblyOrder::Open]);
+        world.upgrade_lists += 1;
         let mut orders = Orders::default();
         up.tick(&world, &profile, 13 * 60_000, &mut orders);
         assert_eq!(upgraded(&orders).len(), 5);
