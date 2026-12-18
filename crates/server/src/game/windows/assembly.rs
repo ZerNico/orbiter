@@ -562,11 +562,7 @@ mod tests {
             orders.assembly.as_slice(),
             [
                 AssemblyOrder::Open,
-                AssemblyOrder::Upgrade {
-                    item: 2,
-                    levels: 2,
-                    ..
-                }
+                AssemblyOrder::Upgrade { item: 2, to: 6, .. }
             ]
         ));
         let err = act(AssemblyAction::UpgradeCopy { id: 2, level: 4 }, &mut world).unwrap_err();

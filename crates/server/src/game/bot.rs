@@ -1577,15 +1577,15 @@ fn assembly_message(order: AssemblyOrder) -> Message {
             targetItemId: 0,
             recipeLootId: recipe,
         }),
-        AssemblyOrder::Upgrade {
-            recipe,
-            item,
-            levels,
-        } => Message::AssemblyBuildRequest(AssemblyBuildRequest {
-            recipeLootId: recipe,
-            amount: levels,
-            targetItemId: item,
-        }),
+        // The amount of an upgrade is the item's upgrade level after it (a new item is 0), not
+        // how many levels it goes up: the server refuses one below the item's level.
+        AssemblyOrder::Upgrade { recipe, item, to } => {
+            Message::AssemblyBuildRequest(AssemblyBuildRequest {
+                recipeLootId: recipe,
+                amount: i64::from(to - 1),
+                targetItemId: item,
+            })
+        }
         AssemblyOrder::CollectUpgrades(keys) => {
             Message::AssemblyCollectAllRequest(AssemblyCollectAllRequest {
                 allRequests: (keys.into_iter())
@@ -1956,6 +1956,29 @@ mod equip_message_tests {
                     ammoLootId: "ammunition_laser_ucb-100".into(),
                 }
             )
+        );
+    }
+}
+
+#[cfg(test)]
+mod assembly_message_tests {
+    use super::*;
+
+    #[test]
+    fn an_upgrade_asks_for_the_level_after_it_not_the_levels_up() {
+        // An L4 copy (upgrade level 3) to L5 asks for upgrade level 4.
+        let order = AssemblyOrder::Upgrade {
+            recipe: "upgrade_upgrade-class2".into(),
+            item: 89,
+            to: 5,
+        };
+        assert_eq!(
+            assembly_message(order),
+            Message::AssemblyBuildRequest(AssemblyBuildRequest {
+                recipeLootId: "upgrade_upgrade-class2".into(),
+                amount: 4,
+                targetItemId: 89,
+            })
         );
     }
 }

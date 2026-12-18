@@ -272,11 +272,11 @@ pub enum AssemblyOrder {
         amount: i64,
     },
     Collect(String),
-    /// An item (its id) raised so many levels by an upgrade recipe.
+    /// An item (its id) raised to a level (as the game shows it) by an upgrade recipe.
     Upgrade {
         recipe: String,
         item: i64,
-        levels: i64,
+        to: i32,
     },
     /// Finished upgrades collected: by recipe and item id.
     CollectUpgrades(Vec<(String, i64)>),

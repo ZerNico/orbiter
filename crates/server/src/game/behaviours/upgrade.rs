@@ -488,11 +488,11 @@ fn run(
     if sent > 0 {
         orders.assembly.push(AssemblyOrder::Open);
     }
-    for &(item, _, levels) in plan.steps.iter().take(sent) {
+    for &(item, from, levels) in plan.steps.iter().take(sent) {
         orders.assembly.push(AssemblyOrder::Upgrade {
             recipe: recipe.recipe.clone(),
             item,
-            levels: i64::from(levels),
+            to: from + levels,
         });
     }
     if sent == 0 {
@@ -604,10 +604,10 @@ pub fn by_hand(
         });
     }
     Ok((plan.steps.iter())
-        .map(|&(id, _, levels)| AssemblyOrder::Upgrade {
+        .map(|&(id, from, levels)| AssemblyOrder::Upgrade {
             recipe: recipe.recipe.clone(),
             item: id,
-            levels: i64::from(levels),
+            to: from + levels,
         })
         .collect())
 }
@@ -639,7 +639,7 @@ pub fn copy_by_hand(world: &World, id: i64, level: i32) -> Result<Vec<AssemblyOr
             AssemblyOrder::Upgrade {
                 recipe: recipe.recipe.clone(),
                 item: id,
-                levels: i64::from(levels),
+                to: from + levels,
             },
         ]),
         _ => Err(match plan.short {
