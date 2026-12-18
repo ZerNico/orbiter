@@ -2099,7 +2099,11 @@ mod tests {
         world.apply(&part(&[(spartan, 0, false), (spartan, 0, false)]), 0);
         let key = (class2.to_owned(), 87072384);
         assert_eq!(world.upgrades.get(&key), Some(&Recipe::Ready));
-        // The next whole list without it: collected.
+        // A started upgrade comes in a list of its own: the others stay.
+        world.apply(&part(&[(class2, 89558587, false)]), 0);
+        assert_eq!(world.upgrades.len(), 2);
+        assert_eq!(world.upgrades.get(&key), Some(&Recipe::Ready));
+        // The next whole list without them: collected.
         world.apply(&part(&[(class2, 0, false)]), 0);
         assert!(world.upgrades.is_empty());
     }

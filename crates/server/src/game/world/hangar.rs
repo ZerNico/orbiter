@@ -392,10 +392,12 @@ impl World {
                 self.refused = Some((now, format!("{:?}", popup.errorCode)));
             }
             Message::AssemblyRecipeContentModule(content) => {
-                // The list comes in parts. The one with the upgrade recipes is the whole list of
-                // upgrades: those not in it are over. Another (two blueprints) leaves them be.
+                // The list comes in parts. The one with the upgrade recipes themselves (no item)
+                // is the whole list of upgrades: those not in it are over. A started upgrade
+                // comes alone in a list of its own, and another part (two blueprints) has none:
+                // both leave the others be.
                 let upgrades_listed = (content.recipes.iter().flatten())
-                    .any(|r| r.targetItemId != 0 || r.recipeLootId.starts_with("upgrade_"));
+                    .any(|r| r.targetItemId == 0 && r.recipeLootId.starts_with("upgrade_"));
                 if upgrades_listed {
                     self.upgrades.clear();
                 }
