@@ -901,6 +901,12 @@ mod tests {
             40_000,
         );
         assert_eq!(v.badges, b);
+        // A running quest can be given up, after a question.
+        let v = view(GameWindow::Quests, &world, Some(&game), &context(), 40_000);
+        let running = &v.page.sections[0].items[0];
+        let cancel = &running.actions[0];
+        assert_eq!(cancel.run, crate::api::Run::CancelQuest { quest: 1 });
+        assert!(cancel.confirm.is_some());
     }
 
     #[test]

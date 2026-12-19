@@ -490,6 +490,10 @@ pub enum Run {
         urgent: bool,
     },
     VisitQuestGiver,
+    /// Gives up a running quest.
+    CancelQuest {
+        quest: i32,
+    },
     LogOut,
     /// The action with every form field of the page (as edited, else as shown) in its `values`.
     Form {

@@ -220,6 +220,11 @@ pub enum Call {
         quest: i32,
         urgent: bool,
     },
+    /// Gives up a running quest (`QuestCancelRequest`): its slot free again.
+    CancelQuest {
+        id: String,
+        quest: i32,
+    },
     /// Logs out, makes this hangar the active one and logs back in.
     SwitchHangar {
         id: String,
@@ -480,6 +485,7 @@ pub enum Reply {
     },
     VisitQuestGiver {},
     AcceptQuest {},
+    CancelQuest {},
     SwitchHangar {},
     SetAccountProfile {},
     CreateAccountGroup {

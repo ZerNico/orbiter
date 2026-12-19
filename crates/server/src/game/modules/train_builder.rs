@@ -901,9 +901,12 @@ impl TrainBuilder {
                 return self.gap(world, profile, level, faction, Some(n));
             }
         }
+        // The kill-players missions only with Push quests on: else passed over, taken or held.
+        let push = profile.train_builder.levels_7_17.push.enabled;
         for batch in &BATCHES_7_17 {
             let open: Vec<i32> = (batch.quests.iter().copied())
                 .filter(|&id| !self.is_done(world, id) && !self.skipped.contains(&id))
+                .filter(|&id| push || !push_mission(batch, id))
                 .collect();
             if open.is_empty() {
                 continue;
@@ -929,9 +932,8 @@ impl TrainBuilder {
                 };
                 return self.room(world, profile, level, faction, needed, take);
             }
-            for q in batch
-                .steps
-                .iter()
+            for q in (batch.steps.iter())
+                .filter(|s| open.contains(&s.quest))
                 .filter_map(|s| world.quests.get(&s.quest))
             {
                 if let Some(s) = step_on(batch.steps, q) {
@@ -1471,6 +1473,11 @@ fn take_at(world: &World, id: i32, map: u32) -> Option<Plan> {
         map,
         take: Some(id),
     })
+}
+
+/// A batch's kill-players mission: worked where the ship is, as a push quest.
+fn push_mission(batch: &Batch, id: i32) -> bool {
+    (batch.steps.iter()).any(|s| s.quest == id && s.at == Where::Stay)
 }
 
 /// One of the stage's own missions (101001, the batches, Prometheus): never a gap filler.
@@ -2474,6 +2481,37 @@ mod tests {
                 .as_deref()
                 .unwrap()
                 .starts_with("7-17: no mission until level 16")
+        );
+    }
+
+    #[test]
+    fn the_kill_players_missions_are_passed_over_without_push_quests() {
+        // Level 16, the second batch done but its three kill-players missions, one held.
+        let mut train = TrainBuilder::new(1);
+        let mut p = profile_7_17();
+        let mut w = world(16);
+        w.completed_quests.insert(MISSION_101001);
+        for &id in BATCHES_7_17[0].quests.iter().chain(&[115001, 115007]) {
+            w.completed_quests.insert(id);
+        }
+        let players = quest(115003, vec![condition(1, C::KILL_PLAYERS, &[], vec![])]);
+        w.quests.insert(players.id, players);
+        // On to the third batch at the x-5 center.
+        assert_eq!(
+            train.plan(&w, &p, 0),
+            Plan::Giver {
+                map: 17,
+                take: Some(116001)
+            }
+        );
+        // With Push quests on, the second batch first: the other two taken at the x-8 center.
+        p.train_builder.levels_7_17.push.enabled = true;
+        assert_eq!(
+            train.plan(&w, &p, 0),
+            Plan::Giver {
+                map: 20,
+                take: Some(115005)
+            }
         );
     }
 

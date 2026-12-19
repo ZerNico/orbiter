@@ -37,7 +37,12 @@ pub(super) fn quests(page: &mut WindowPage, world: &World, game: Option<&GameVie
     };
     let cards_ = (running.iter())
         .map(|q| {
-            let mut it = Item::new(q.id, title(q)).sub(capital(&q.kind.to_lowercase()));
+            let mut it = Item::new(q.id, title(q))
+                .sub(capital(&q.kind.to_lowercase()))
+                .act(
+                    Act::new("Cancel", Run::CancelQuest { quest: q.id }, ActStyle::Menu)
+                        .confirm(format!("Give up {}?", title(q))),
+                );
             it.lines = q.conditions.iter().map(condition).collect();
             let goal: i64 = q.conditions.iter().map(|c| c.goal.max(1)).sum();
             let got: i64 = (q.conditions.iter())

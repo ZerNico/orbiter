@@ -5,4 +5,4 @@ import type { WindowAction } from "./WindowAction";
 /**
  * What a button calls: a window action, or one of the account's own calls.
  */
-export type Run = { "type": "window", action: WindowAction, } | { "type": "switchHangar", hangar: number, } | { "type": "acceptQuest", quest: number, urgent: boolean, } | { "type": "visitQuestGiver" } | { "type": "logOut" } | { "type": "form", action: WindowAction, } | { "type": "setForm", values: { [key in string]: FieldValue }, };
+export type Run = { "type": "window", action: WindowAction, } | { "type": "switchHangar", hangar: number, } | { "type": "acceptQuest", quest: number, urgent: boolean, } | { "type": "visitQuestGiver" } | { "type": "cancelQuest", quest: number, } | { "type": "logOut" } | { "type": "form", action: WindowAction, } | { "type": "setForm", values: { [key in string]: FieldValue }, };

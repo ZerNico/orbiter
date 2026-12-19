@@ -518,6 +518,9 @@ function Page({
               urgent: run.urgent,
             });
             break;
+          case "cancelQuest":
+            await call({ type: "CancelQuest", id: account.id, quest: run.quest });
+            break;
           case "visitQuestGiver":
             await call({ type: "VisitQuestGiver", id: account.id });
             break;

@@ -99,6 +99,23 @@ impl Fleet {
         Ok(Reply::AcceptQuest {})
     }
 
+    pub(super) fn cancel_quest(
+        &self,
+        state: &mut State,
+        id: String,
+        quest: i32,
+    ) -> Result<Reply, ApiError> {
+        use orbiter_protocol::{Message, QuestListRequest};
+        state.find(&id)?;
+        let connection = state.connection(&id)?;
+        tracing::info!(account = %id, "giving up quest {quest}");
+        connection.events.send_all(vec![
+            crate::game::requests::cancel_quest(quest),
+            Message::QuestListRequest(QuestListRequest {}),
+        ]);
+        Ok(Reply::CancelQuest {})
+    }
+
     pub(super) fn game_window(
         &self,
         state: &mut State,

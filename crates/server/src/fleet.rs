@@ -1017,6 +1017,7 @@ impl Fleet {
             Call::AcceptQuest { id, quest, urgent } => {
                 self.accept_quest(&mut state, id, quest, urgent)
             }
+            Call::CancelQuest { id, quest } => self.cancel_quest(&mut state, id, quest),
             Call::GameWindow { id, window } => self.game_window(&mut state, id, window),
             Call::WindowAction { id, action } => self.window_action(&mut state, id, action),
             Call::MoveHero { id, x, y } => self.move_hero(&mut state, id, x, y),
