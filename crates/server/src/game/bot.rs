@@ -547,6 +547,8 @@ pub enum FleetAsk {
     Module(gates::Instead),
     /// Keep this change to the account's gate availability.
     Gate(gates::GateMark),
+    /// Keep this as the ship to switch back to from the Galaxy Gate's spin ship (none: back on it).
+    SpinBack(Option<i64>),
     /// Run on this profile for now, not saved (the Event Config Changer; Auto Rotation on
     /// startup), until the schedule moves on.
     Profile(String),

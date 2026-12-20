@@ -301,6 +301,10 @@ impl GateKind for GalaxyGates {
         self.spin_ship.holds()
     }
 
+    fn floor(&mut self, floor: &super::gate::Floor) {
+        self.spin_ship.kept_back = floor.spin_back;
+    }
+
     fn joined(&mut self) {
         self.spin_ship.joined();
     }

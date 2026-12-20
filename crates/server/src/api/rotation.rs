@@ -412,6 +412,11 @@ impl Default for DailyReset {
 pub struct GateAvailability {
     pub daily_reset: DailyReset,
     pub gates: BTreeMap<String, GateOut>,
+    /// The Galaxy Gate's spin ship is flown: the ship (its id) to switch back to, kept over a
+    /// restart.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub spin_back: Option<i64>,
 }
 
 /// A ship mode's ship: its hangar and profile, either unset (not

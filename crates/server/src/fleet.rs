@@ -1330,6 +1330,13 @@ impl Fleet {
                     self.upserted(state, id);
                 }
             }
+            game::bot::FleetAsk::SpinBack(ship) => {
+                let gates = state.gates.entry(id.to_owned()).or_default();
+                if gates.spin_back != ship {
+                    gates.spin_back = ship;
+                    self.save_gates(state);
+                }
+            }
             game::bot::FleetAsk::ProfileBack => {
                 if state.live_mut(id).profile_override.take().is_some() {
                     tracing::info!(account = %id, "back off the event's profile: Auto Rotation decides");

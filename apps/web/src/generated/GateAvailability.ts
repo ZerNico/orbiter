@@ -6,4 +6,9 @@ import type { GateOut } from "./GateOut";
  * An account's gates: its daily reset, and each gate out, by key
  * (`vortex_of_terror`, the rule kinds' `gate_key`).
  */
-export type GateAvailability = { dailyReset: DailyReset, gates: { [key in string]: GateOut }, };
+export type GateAvailability = { dailyReset: DailyReset, gates: { [key in string]: GateOut }, 
+/**
+ * The Galaxy Gate's spin ship is flown: the ship (its id) to switch back to, kept over a
+ * restart.
+ */
+spinBack?: number, };

@@ -227,6 +227,9 @@ pub trait GateKind: Send {
         Tuning::default()
     }
 
+    /// What the module reads of the account, ahead of each tick (see [`Floor`]).
+    fn floor(&mut self, _floor: &Floor) {}
+
     /// First each tick, with a map: the gate's info asked for and the like; true: it took the tick.
     fn pre_tick(&mut self, _world: &World, _profile: &Profile, _now: Ms, _o: &mut Orders) -> bool {
         false
@@ -581,6 +584,8 @@ pub struct Floor {
     pub source: Option<GateSource>,
     pub profiles: Vec<String>,
     pub leads: BTreeMap<i32, u32>,
+    /// The ship to switch back to from the Galaxy Gate's spin ship, as kept.
+    pub spin_back: Option<i64>,
 }
 
 impl Floor {
@@ -1968,7 +1973,9 @@ impl<K: GateKind> Module for GateRun<K> {
                 .map(|o| o.source),
             profiles: setup.profiles.clone(),
             leads: std::mem::take(&mut self.floor.leads),
+            spin_back: setup.gates.spin_back,
         };
+        self.kind.floor(&self.floor);
     }
 
     fn joined(&mut self) {

@@ -50,6 +50,8 @@ pub struct SpinShip {
     phase: Phase,
     /// The ship to go back to.
     back: Option<Ship>,
+    /// The ship to go back to as kept over a restart (its id), the account's.
+    pub kept_back: Option<i64>,
     /// When the phase began, and the switch asked.
     since: Ms,
     asked: Option<Ms>,
@@ -124,6 +126,7 @@ impl SpinShip {
                     self.list(world, now, orders);
                     return false;
                 }
+                orders.ask.push(FleetAsk::SpinBack(Some(back.0)));
                 self.back = Some(back);
                 self.start(Phase::ToSpin, now, spinner);
                 self.log(format!("a batch is due: switching to {name} to spin"));
@@ -155,6 +158,7 @@ impl SpinShip {
                 if flown.is_some() && !on_spin {
                     // Off the spin ship by some other way: on the ship flown, as at the start.
                     self.log(format!("not on {name} any more"));
+                    orders.ask.push(FleetAsk::SpinBack(None));
                     self.start(Phase::Main, now, spinner);
                     self.back = None;
                     return false;
@@ -168,7 +172,13 @@ impl SpinShip {
                     return true;
                 }
                 if self.back.is_none() {
-                    self.back = spin_ship(world, &spin).and_then(|(id, _)| other_ship(world, id));
+                    // Not known since a restart: the one kept, else the only other ship.
+                    let kept = (self.kept_back)
+                        .and_then(|id| world.hangar_ships.iter().find(|(s, _, _)| *s == id))
+                        .map(|(id, l, _)| (*id, l.clone()));
+                    self.back = kept.or_else(|| {
+                        spin_ship(world, &spin).and_then(|(id, _)| other_ship(world, id))
+                    });
                 }
                 let Some((_, back)) = self.back.clone() else {
                     self.list(world, now, orders);
@@ -195,6 +205,7 @@ impl SpinShip {
                     .is_some_and(|l| l.eq_ignore_ascii_case(&back.1))
                 {
                     self.switched(world, &back.1, orders);
+                    orders.ask.push(FleetAsk::SpinBack(None));
                     self.log(format!("Back on {back_name}"));
                     self.start(Phase::Main, now, spinner);
                     self.back = None;
@@ -516,9 +527,10 @@ mod tests {
     fn a_batch_is_spun_on_the_spin_ship_and_it_switches_back() {
         let mut run = Run::new(2);
         let mut world = world(500);
-        // Due: off to the dock, nothing spun on the Solace.
+        // Due: off to the dock, nothing spun on the Solace; the Solace kept to come back to.
         let (held, orders) = run.tick(&world, 1000);
         assert!(held && !spun(&orders));
+        assert_eq!(orders.ask, vec![FleetAsk::SpinBack(Some(SOLACE))]);
         assert!(run.ship.holds().is_some());
         let (held, orders) = run.tick(&world, 1100);
         assert!(held);
@@ -545,7 +557,10 @@ mod tests {
         activated(&mut world, "ship_solace", true, 11_500);
         let (held, orders) = run.tick(&world, 12_000);
         assert!(!held);
-        assert_eq!(orders.ask, vec![FleetAsk::HangarActivated(1)]);
+        assert_eq!(
+            orders.ask,
+            vec![FleetAsk::HangarActivated(1), FleetAsk::SpinBack(None)]
+        );
         assert_eq!(run.ship.holds(), None);
         assert_eq!(run.ship.said.get(), Some("Back on SOLACE"));
         assert!(!on_spin_ship(&world, &run.s));
@@ -608,6 +623,31 @@ mod tests {
         assert_eq!((orders.move_to, orders.equip.is_empty()), (None, true));
         world.equip_ready = true;
         let (_, orders) = run.tick(&world, 8000);
+        assert_eq!(orders.equip, vec![EquipOrder::Activate(SOLACE)]);
+    }
+
+    #[test]
+    fn after_a_restart_on_the_spin_ship_it_goes_back_to_the_ship_kept() {
+        // Three ships, so no telling which: the one kept says the Solace.
+        let mut world = world(0);
+        world.hangars.push((3, "ship_goliath".into()));
+        world.hangar_ships = vec![
+            (SOLACE, "ship_solace".into(), false),
+            (PHOENIX, "ship_phoenix".into(), true),
+            (7, "ship_goliath".into(), false),
+        ];
+        world.hangar = Some(2);
+        world.equip_ready = true;
+        let mut run = Run::new(2);
+        run.tick(&world, 1000);
+        assert_eq!(
+            run.ship.said.get(),
+            Some("Spun on PHOENIX, no ship to go back to: switch by hand")
+        );
+        let mut run = Run::new(2);
+        run.ship.kept_back = Some(SOLACE);
+        run.tick(&world, 1000);
+        let (_, orders) = run.tick(&world, 2000);
         assert_eq!(orders.equip, vec![EquipOrder::Activate(SOLACE)]);
     }
 
