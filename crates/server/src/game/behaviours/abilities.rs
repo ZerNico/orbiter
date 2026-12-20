@@ -15,7 +15,7 @@
 
 use crate::api::ShipKind;
 use crate::api::{AbilitySettings, CitadelAbility};
-use crate::game::bot::Orders;
+use crate::game::bot::{Orders, Select};
 use crate::game::geometry::distance;
 use crate::game::items::{EMP, ISH, LEECH, ORCUS, PLD8};
 use crate::game::world::{Ms, World, due, effect};
@@ -44,6 +44,10 @@ const JAMX: [&str; 3] = [
 ];
 const TARGET_MARKER: &str = "ability_spearhead_target-marker";
 const BERSERK: &str = "ability_berserker_bsk";
+const AEGIS_REPAIR: &str = "ability_aegis_hp-repair";
+/// The Aegis' hull repair: for a group member this near, the lock awaited this long.
+const AEGIS_REACH: f64 = 700.0;
+const AEGIS_LOCK_WAIT: Ms = 2000;
 const REVENGE: &str = "ability_berserker_rvg";
 
 #[derive(Default)]
@@ -52,6 +56,8 @@ pub struct AbilityController {
     /// The hull a tick ago, and when it last rose.
     hp: Option<i64>,
     rose_at: Option<Ms>,
+    /// The group member locked for the Aegis' hull repair, and since when.
+    healing: Option<(i32, Ms)>,
 }
 
 /// A share of a whole, in percent.
@@ -108,57 +114,116 @@ impl AbilityController {
         let near = target.is_some_and(|t| distance(at, t.motion.at(now)) <= NEAR);
         let attacked = world.under_fire();
         let fighting = target.is_some();
+        let aegis = self.aegis(world, s, orders, now);
         let ready = |id: &str| ready(world, orders, id);
         let (g, solace) = (&s.general, &s.solace);
-        let pick = if (solace.heal_self && below(solace.hp_percent))
-            || (solace.heal_group && group_low(world, solace.group_hp_percent))
-        {
-            // The first variant there and usable; on already, none.
-            [SOLACE_PLUS, SOLACE]
-                .into_iter()
-                .find(|id| world.usable(id))
-                .filter(|id| ready(id))
-        } else {
-            None
-        }
-        .or_else(|| {
-            (g.ish && attacked && fighting && near && below(g.ish_hp_percent) && ready(ISH))
-                .then_some(ISH)
-        })
-        .or_else(|| {
-            let rising = !due(self.rose_at, RISING, now);
-            (s.orcus.enabled
-                && !orcus_held
-                && fighting
-                && near
-                && !rising
-                && below(s.orcus.hp_percent)
-                && ready(ORCUS))
-            .then_some(ORCUS)
-        })
-        .or_else(|| {
-            (g.energy_leech && fighting && below(g.energy_leech_hp_percent) && ready(LEECH))
-                .then_some(LEECH)
-        })
-        .or_else(|| citadel(world, &s.citadel, orders, now))
-        .or_else(|| {
-            let shield = target.and_then(|t| t.shield).filter(|&(_, max)| max > 0)?;
-            let up =
-                percent(shield.0.into(), shield.1.into()) >= f64::from(g.emp_threshold_percent);
-            (g.emp && up && below(g.emp_hero_hp_below_percent) && ready(EMP)).then_some(EMP)
-        })
-        .or_else(|| {
-            let (hull, max) = target.and_then(|t| t.hull)?;
-            let high = percent(hull, max) >= f64::from(g.pld8_min_hp_percent);
-            (g.pld8 && high && ready(PLD8)).then_some(PLD8)
-        })
-        .or_else(|| berserker(world, s, fighting, orders))
-        .or_else(|| spearhead(world, s, orders, now));
+        let pick = aegis;
+        let pick = pick
+            .or_else(|| {
+                if (solace.heal_self && below(solace.hp_percent))
+                    || (solace.heal_group && group_low(world, solace.group_hp_percent))
+                {
+                    // The first variant there and usable; on already, none.
+                    [SOLACE_PLUS, SOLACE]
+                        .into_iter()
+                        .find(|id| world.usable(id))
+                        .filter(|id| ready(id))
+                } else {
+                    None
+                }
+            })
+            .or_else(|| {
+                (g.ish && attacked && fighting && near && below(g.ish_hp_percent) && ready(ISH))
+                    .then_some(ISH)
+            })
+            .or_else(|| {
+                let rising = !due(self.rose_at, RISING, now);
+                (s.orcus.enabled
+                    && !orcus_held
+                    && fighting
+                    && near
+                    && !rising
+                    && below(s.orcus.hp_percent)
+                    && ready(ORCUS))
+                .then_some(ORCUS)
+            })
+            .or_else(|| {
+                (g.energy_leech && fighting && below(g.energy_leech_hp_percent) && ready(LEECH))
+                    .then_some(LEECH)
+            })
+            .or_else(|| citadel(world, &s.citadel, orders, now))
+            .or_else(|| {
+                let shield = target.and_then(|t| t.shield).filter(|&(_, max)| max > 0)?;
+                let up =
+                    percent(shield.0.into(), shield.1.into()) >= f64::from(g.emp_threshold_percent);
+                (g.emp && up && below(g.emp_hero_hp_below_percent) && ready(EMP)).then_some(EMP)
+            })
+            .or_else(|| {
+                let (hull, max) = target.and_then(|t| t.hull)?;
+                let high = percent(hull, max) >= f64::from(g.pld8_min_hp_percent);
+                (g.pld8 && high && ready(PLD8)).then_some(PLD8)
+            })
+            .or_else(|| berserker(world, s, fighting, orders))
+            .or_else(|| spearhead(world, s, orders, now));
         if let Some(id) = pick {
             tracing::info!("ability controller: activated {id}");
             orders.use_items.push(id.to_owned());
             self.used_at = Some(now);
         }
+    }
+}
+
+impl AbilityController {
+    /// The Aegis' hull repair on a group member: the one lowest on its hull within reach, at most
+    /// the threshold, locked first (the repair goes to the ship locked); once the server has the
+    /// lock, the repair (sent before the module's lock back on its target); given up after 2 s.
+    fn aegis(
+        &mut self,
+        world: &World,
+        s: &AbilitySettings,
+        orders: &mut Orders,
+        now: Ms,
+    ) -> Option<&'static str> {
+        let hero = world.hero.as_ref()?;
+        let here = hero.motion.at(now);
+        let lock = |id: i32| -> Option<Select> {
+            let ship = world.ships.get(&id)?;
+            Some(Select::click(here, id, ship.motion.at(now), (0, 0)))
+        };
+        if let Some((id, since)) = self.healing {
+            if now > since + AEGIS_LOCK_WAIT || !ready(world, orders, AEGIS_REPAIR) {
+                self.healing = None;
+                return None;
+            }
+            if world.selected == Some(id) {
+                self.healing = None;
+                return Some(AEGIS_REPAIR);
+            }
+            orders.select = lock(id);
+            return None;
+        }
+        if !s.aegis.heal_group || !ready(world, orders, AEGIS_REPAIR) {
+            return None;
+        }
+        let (group, map) = (world.group.as_ref()?, world.map_id?);
+        let (id, _) = (group.members.iter())
+            .filter(|(id, m)| {
+                **id != hero.user_id
+                    && m.active
+                    && m.hp.1 > 0
+                    && m.map == map
+                    && percent(m.hp.0, m.hp.1) <= f64::from(s.aegis.group_hp_percent)
+            })
+            .filter(|(id, _)| {
+                (world.ships.get(id))
+                    .is_some_and(|sh| distance(here, sh.motion.at(now)) <= AEGIS_REACH)
+            })
+            .map(|(&id, m)| (id, percent(m.hp.0, m.hp.1)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))?;
+        tracing::info!("ability controller: locking group member {id} for the Aegis hull repair");
+        orders.select = lock(id);
+        self.healing = Some((id, now));
+        None
     }
 }
 
@@ -546,6 +611,68 @@ mod tests {
         assert!(tick(&mut c, &w, &s, 0).is_empty());
         w.group.as_mut().unwrap().members.get_mut(&3).unwrap().hp.0 = 50_000;
         assert_eq!(tick(&mut c, &w, &s, 0), [SOLACE_PLUS]);
+    }
+
+    #[test]
+    fn the_aegis_locks_the_lowest_group_member_near_then_repairs_its_hull() {
+        let s = AbilitySettings {
+            aegis: crate::api::AegisAbility {
+                heal_group: true,
+                ..crate::api::AegisAbility::default()
+            },
+            ..AbilitySettings::default()
+        };
+        let mut w = world(100_000, 500);
+        w.menu.insert(AEGIS_REPAIR.into(), ready_item());
+        let member = |hp| Member {
+            map: 1,
+            active: true,
+            hp: (hp, 100_000),
+            ..Member::default()
+        };
+        // 3 near at 40 %, 4 at 30 % but 2000 off, 5 near at 80 %.
+        for (id, x) in [(3, 1300), (4, 3000), (5, 1200)] {
+            spawn(
+                &mut w,
+                ShipCreateCommand {
+                    userId: id,
+                    userName: format!("ally{id}"),
+                    factionId: 1,
+                    x,
+                    y: 1000,
+                    ..Default::default()
+                },
+            );
+        }
+        w.group = Some(Group {
+            members: [
+                (HERO, member(100_000)),
+                (3, member(40_000)),
+                (4, member(30_000)),
+                (5, member(80_000)),
+            ]
+            .into(),
+            ..Group::default()
+        });
+        let mut c = AbilityController::default();
+        // First the lock on 3, nothing pressed.
+        let mut orders = Orders::default();
+        c.tick(&w, &s, false, 0, &mut orders);
+        assert_eq!(orders.select.map(|l| l.target), Some(3));
+        assert!(orders.use_items.is_empty());
+        // Locked: the repair.
+        w.selected = Some(3);
+        let mut orders = Orders::default();
+        c.tick(&w, &s, false, 600, &mut orders);
+        assert_eq!(orders.use_items, [AEGIS_REPAIR]);
+        // No lock within 2 s: given up, nothing pressed.
+        w.selected = Some(NPC);
+        let mut c = AbilityController::default();
+        let mut orders = Orders::default();
+        c.tick(&w, &s, false, 0, &mut orders);
+        let mut orders = Orders::default();
+        c.tick(&w, &s, false, 2600, &mut orders);
+        assert!(orders.use_items.is_empty());
     }
 
     fn citadel_on(c: CitadelAbility) -> AbilitySettings {

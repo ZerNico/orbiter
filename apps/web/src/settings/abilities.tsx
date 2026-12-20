@@ -55,6 +55,7 @@ export function Abilities({
 }) {
   const general = sub(set, "general");
   const solace = sub(set, "solace");
+  const aegis = sub(set, "aegis");
   const orcus = sub(set, "orcus");
   const citadel = sub(set, "citadel");
   const spearhead = sub(set, "spearhead");
@@ -124,6 +125,20 @@ export function Abilities({
           label="Solace group HP threshold"
           value={s.groupHpPercent}
           onCommit={(groupHpPercent) => solace({ groupHpPercent })}
+        />
+      </Flag>
+
+      <SubLabel group>Aegis Ability</SubLabel>
+      <Flag
+        label="Use Aegis hull repair for group members"
+        info="behaviours.abilities.aegis.healGroup"
+        checked={a.aegis.healGroup}
+        onChange={(healGroup) => aegis({ healGroup })}
+      >
+        <Percent
+          label="Aegis group HP threshold"
+          value={a.aegis.groupHpPercent}
+          onCommit={(groupHpPercent) => aegis({ groupHpPercent })}
         />
       </Flag>
 

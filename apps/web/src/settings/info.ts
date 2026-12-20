@@ -1158,6 +1158,8 @@ export const INFO = {
     "Heal myself when my HP is below the threshold, in or out of combat",
   "behaviours.abilities.solace.healGroup":
     "Fire Solace when a group member on the same map is low on HP",
+  "behaviours.abilities.aegis.healGroup":
+    "Lock onto the group member lowest on HP within reach on the same map, repair its hull, then back to the target",
   "behaviours.abilities.citadel.prismatic":
     "Citadel Plus: while being attacked and my HP or shield is below its threshold",
   "behaviours.abilities.citadel.drawFire":

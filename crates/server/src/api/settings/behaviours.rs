@@ -1270,6 +1270,7 @@ pub struct AbilitySettings {
     pub enabled: bool,
     pub general: GeneralAbilities,
     pub solace: SolaceAbility,
+    pub aegis: AegisAbility,
     pub orcus: OrcusAbility,
     pub citadel: CitadelAbility,
     pub spearhead: SpearheadAbility,
@@ -1282,6 +1283,7 @@ impl Default for AbilitySettings {
             enabled: true,
             general: GeneralAbilities::default(),
             solace: SolaceAbility::default(),
+            aegis: AegisAbility::default(),
             orcus: OrcusAbility::default(),
             citadel: CitadelAbility::default(),
             spearhead: SpearheadAbility::default(),
@@ -1343,6 +1345,25 @@ impl Default for SolaceAbility {
             hp_percent: 60,
             heal_group: false,
             group_hp_percent: 50,
+        }
+    }
+}
+
+/// The Aegis' hull repair on a group member: locked onto the one lowest on its hull on the map
+/// within reach, then the repair, then back to the target.
+#[derive(Serialize, Deserialize, TS, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct AegisAbility {
+    pub heal_group: bool,
+    pub group_hp_percent: u32,
+}
+
+impl Default for AegisAbility {
+    fn default() -> Self {
+        Self {
+            heal_group: false,
+            group_hp_percent: 60,
         }
     }
 }
