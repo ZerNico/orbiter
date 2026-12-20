@@ -447,6 +447,11 @@ pub trait Module: Send {
     fn pet_locate(&self, _world: &World, _profile: &Profile) -> Option<i32> {
         None
     }
+    /// The NPCs (by id) it hunts and sees none of now, for a follower's P.E.T. to locate (see
+    /// [`super::behaviours::fleet_locator`]); read ahead of each tick.
+    fn wanted_npcs(&self, _world: &World) -> Vec<i32> {
+        Vec::new()
+    }
     /// On its gate's map: the safety, travel and the like leave the ship to it there.
     fn in_gate(&self, _world: &World) -> bool {
         false
@@ -598,6 +603,7 @@ pub struct Crew {
     pub event_config: EventConfigChanger,
     pub custom_events: CustomEvents,
     pub abilities: AbilityController,
+    pub fleet_locator: super::behaviours::fleet_locator::FleetLocator,
     pub auto_range: AutoRange,
     pub assembly: AutoAssembly,
     pub upgrade: AutoUpgrade,
@@ -676,6 +682,7 @@ impl Crew {
             event_config: EventConfigChanger::default(),
             custom_events: CustomEvents::default(),
             abilities: AbilityController::default(),
+            fleet_locator: Default::default(),
             auto_range: AutoRange::default(),
             assembly: AutoAssembly::default(),
             upgrade: AutoUpgrade::default(),
@@ -770,8 +777,15 @@ pub fn tick(
     crew.pet.out = crew.pvp_helper.take_engaged() || crew.pvp_defense.pet_out();
     crew.pet.away = module.pet_away(world) || (crew.travel.take_travelling() && !crew.pet.out);
     crew.pet.enabled = module.pet_enabled(world);
-    crew.pet.locate = module.pet_locate(world, profile);
+    // Its own NPC to locate, else the master's (a follower's).
+    let own = module.pet_locate(world, profile);
+    let for_master = (own.is_none())
+        .then(|| crew.fleet_locator.pick(world, profile))
+        .flatten();
+    crew.pet.locate = own.or(for_master);
     crew.pet.tick(world, profile, now, &mut orders);
+    crew.fleet_locator.tell(world, &mut crew.notes);
+    super::behaviours::fleet_locator::post_wanted(module.wanted_npcs(world), &mut crew.notes);
     crew.group.manage(world, profile, now, &mut orders);
     crew.calendar.tick(world, profile, now, &mut orders);
     crew.lab.tick(world, profile, now, &mut orders);

@@ -500,6 +500,7 @@ function Follow({ f, set }: { f: FollowSettings; set: Setter<FollowSettings> }) 
     ["travelToMasterMap", "Travel to master's map"],
     ["acceptGroupInvites", "Accept group invites"],
     ["reloadIfMasterMissing", "Reload if master not visible"],
+    ["locateForMaster", "Locate the master's mission NPCs with the P.E.T."],
   ] as const;
   const info = {
     masterId: "follow.masterId",
@@ -517,6 +518,7 @@ function Follow({ f, set }: { f: FollowSettings; set: Setter<FollowSettings> }) 
     travelToMasterMap: "follow.travelToMasterMap",
     acceptGroupInvites: "follow.acceptGroupInvites",
     reloadIfMasterMissing: "follow.reloadIfMasterMissing",
+    locateForMaster: "follow.locateForMaster",
   } as const satisfies Record<(typeof fields)[number][0], InfoKey>;
   return (
     <Section title="Follow">

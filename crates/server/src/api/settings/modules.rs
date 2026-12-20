@@ -664,6 +664,8 @@ pub struct FollowSettings {
     pub accept_group_invites: bool,
     /// Join again when the master should be in sight but isn't.
     pub reload_if_master_missing: bool,
+    /// The master's mission NPCs it sees none of, found with the P.E.T.'s Enemy Locator for it.
+    pub locate_for_master: bool,
 }
 
 impl Default for FollowSettings {
@@ -684,6 +686,7 @@ impl Default for FollowSettings {
             travel_to_master_map: true,
             accept_group_invites: true,
             reload_if_master_missing: true,
+            locate_for_master: false,
         }
     }
 }

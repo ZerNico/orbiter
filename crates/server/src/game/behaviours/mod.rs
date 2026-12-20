@@ -18,6 +18,7 @@ pub mod dispatch;
 pub mod dock_switch;
 pub mod equipment_rank;
 pub mod event_config;
+pub mod fleet_locator;
 pub mod gate_dispatch;
 pub mod group;
 pub mod logout;

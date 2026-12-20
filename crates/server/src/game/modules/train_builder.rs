@@ -1559,6 +1559,14 @@ fn handed_in(q: &Quest) -> bool {
 }
 
 impl Module for TrainBuilder {
+    /// While working a mission: what its quest worker hunts and sees none of.
+    fn wanted_npcs(&self, world: &World) -> Vec<i32> {
+        match self.plan {
+            Plan::Work { .. } => self.work.wanted(world),
+            _ => Vec::new(),
+        }
+    }
+
     fn travel(&mut self, world: &World, profile: &Profile, atlas: &Atlas, now: Ms) -> Option<u32> {
         let joined = *self.joined_at.get_or_insert(now);
         let plan = if now < joined + QUESTS_WAIT {

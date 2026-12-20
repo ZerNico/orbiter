@@ -26,6 +26,7 @@ use super::pvp;
 use super::train_builder::faction_map;
 use crate::api::{NpcRow, Profile, PushQuestSettings, QuestConditionView, QuestView};
 use crate::game::atlas::Atlas;
+use crate::game::behaviours::fleet_locator;
 use crate::game::behaviours::safety;
 use crate::game::bot::{Module, Orders};
 use crate::game::company::{BL_MAPS, company_map, company_of, slot_of};
@@ -1218,6 +1219,28 @@ pub struct QuestModule {
 }
 
 impl QuestModule {
+    /// The lead quest's NPCs still to shoot, by id.
+    fn lead_npc_ids(&self, world: &World) -> Vec<i32> {
+        let Some(q) = self.quest.and_then(|id| self.find(world, id)) else {
+            return Vec::new();
+        };
+        (q.conditions.values())
+            .filter(|c| c.open() && shoot_type(c.kind))
+            .flat_map(npc_ids)
+            .filter_map(|id| id.trim().parse().ok())
+            .collect()
+    }
+
+    /// The lead quest's NPCs to shoot while none of them is in sight, for a follower's P.E.T.
+    pub fn wanted(&self, world: &World) -> Vec<i32> {
+        let kill = &self.targets.kill;
+        let seen = (world.ships.values()).any(|s| s.npc && kill.contains(&bare(&s.name)));
+        if seen {
+            return Vec::new();
+        }
+        self.lead_npc_ids(world)
+    }
+
     pub fn new(seed: u64) -> Self {
         Self {
             farm: KillCollect::new(seed),
@@ -1311,7 +1334,8 @@ impl QuestModule {
             return;
         };
         let kill = &self.targets.kill;
-        let pinged = (world.locator).is_some_and(|(_, _, at)| now.saturating_sub(at) < PING_FRESH);
+        let pinged = (world.locator).is_some_and(|(_, _, at)| now.saturating_sub(at) < PING_FRESH)
+            || fleet_locator::fresh_ping(world, &self.lead_npc_ids(world)).is_some();
         let seen = pinged || (world.ships.values()).any(|s| s.npc && kill.contains(&bare(&s.name)));
         match self.unseen {
             _ if kill.is_empty() || seen => self.unseen = Some((here, now)),
@@ -1568,6 +1592,10 @@ impl QuestModule {
 }
 
 impl Module for QuestModule {
+    fn wanted_npcs(&self, world: &World) -> Vec<i32> {
+        self.wanted(world)
+    }
+
     /// The quests worked (looked at every half second) and the map: this one while any of them
     /// can be done here, else the one where the most can, else one looked through for NPCs no
     /// map is known for, else the working map. With none, a push mission, on its map.
@@ -1793,9 +1821,14 @@ impl Module for QuestModule {
         };
         self.farm.search(spots);
         self.farm.tick(world, profile, now, orders);
-        // Located by the P.E.T. and none in sight: to where it points.
-        let ping = (world.locator).filter(|&(_, _, at)| now.saturating_sub(at) < PING_FRESH);
-        if let Some((x, y, _)) = ping.filter(|_| self.pet_locate(world, profile).is_some()) {
+        // Located by the P.E.T. (its own, else a follower's for it) and none in sight: to where
+        // it points.
+        let ping = (world.locator)
+            .filter(|&(_, _, at)| now.saturating_sub(at) < PING_FRESH)
+            .filter(|_| self.pet_locate(world, profile).is_some())
+            .map(|(x, y, _)| (x, y))
+            .or_else(|| fleet_locator::fresh_ping(world, &self.lead_npc_ids(world)));
+        if let Some((x, y)) = ping {
             let kill = &self.targets.kill;
             let seen = (world.ships.values()).any(|s| s.npc && kill.contains(&bare(&s.name)));
             if !seen {
@@ -2477,6 +2510,36 @@ mod tests {
         module.quest = Some(7);
         // A ping, none in sight: there.
         world.locator = Some((5000, 6000, 900));
+        let mut orders = Orders::default();
+        module.tick(&world, &profile, 1000, &mut orders);
+        assert_eq!(orders.move_to, Some((5000, 6000)));
+    }
+
+    #[test]
+    fn a_followers_ping_is_flown_to_and_what_it_hunts_is_posted() {
+        use crate::game::behaviours::fleet_locator::{Ping, post_wanted};
+        use crate::game::hub::testing::who;
+        use crate::game::hub::{Hub, Notes, Stamp};
+        // Hunting Mordons (4) on 1-3, none in sight: wanted.
+        let mut world = world_on(3);
+        world.quests = BTreeMap::from([(8, kill(8, "4", None))]);
+        let (profile, atlas) = (Profile::default(), Atlas::known());
+        let mut module = QuestModule::new(1);
+        module.travel(&world, &profile, &atlas, 0);
+        module.tick(&world, &profile, 0, &mut Orders::default());
+        assert_eq!(module.wanted(&world), vec![4]);
+        // A follower's ping of a Mordon on this map: there.
+        let mut hub = Hub::default();
+        let mut notes = Notes::default();
+        post_wanted(module.wanted(&world), &mut notes);
+        hub.exchange(&who("h", "de2", 7, 3), notes, Stamp(0));
+        let mut notes = Notes::default();
+        notes.tell(Ping {
+            npc: 4,
+            at: (5000, 6000),
+        });
+        hub.exchange(&who("f", "de2", 8, 3), notes, Stamp(500));
+        world.hub = hub.exchange(&who("h", "de2", 7, 3), Notes::default(), Stamp(1000));
         let mut orders = Orders::default();
         module.tick(&world, &profile, 1000, &mut orders);
         assert_eq!(orders.move_to, Some((5000, 6000)));

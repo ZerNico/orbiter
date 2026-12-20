@@ -323,6 +323,8 @@ export const INFO = {
   "follow.travelToMasterMap":
     "Follow the master to other maps, through the portal it took or by map travel",
   "follow.acceptGroupInvites": "Accept the first group invite while not in a group",
+  "follow.locateForMaster":
+    "When the master (one of the fleet's accounts) sees none of its mission's NPCs, put the P.E.T. on its Enemy Locator to find them and tell the master where",
   "follow.reloadIfMasterMissing":
     "Reconnect when the group says the master is right here but its ship has not shown for 10 s (at most once a minute)",
 

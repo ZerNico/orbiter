@@ -28,4 +28,8 @@ useIshAtHpPercent: number, useEmpAtHpPercent: number, travelToMasterMap: boolean
 /**
  * Join again when the master should be in sight but isn't.
  */
-reloadIfMasterMissing: boolean, };
+reloadIfMasterMissing: boolean, 
+/**
+ * The master's mission NPCs it sees none of, found with the P.E.T.'s Enemy Locator for it.
+ */
+locateForMaster: boolean, };
