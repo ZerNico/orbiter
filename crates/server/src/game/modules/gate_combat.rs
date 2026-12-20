@@ -69,15 +69,18 @@ const DRAG_ARRIVE: f64 = 0.05;
 const DRAG_LEAVE: f64 = 0.1;
 /// A wounded NPC: under a quarter of its hull.
 const LOW_HULL: f64 = 0.25;
-/// Chased: an NPC this much past its reach, faster than the hero, can't be run from.
+/// Chased: an NPC this much past its reach, at this share of the hero's speed or more, can't be
+/// run from (the repair flee also takes the slower repair config, and nothing repairs while hit).
 const OUTPACED_MARGIN: f64 = 300.0;
+const OUTPACED_SHARE: f64 = 0.75;
 
-/// Whether running is pointless: one of `npcs` (place, reach, speed) near the hero is faster than
-/// it. A Protegit swarm in Kappa or Gamma, say: backing off only stops the shooting.
+/// Whether running is pointless: one of `npcs` (place, reach, speed) near the hero is about as fast.
+/// A Protegit swarm in Kappa or Gamma, say (360 to 410 against the hero's 469): backing off only
+/// stops the shooting.
 pub fn outpaced(hero: P, hero_speed: f64, npcs: &[(P, f64, f64)]) -> bool {
     hero_speed > 0.0
         && (npcs.iter()).any(|&(p, reach, speed)| {
-            speed > hero_speed && dist(p, hero) <= reach + OUTPACED_MARGIN
+            speed >= hero_speed * OUTPACED_SHARE && dist(p, hero) <= reach + OUTPACED_MARGIN
         })
 }
 
@@ -989,6 +992,14 @@ mod tests {
         GateTuning::galaxy_gate(&GalaxyGateSettings::default())
     }
 
+    /// An NPC well under the hero's speed (400): one it can still back off from.
+    fn slow(id: i32, at: P) -> MoveNpc {
+        MoveNpc {
+            speed: 200.0,
+            ..npc(id, at)
+        }
+    }
+
     fn npc(id: i32, at: P) -> MoveNpc {
         MoveNpc {
             id,
@@ -1096,7 +1107,7 @@ mod tests {
         tn.drag = false;
         let mut m = GateMover::new(7);
         let hero = (10_550.0, 6000.0);
-        let herd = [npc(2, (10_900.0, 6000.0))];
+        let herd = [slow(2, (10_900.0, 6000.0))];
         let to = m
             .step(&tick(hero, &open), &target((10_000.0, 6000.0)), &herd, &tn)
             .unwrap();
@@ -1124,7 +1135,7 @@ mod tests {
         m.step(&tick(hero, &open), &target((10_000.0, 6000.0)), &herd, &tn);
         assert!(!m.retreating());
         // Backing off from a slower one, then a faster one turns up: it stops.
-        let slow = [npc(2, (10_900.0, 6000.0))];
+        let slow = [slow(2, (10_900.0, 6000.0))];
         m.step(&tick(hero, &open), &target((10_000.0, 6000.0)), &slow, &tn);
         assert!(m.retreating());
         let both = [
@@ -1142,8 +1153,10 @@ mod tests {
     fn outpaced_by_a_faster_npc_near_only() {
         let hero = (0.0, 0.0);
         assert!(outpaced(hero, 300.0, &[((700.0, 0.0), 540.0, 450.0)]));
-        // Slower, or far past its reach, or the hero's speed unknown: not.
-        assert!(!outpaced(hero, 300.0, &[((700.0, 0.0), 540.0, 250.0)]));
+        // A Protegit (363) against the hero in its fast config (469): still can't be run from.
+        assert!(outpaced(hero, 469.0, &[((700.0, 0.0), 540.0, 363.0)]));
+        // Much slower, or far past its reach, or the hero's speed unknown: not.
+        assert!(!outpaced(hero, 300.0, &[((700.0, 0.0), 540.0, 200.0)]));
         assert!(!outpaced(hero, 300.0, &[((2000.0, 0.0), 540.0, 450.0)]));
         assert!(!outpaced(hero, 0.0, &[((700.0, 0.0), 540.0, 450.0)]));
     }
