@@ -2986,6 +2986,23 @@ mod tests {
     }
 
     #[test]
+    fn in_the_galaxy_gate_a_wounded_target_is_kept_over_a_nearer_one_of_another_kind() {
+        let p = Profile::default();
+        // The current one 900 off at half its hull, another kind 100 off with the ship in range.
+        let npcs = [(1, (5900, 5000)), (2, (5000, 5100))];
+        let (mut world, mut k) = gg((5000, 5000), &npcs);
+        world.ships.get_mut(&2).unwrap().name = "-=[ Npc 2 ]=-".into();
+        hull(&mut world, 1, 50);
+        k.target = Some(1);
+        world.selected = Some(1);
+        let areas = pathfinder::obstacles(&world, &p);
+        assert_eq!(k.best(&world, &p, &areas, 0), Some(1));
+        // Still mostly whole: the nearer one.
+        hull(&mut world, 1, 90);
+        assert_eq!(k.best(&world, &p, &areas, 500), Some(2));
+    }
+
+    #[test]
     fn in_the_galaxy_gate_an_out_ranger_running_for_its_corner_is_finished_not_left() {
         let mut p = Profile::default();
         let protegit = NpcRow {
