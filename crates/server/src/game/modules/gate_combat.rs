@@ -48,6 +48,9 @@ pub const OUTRANGER_CHASE: f64 = 1500.0;
 pub const TARGET_BIAS: f64 = 40.0;
 pub const KEEP_CLOSE: f64 = 650.0;
 pub const KEEP_CLOSE_BIAS: f64 = 100_000.0;
+/// A target down to this share of its hull, this near, is kept whoever's nearer.
+pub const COMMITTED_HULL: f64 = 0.6;
+pub const COMMITTED_RANGE: f64 = 1000.0;
 /// Walls count this near.
 const WALL_RANGE: f64 = 1500.0;
 /// The herd back-off: from this many, at this multiple of the herd's speed, the target kept
@@ -66,6 +69,18 @@ const DRAG_ARRIVE: f64 = 0.05;
 const DRAG_LEAVE: f64 = 0.1;
 /// A wounded NPC: under a quarter of its hull.
 const LOW_HULL: f64 = 0.25;
+/// Chased: an NPC this much past its reach, faster than the hero, can't be run from.
+const OUTPACED_MARGIN: f64 = 300.0;
+
+/// Whether running is pointless: one of `npcs` (place, reach, speed) near the hero is faster than
+/// it. A Protegit swarm in Kappa or Gamma, say: backing off only stops the shooting.
+pub fn outpaced(hero: P, hero_speed: f64, npcs: &[(P, f64, f64)]) -> bool {
+    hero_speed > 0.0
+        && (npcs.iter()).any(|&(p, reach, speed)| {
+            speed > hero_speed && dist(p, hero) <= reach + OUTPACED_MARGIN
+        })
+}
+
 /// The repair flee: away to this far from the nearest NPC, again once it's nearer than this.
 pub const REPAIR_FLEE: f64 = 2500.0;
 const REPAIR_REFLEE: f64 = 2000.0;
@@ -533,15 +548,17 @@ impl Herd {
                 near += 1;
             }
         }
+        // Nothing to gain backing off from what's faster: it only stops the shooting.
+        let chased = outpaced(hero, t.hero_speed, herd);
         if self.retreating {
             let wall = edge_distance(ahead_unit(hero, self.unit, 600.0), t.size) < 300.0;
-            if near == 0 || target != self.target || wall {
+            if near == 0 || target != self.target || wall || chased {
                 self.retreating = false;
             }
             if !self.retreating {
                 self.sliding = false;
             }
-        } else if count >= HERD_TRIGGER {
+        } else if count >= HERD_TRIGGER && !chased {
             let n = count as f64;
             let (mut ax, mut ay) = (hero.0 - sx / n, hero.1 - sy / n);
             if ax.hypot(ay) < 1.0 {
@@ -1090,6 +1107,45 @@ mod tests {
         let far = [npc(2, (14_000.0, 6000.0))];
         m.step(&tick(hero, &open), &target((10_000.0, 6000.0)), &far, &tn);
         assert!(!m.retreating());
+    }
+
+    #[test]
+    fn a_faster_herd_isnt_backed_off_from() {
+        let open = |_: P| true;
+        let mut tn = tuning();
+        tn.drag = false;
+        let mut m = GateMover::new(7);
+        let hero = (10_550.0, 6000.0);
+        // A Protegit in range, faster than the hero (400): it stays on the target.
+        let herd = [MoveNpc {
+            speed: 500.0,
+            ..npc(2, (10_900.0, 6000.0))
+        }];
+        m.step(&tick(hero, &open), &target((10_000.0, 6000.0)), &herd, &tn);
+        assert!(!m.retreating());
+        // Backing off from a slower one, then a faster one turns up: it stops.
+        let slow = [npc(2, (10_900.0, 6000.0))];
+        m.step(&tick(hero, &open), &target((10_000.0, 6000.0)), &slow, &tn);
+        assert!(m.retreating());
+        let both = [
+            slow[0].clone(),
+            MoveNpc {
+                speed: 500.0,
+                ..npc(3, (10_700.0, 6200.0))
+            },
+        ];
+        m.step(&tick(hero, &open), &target((10_000.0, 6000.0)), &both, &tn);
+        assert!(!m.retreating());
+    }
+
+    #[test]
+    fn outpaced_by_a_faster_npc_near_only() {
+        let hero = (0.0, 0.0);
+        assert!(outpaced(hero, 300.0, &[((700.0, 0.0), 540.0, 450.0)]));
+        // Slower, or far past its reach, or the hero's speed unknown: not.
+        assert!(!outpaced(hero, 300.0, &[((700.0, 0.0), 540.0, 250.0)]));
+        assert!(!outpaced(hero, 300.0, &[((2000.0, 0.0), 540.0, 450.0)]));
+        assert!(!outpaced(hero, 0.0, &[((700.0, 0.0), 540.0, 450.0)]));
     }
 
     #[test]

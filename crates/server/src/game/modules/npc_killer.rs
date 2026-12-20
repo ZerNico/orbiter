@@ -938,7 +938,8 @@ impl NpcKiller {
     }
 
     /// The locked target this near is kept whoever's nearer, while no NPC of another kind has the
-    /// ship in range.
+    /// ship in range; one already wounded this near is kept anyway, so the fire stays on one NPC
+    /// till it flees or dies instead of spreading over a swarm.
     fn keep_close(&self, world: &World, profile: &Profile, now: Ms) -> bool {
         let (Some(hero), Some(id)) = (&world.hero, self.target) else {
             return false;
@@ -947,7 +948,11 @@ impl NpcKiller {
             return false;
         };
         let here = hero.motion.at(now);
-        distance(here, npc.motion.at(now)) <= gate_combat::KEEP_CLOSE
+        let away = distance(here, npc.motion.at(now));
+        if npc.hull_share() <= gate_combat::COMMITTED_HULL && away <= gate_combat::COMMITTED_RANGE {
+            return true;
+        }
+        away <= gate_combat::KEEP_CLOSE
             && !world.ships.values().any(|s| {
                 let row = self.row(profile, s);
                 s.npc

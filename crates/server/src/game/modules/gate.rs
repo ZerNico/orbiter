@@ -12,7 +12,7 @@
 //! it's marked and its "no attempts" action applied, unless a running Auto Rotation plan owns
 //! it, which then picks what is next.
 
-use super::gate_combat::{GateMover, GateTuning, MoveNpc, MoveTarget, MoveTick, Threat};
+use super::gate_combat::{self, GateMover, GateTuning, MoveNpc, MoveTarget, MoveTick, Threat};
 use super::gate_diag::Diagnostics;
 use super::npc_killer::{self, Fight, FightTuning, GateCombat, Host};
 use super::{Collect, KillCollect, NpcKiller};
@@ -1839,7 +1839,21 @@ impl<K: GateKind> GateRun<K> {
         let (w, h) = world.size();
         let size = (f64::from(w), f64::from(h));
         let npcs = || world.ships.values().filter(|n| n.npc);
-        if self.repairing {
+        // Chased by NPCs faster than the ship: fleeing to repair only stops the shooting, so the
+        // fight goes on (the heal and ISH still fire on their own).
+        let chasers: Vec<((f64, f64), f64, f64)> = npcs()
+            .map(|n| (n, npc_killer::table_row(profile, n)))
+            .filter(|(_, row)| !row.flags.contains(&NpcFlag::Passive))
+            .map(|(n, row)| {
+                (
+                    f(n.motion.at(now)),
+                    npc_killer::reach(&row),
+                    n.motion.speed(),
+                )
+            })
+            .collect();
+        let chased = gate_combat::outpaced(here, f64::from(hero.speed.max(0)), &chasers);
+        if self.repairing && !chased {
             orders.stop_firing = true;
             orders.mode = Some(profile.safety.repair_config);
             let threats: Vec<Threat> = npcs()
