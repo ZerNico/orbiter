@@ -14,6 +14,8 @@ use super::pet::gear::ENEMY_LOCATOR;
 
 /// A ping told is fresh this long (the locator pings every few seconds while it finds the NPC).
 pub const PING_FRESH: Duration = Duration::from_secs(20);
+/// No ping of the NPC located this long: the next of the master's wanted ones.
+const ABSENT: Ms = 8000;
 
 /// The NPCs (by `game.xml` id) a hunter wants and sees none of now.
 #[derive(Clone, Debug, PartialEq)]
@@ -66,18 +68,22 @@ pub fn fresh_ping(world: &World, npcs: &[i32]) -> Option<(i32, i32)> {
 /// The follower's side.
 #[derive(Default)]
 pub struct FleetLocator {
-    /// The NPC it locates for the master, and the last ping told (by its time).
+    /// The NPC it locates for the master, since when, which of the wanted ones (they're taken in
+    /// turn while none is found), and the last ping told (by its time).
     target: Option<i32>,
+    since: Ms,
+    turn: usize,
     told: Option<Ms>,
 }
 
 impl FleetLocator {
-    /// The NPC to put the Enemy Locator on for the master: the first of the master's wanted ones
-    /// on this map the locator can find (its list not come yet: the first).
-    pub fn pick(&mut self, world: &World, profile: &Profile) -> Option<i32> {
-        self.target = None;
+    /// The NPC to put the Enemy Locator on for the master: of the master's wanted ones on this
+    /// map the locator can find (its list not come yet: any), one in turn, the next once the one
+    /// located gave no ping for 8 s.
+    pub fn pick(&mut self, world: &World, profile: &Profile, now: Ms) -> Option<i32> {
         let f = &profile.follow;
         if profile.module != ModuleKind::Follow || !f.locate_for_master {
+            self.target = None;
             return None;
         }
         let master = if f.follow_group_leader {
@@ -85,11 +91,29 @@ impl FleetLocator {
         } else {
             i32::try_from(f.master_id).ok().filter(|&id| id > 0)?
         };
-        let wanted = (world.hub.on_map().others::<Wanted>()).find(|p| p.by.user_id == master)?;
+        let Some(wanted) = (world.hub.on_map().others::<Wanted>()).find(|p| p.by.user_id == master)
+        else {
+            self.target = None;
+            return None;
+        };
         let can = world.pet.locator_targets.get(&ENEMY_LOCATOR);
-        self.target = (wanted.value.npcs.iter())
-            .find(|id| can.is_none_or(|t| t.contains(id)))
-            .copied();
+        let npcs: Vec<i32> = (wanted.value.npcs.iter())
+            .filter(|id| can.is_none_or(|t| t.contains(id)))
+            .copied()
+            .collect();
+        if npcs.is_empty() {
+            self.target = None;
+            return None;
+        }
+        let pinged = world.locator.is_some_and(|(_, _, at)| at >= self.since);
+        let stale = self.target.is_some_and(|t| !npcs.contains(&t));
+        if self.target.is_none() || stale || (!pinged && now >= self.since + ABSENT) {
+            if self.target.is_some() && !stale {
+                self.turn += 1;
+            }
+            self.target = Some(npcs[self.turn % npcs.len()]);
+            self.since = now;
+        }
         self.target
     }
 
@@ -98,7 +122,8 @@ impl FleetLocator {
         let (Some(npc), Some((x, y, at))) = (self.target, world.locator) else {
             return;
         };
-        if self.told != Some(at) {
+        // Only a ping since it was set to this one.
+        if at >= self.since && self.told != Some(at) {
             self.told = Some(at);
             notes.tell(Ping { npc, at: (x, y) });
         }
@@ -144,13 +169,13 @@ mod tests {
             seeing(hub.exchange(&who("f", "de2", FOLLOWER, 15), Notes::default(), Stamp(0)));
         // Off, or the locator's list without either: nothing.
         let mut loc = FleetLocator::default();
-        assert_eq!(loc.pick(&follower, &follower_profile(false)), None);
+        assert_eq!(loc.pick(&follower, &follower_profile(false), 0), None);
         let p = follower_profile(true);
         follower
             .pet
             .locator_targets
             .insert(ENEMY_LOCATOR, vec![90, 7]);
-        assert_eq!(loc.pick(&follower, &p), Some(90));
+        assert_eq!(loc.pick(&follower, &p, 0), Some(90));
         // A ping: told once, not again for the same one.
         follower.locator = Some((5000, 6000, 1000));
         let mut notes = Notes::default();
@@ -172,6 +197,29 @@ mod tests {
     }
 
     #[test]
+    fn the_wanted_npcs_are_taken_in_turn_while_none_is_found() {
+        let mut hub = Hub::default();
+        let mut notes = Notes::default();
+        post_wanted(vec![16, 30], &mut notes);
+        hub.exchange(&who("h", "de2", HUNTER, 15), notes, Stamp(0));
+        let mut world =
+            seeing(hub.exchange(&who("f", "de2", FOLLOWER, 15), Notes::default(), Stamp(0)));
+        let p = follower_profile(true);
+        let mut loc = FleetLocator::default();
+        assert_eq!(loc.pick(&world, &p, 0), Some(16));
+        assert_eq!(loc.pick(&world, &p, 7000), Some(16));
+        // No ping for 8 s: the next, then back to the first.
+        assert_eq!(loc.pick(&world, &p, 8000), Some(30));
+        assert_eq!(loc.pick(&world, &p, 16_000), Some(16));
+        // A ping of the one located: kept, and only that ping told.
+        world.locator = Some((100, 200, 17_000));
+        assert_eq!(loc.pick(&world, &p, 30_000), Some(16));
+        let mut notes = Notes::default();
+        loc.tell(&world, &mut notes);
+        assert_eq!(notes.len(), 1);
+    }
+
+    #[test]
     fn nothing_wanted_by_another_map_or_another_master() {
         let mut hub = Hub::default();
         let mut notes = Notes::default();
@@ -181,14 +229,14 @@ mod tests {
             seeing(hub.exchange(&who("f", "de2", FOLLOWER, 15), Notes::default(), Stamp(0)));
         let mut loc = FleetLocator::default();
         assert_eq!(
-            loc.pick(&world, &follower_profile(true)),
+            loc.pick(&world, &follower_profile(true), 0),
             None,
             "another map"
         );
         let mut p = follower_profile(true);
         p.follow.master_id = 99;
         world.hub = hub.exchange(&who("f", "de2", FOLLOWER, 17), Notes::default(), Stamp(0));
-        assert_eq!(loc.pick(&world, &p), None, "not its master");
-        assert_eq!(loc.pick(&world, &follower_profile(true)), Some(16));
+        assert_eq!(loc.pick(&world, &p, 0), None, "not its master");
+        assert_eq!(loc.pick(&world, &follower_profile(true), 0), Some(16));
     }
 }

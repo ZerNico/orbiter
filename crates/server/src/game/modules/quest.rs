@@ -694,17 +694,21 @@ pub(super) fn condition_map(q: &Quest, c: &QuestCondition) -> Option<u32> {
 }
 
 /// An NPC's name without its decoration: `-=[ Lordakia ]=-` is `lordakia`, as `\\ Attend IX //` is
-/// `attend ix`.
+/// `attend ix` and `( UberSibelon )` is `ubersibelon`.
 pub fn bare(name: &str) -> String {
     plain(name).to_lowercase()
 }
 
-/// An NPC's name without its decoration, its case kept: `-=[ Lordakia ]=-` is `Lordakia`.
+/// An NPC's name without its decoration, its case kept: `-=[ Lordakia ]=-` is `Lordakia`. The Uber
+/// NPCs' round brackets around the whole name are a decoration too (`( UberKristallin ) ζ *`).
 fn plain(name: &str) -> String {
     let name = name.trim().trim_end_matches(" *");
     let inner = match (name.find(['[', '{']), name.rfind([']', '}'])) {
         (Some(a), Some(b)) if a < b => &name[a + 1..b],
-        _ => name,
+        _ => match name.rfind(')') {
+            Some(b) if name.starts_with('(') && b > 0 => &name[1..b],
+            _ => name,
+        },
     };
     let ends = |c: char| !c.is_alphanumeric() && !matches!(c, '(' | ')');
     inner.trim_matches(ends).to_owned()
@@ -1962,6 +1966,9 @@ mod tests {
         assert_eq!(bare("-=[ Lordakia ]=-"), "lordakia");
         assert_eq!(bare("..::{ Boss Lordakia }::.."), "boss lordakia");
         assert_eq!(bare("\\\\ Attend IX //"), "attend ix");
+        // The Uber NPCs' round brackets: their missions name them bare (116005: UberSibelon).
+        assert_eq!(bare("( UberSibelon )"), "ubersibelon");
+        assert_eq!(bare("( UberKristallin ) ζ *"), "uberkristallin");
         // game.xml's names, decorated or not, are matched bare: Missile Storm (407), Attend IX
         // (176) where it spawns.
         let t = targets(&quest(vec![condition(

@@ -70,6 +70,8 @@ const FUEL_GAP: Ms = 10_000;
 const GEAR_GAP: Ms = 1500;
 /// The Enemy Locator's list of what it finds awaited this long once the gears are known.
 const TARGETS_WAIT: Ms = 20_000;
+/// An NPC the locator couldn't find (no gear, not on its list): tried again after this long.
+const UNLOCATABLE_FOR: Ms = 600_000;
 /// No gears known this long, it's put away and launched again for the server to send them, this
 /// many times at most.
 const GEARS_MISSING: Ms = 5000;
@@ -124,8 +126,9 @@ pub struct PetKeeper {
     /// The NPC the locator was set to; those it can't find (no gear, not on its list), and
     /// since when its list is awaited.
     locating: Option<i32>,
-    /// By map: the locator lists only that map's NPCs.
-    unlocatable: std::collections::BTreeSet<(u32, i32)>,
+    /// By map (the locator lists only that map's NPCs), until when: tried again after that, the
+    /// gear fitted meanwhile or the list changed.
+    unlocatable: std::collections::BTreeMap<(u32, i32), Ms>,
     targets_since: Option<Ms>,
     /// The module has it out (true) or in (false), whatever the page says (Fiesta in its gate,
     /// Plutus outside the open gauntlet).
@@ -140,7 +143,11 @@ impl PetKeeper {
         let palladium = profile.module == crate::api::ModuleKind::Palladium;
         let settings = &profile.pet;
         let map = world.map_id.unwrap_or(0);
-        let locate = (self.locate).filter(|&t| !self.unlocatable.contains(&(map, t)));
+        let locate = (self.locate).filter(|&t| {
+            self.unlocatable
+                .get(&(map, t))
+                .is_none_or(|&until| now >= until)
+        });
         let (enabled, gear) = if locate.is_some() && !self.away {
             (true, ENEMY_LOCATOR)
         } else if self.away || self.enabled.is_some() {
@@ -269,7 +276,8 @@ impl PetKeeper {
         let pet = &world.pet;
         let give_up = |me: &mut Self, why: String| {
             tracing::info!("pet: can't locate NPC {target}: {why}");
-            me.unlocatable.insert((world.map_id.unwrap_or(0), target));
+            me.unlocatable
+                .insert((world.map_id.unwrap_or(0), target), now + UNLOCATABLE_FOR);
             me.targets_since = None;
         };
         if !pet.gears.contains_key(&ENEMY_LOCATOR) {
@@ -580,11 +588,19 @@ mod tests {
         // One not on its list: given up, the P.E.T. put away (off on the page).
         keeper.locate = Some(56);
         assert!(tick(&mut keeper, &world, 10_000).is_empty());
-        assert!(keeper.unlocatable.contains(&(0, 56)));
+        assert!(keeper.unlocatable.contains_key(&(0, 56)));
         assert_eq!(
             tick(&mut keeper, &world, 20_000),
             [PetOrder::Gear(PASSIVE), PetOrder::PutAway]
         );
+        // Ten minutes on, tried again: on its list now, located.
+        world
+            .pet
+            .locator_targets
+            .insert(ENEMY_LOCATOR, vec![1, 54, 56]);
+        world.pet.gear = Some(PASSIVE);
+        let later = 10_000 + UNLOCATABLE_FOR;
+        assert!(tick(&mut keeper, &world, later).contains(&PetOrder::Locate(56)));
     }
 
     #[test]

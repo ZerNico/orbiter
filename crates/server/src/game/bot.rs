@@ -780,7 +780,7 @@ pub fn tick(
     // Its own NPC to locate, else the master's (a follower's).
     let own = module.pet_locate(world, profile);
     let for_master = (own.is_none())
-        .then(|| crew.fleet_locator.pick(world, profile))
+        .then(|| crew.fleet_locator.pick(world, profile, now))
         .flatten();
     crew.pet.locate = own.or(for_master);
     crew.pet.tick(world, profile, now, &mut orders);
