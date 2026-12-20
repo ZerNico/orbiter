@@ -476,7 +476,12 @@ impl TrainBuilder {
             .quest_list
             .get(&id)
             .is_some_and(|q| q.status == COMPLETED);
-        if listed || world.completed_quests.contains(&id) {
+        // A mission of a later batch held: this one's done (the list, with what's completed, is
+        // only read at a giver, and a map is a new connection).
+        let later = stage(id).is_some_and(|at| {
+            (world.quests.keys().filter_map(|&q| stage(q))).any(|held| held > at)
+        });
+        if listed || later || world.completed_quests.contains(&id) {
             self.done.insert(id);
         }
         self.done.contains(&id)
@@ -1473,6 +1478,16 @@ fn take_at(world: &World, id: i32, map: u32) -> Option<Plan> {
         map,
         take: Some(id),
     })
+}
+
+/// Where a 7 - 17 mission comes in the order: 101001 first, then each batch.
+fn stage(id: i32) -> Option<usize> {
+    if id == MISSION_101001 {
+        return Some(0);
+    }
+    (BATCHES_7_17.iter())
+        .position(|b| b.quests.contains(&id))
+        .map(|i| i + 1)
 }
 
 /// A batch's kill-players mission: worked where the ship is, as a push quest.
@@ -2485,6 +2500,21 @@ mod tests {
     }
 
     #[test]
+    fn a_later_batch_held_is_worked_without_reading_the_list_first() {
+        // A new map, no list read: the third batch held says 101001 and the first two are done.
+        let mut train = TrainBuilder::new(1);
+        let p = profile_7_17();
+        let mut w = world(16);
+        for &id in BATCHES_7_17[2].quests {
+            w.quests.insert(id, kill_quest(id, &["2"], None));
+        }
+        assert!(matches!(
+            train.plan(&w, &p, 0),
+            Plan::Work { quest: 116010, .. }
+        ));
+    }
+
+    #[test]
     fn the_kill_players_missions_are_passed_over_without_push_quests() {
         // Level 16, the second batch done but its three kill-players missions, one held.
         let mut train = TrainBuilder::new(1);
@@ -2776,7 +2806,8 @@ mod tests {
         let mut train = TrainBuilder::new(1);
         let p = profile_7_17();
         let mut w = world(8);
-        // 101001 on offer, no slot free: a held batch mission and a quest taken by hand.
+        // No slot free: a held batch mission and a quest taken by hand. The rest of the batch
+        // to take.
         w.quest_slots = Some(0);
         w.quests
             .insert(114001, kill_quest(114001, &["2"], Some("4")));
@@ -2787,7 +2818,7 @@ mod tests {
             train.plan(&w, &p, 0),
             Plan::Giver {
                 map: 4,
-                take: Some(MISSION_101001)
+                take: Some(114002)
             }
         );
         assert!(train.cancel.is_empty());
