@@ -13,7 +13,6 @@
 //! [`WP_ARRIVAL_DISTANCE`], the way kept while the destination stays within
 //! [`PATH_STABILITY_RADIUS`], and the leg ahead looked at again every [`LEG_RECHECK`] for anything
 //! new in it. A destination inside an obstacle becomes the nearest point outside it, and so does a start inside one: the way out comes first.
-//! A start in a no-access wall or on its edge goes out along the walls' edges, never through one.
 
 use std::collections::{BinaryHeap, HashMap};
 
@@ -36,10 +35,6 @@ const WP_ARRIVAL_DISTANCE: f64 = 60.0;
 const PATH_STABILITY_RADIUS: f64 = 50.0;
 const DIRECT_MOVE_DISTANCE: f64 = 200.0;
 const LEG_RECHECK: Ms = 500;
-/// On a wall's edge within this, not inside it.
-const EDGE: f64 = 1.0;
-/// The walls whose corners a way out of one goes by: those this near the start.
-const WALLS_NEAR: f64 = 3000.0;
 
 /// Something to fly around.
 #[derive(Debug, Clone, PartialEq)]
@@ -77,36 +72,6 @@ impl Area {
                     || (0..points.len())
                         .any(|i| segments_cross(a, b, points[i], points[(i + 1) % points.len()]))
             }
-        }
-    }
-
-    /// Whether the way from `a` to `b` goes through its inside, more than along or onto its edge.
-    fn enters(&self, a: (f64, f64), b: (f64, f64)) -> bool {
-        match self {
-            Self::Circle { x, y, r } => segment_distance(a, b, (*x, *y)) < r - EDGE,
-            Self::Polygon(points) => {
-                // The way cut where it meets an edge, each piece's middle looked at.
-                let mut cuts = vec![0.0, 1.0];
-                for i in 0..points.len() {
-                    let (c, d) = (points[i], points[(i + 1) % points.len()]);
-                    cuts.extend(meets(a, b, c, d));
-                }
-                cuts.sort_by(f64::total_cmp);
-                cuts.windows(2).filter(|w| w[1] - w[0] > 1e-9).any(|w| {
-                    let t = (w[0] + w[1]) / 2.0;
-                    let m = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
-                    self.contains(m) && self.edge_distance(m) > EDGE
-                })
-            }
-        }
-    }
-
-    fn edge_distance(&self, p: (f64, f64)) -> f64 {
-        match self {
-            Self::Circle { x, y, r } => ((p.0 - x).hypot(p.1 - y) - r).abs(),
-            Self::Polygon(points) => (0..points.len())
-                .map(|i| segment_distance(points[i], points[(i + 1) % points.len()], p))
-                .fold(f64::INFINITY, f64::min),
         }
     }
 
@@ -276,11 +241,8 @@ fn way(
     size: (i32, i32),
 ) -> (Vec<(i32, i32)>, bool) {
     let start = (f64::from(from.0), f64::from(from.1));
-    let goal = fix(areas, (f64::from(to.0), f64::from(to.1)), size);
-    if let Some(way) = out_of_walls(areas, start, goal, size) {
-        return (round(way), true);
-    }
     let free_start = fix(areas, start, size);
+    let goal = fix(areas, (f64::from(to.0), f64::from(to.1)), size);
     let clear = |a, b| !areas.iter().any(|area| area.crosses(a, b));
     let mut way = Vec::new();
     if dist(start, free_start) > 5.0 {
@@ -311,79 +273,6 @@ fn way(
         }
     };
     (round(way), found)
-}
-
-/// The way from a start in a no-access wall or on its edge. A revive or the server's push back
-/// leaves a ship there, and the server takes no move through a wall back (seen live: a ship on
-/// the edge between two of 5-2's station walls, held for hours by moves out through one). So
-/// the way runs along the edges by the walls' own corners, then on as usual. None when the start
-/// is clear of every wall, or no such way is found.
-fn out_of_walls(
-    areas: &[Area],
-    start: (f64, f64),
-    goal: (f64, f64),
-    size: (i32, i32),
-) -> Option<Vec<(f64, f64)>> {
-    let wall = |a: &&Area| matches!(a, Area::Polygon(_));
-    let held: Vec<&Area> = (areas.iter().filter(wall))
-        .filter(|a| a.contains(start) || a.edge_distance(start) <= EDGE)
-        .collect();
-    if held.is_empty() {
-        return None;
-    }
-    // Deep inside one: from the nearest point on its edge.
-    let from = (held.iter())
-        .find(|a| a.contains(start) && a.edge_distance(start) > EDGE)
-        .map_or(start, |a| a.to_side(start));
-    let in_map = |(x, y): (f64, f64)| {
-        x >= 0.0 && y >= 0.0 && x <= f64::from(size.0) && y <= f64::from(size.1)
-    };
-    let mut nodes = vec![from, goal];
-    for area in areas.iter().filter(wall) {
-        if let Area::Polygon(points) = area
-            && area.edge_distance(from) <= WALLS_NEAR
-        {
-            nodes.extend(points.iter().copied().filter(|&p| in_map(p)));
-        }
-    }
-    nodes.extend(
-        (areas.iter().flat_map(Area::points))
-            .filter(|&p| in_map(p) && !areas.iter().any(|a| a.contains(p))),
-    );
-    let clear = |a, b| !areas.iter().any(|area| area.enters(a, b));
-    let path = astar(&nodes, &clear)?;
-    let mut way = Vec::new();
-    if dist(start, from) > 5.0 {
-        way.push(from);
-    }
-    way.extend(path.into_iter().skip(1).map(|i| nodes[i]));
-    Some(way)
-}
-
-/// Where on the way from `a` to `b` (0 to 1) it meets the segment from `c` to `d`: where they
-/// cross, else the ends of where they run together.
-fn meets(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> Vec<f64> {
-    let cross = |p: (f64, f64), q: (f64, f64)| p.0 * q.1 - p.1 * q.0;
-    let (r, s, ac) = (
-        (b.0 - a.0, b.1 - a.1),
-        (d.0 - c.0, d.1 - c.1),
-        (c.0 - a.0, c.1 - a.1),
-    );
-    let denom = cross(r, s);
-    if denom.abs() > 1e-9 {
-        let (t, u) = (cross(ac, s) / denom, cross(ac, r) / denom);
-        return if (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u) {
-            vec![t]
-        } else {
-            vec![]
-        };
-    }
-    let rr = r.0 * r.0 + r.1 * r.1;
-    if rr == 0.0 || cross(ac, r).abs() > 1e-6 * rr.sqrt() {
-        return vec![];
-    }
-    let along = |p: (f64, f64)| (((p.0 - a.0) * r.0 + (p.1 - a.1) * r.1) / rr).clamp(0.0, 1.0);
-    vec![along(c), along(d)]
 }
 
 fn round(way: Vec<(f64, f64)>) -> Vec<(i32, i32)> {
@@ -684,51 +573,6 @@ mod tests {
         let way = plan(std::slice::from_ref(&zone), (2000, 5000), (8000, 5000), MAP);
         assert!(way.len() > 1);
         assert!(clear_of(&[zone], (2000, 5000), &way), "{way:?}");
-    }
-
-    /// 5-2's station walls as seen live, a ship held on the edge between two of them.
-    #[test]
-    fn from_a_walls_edge_the_way_out_runs_along_the_edges_not_through_a_wall() {
-        let rect = |x0: f64, y0: f64, x1: f64, y1: f64| {
-            Area::Polygon(vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
-        };
-        let areas = [
-            rect(9728.0, 7083.0, 11264.0, 7168.0),
-            rect(9728.0, 7168.0, 9984.0, 7324.0),
-            rect(9984.0, 7168.0, 10752.0, 7424.0),
-            rect(9984.0, 7424.0, 10240.0, 7552.0),
-        ];
-        for from in [(10287, 7168), (10287, 7140)] {
-            let way = plan(&areas, from, (2833, 3535), MAP);
-            assert_eq!(way.last(), Some(&(2833, 3535)), "{way:?}");
-            let mut at = as_f(from);
-            if areas[0].edge_distance(at) > EDGE {
-                at = areas[0].to_side(at);
-            }
-            for &next in &way {
-                let next = as_f(next);
-                assert!(
-                    !areas.iter().any(|a| a.enters(at, next)),
-                    "{at:?} to {next:?} in {way:?}"
-                );
-                at = next;
-            }
-        }
-        // Clear of every wall: planned as before.
-        assert_eq!(
-            plan(&areas, (5000, 3000), (6000, 3000), MAP),
-            [(6000, 3000)]
-        );
-    }
-
-    #[test]
-    fn a_way_through_a_walls_inside_enters_it_one_along_its_edge_does_not() {
-        let wall = Area::Polygon(vec![(0.0, 0.0), (100.0, 0.0), (100.0, 100.0), (0.0, 100.0)]);
-        assert!(wall.enters((50.0, -10.0), (50.0, 110.0)));
-        assert!(wall.enters((50.0, 0.0), (50.0, 50.0)));
-        assert!(!wall.enters((-10.0, 0.0), (200.0, 0.0)));
-        assert!(!wall.enters((50.0, 0.0), (50.0, -50.0)));
-        assert!(!wall.enters((100.0, 0.0), (200.0, 50.0)));
     }
 
     #[test]
