@@ -205,6 +205,19 @@ pub fn zones(world: &World) -> Vec<Area> {
     areas
 }
 
+/// `p` is in a no-access wall (a polygon of [`zones`]) or on its edge.
+pub fn in_wall(areas: &[Area], p: (i32, i32)) -> bool {
+    let p = as_f(p);
+    areas.iter().any(|a| match a {
+        Area::Polygon(points) => {
+            a.contains(p)
+                || (0..points.len())
+                    .any(|i| segment_distance(points[i], points[(i + 1) % points.len()], p) <= 1.0)
+        }
+        Area::Circle { .. } => false,
+    })
+}
+
 /// A module by its name is a laser (`LTM-…`) or rocket launcher (`RAM-…`, `RTM-…`), as
 /// `AssetCreateCommand` names its type.
 fn weapon(name: &str) -> bool {
