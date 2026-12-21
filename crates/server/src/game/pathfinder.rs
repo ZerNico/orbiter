@@ -506,7 +506,12 @@ pub fn steer(world: &mut World, profile: &Profile, to: (i32, i32), now: Ms) -> O
     if let Some(end) = route.waypoints.last_mut() {
         *end = round(vec![fix(&areas, as_f(to), size)])[0];
     }
-    while route.waypoints.len() > 1 && distance(here, route.waypoints[0]) <= WP_ARRIVAL_DISTANCE {
+    // Near a waypoint, on to the next, if the way there from here is clear: the way out of a
+    // wall's edge is a short first leg, not one to skip.
+    while route.waypoints.len() > 1
+        && distance(here, route.waypoints[0]) <= WP_ARRIVAL_DISTANCE
+        && !(areas.iter()).any(|a| a.crosses(as_f(here), as_f(route.waypoints[1])))
+    {
         route.waypoints.remove(0);
     }
     let next = route.waypoints.first().copied();
@@ -671,6 +676,53 @@ mod tests {
         // A leg along the shared edge is blocked.
         assert!(areas[1].crosses((10000.0, 7168.0), (10700.0, 7168.0)));
         assert!(areas[0].crosses((9700.0, 7175.0), (10700.0, 7175.0)));
+    }
+
+    /// 5-3: a ship 1 off a wall's side (seen live) first takes the short way out, not the leg
+    /// after it from where it is, which went into the wall for minutes.
+    #[test]
+    fn from_a_walls_side_the_short_way_out_is_flown_first() {
+        use orbiter_protocol::{
+            MapAddPOICommand, Message, POIType, POITypeModule, ShapeType, ShipInitializationCommand,
+        };
+        let mut world = with_hero(ShipInitializationCommand {
+            mapId: 93,
+            x: 27649,
+            y: 6391,
+            speed: 340,
+            ..Default::default()
+        });
+        world.apply(
+            &Message::MapAddPOICommand(MapAddPOICommand {
+                poiId: "Right32".into(),
+                poiType: Some(Box::new(POITypeModule {
+                    typeValue: POIType::NO_ACCESS,
+                })),
+                shape: ShapeType::RECTANGLE,
+                shapeCoordinates: vec![27136, 3584, 27648, 3584, 27648, 6400, 27136, 6400],
+                active: true,
+                ..Default::default()
+            }),
+            0,
+        );
+        let areas = zones(&world);
+        let next = steer(&mut world, &Profile::default(), (20967, 7399), 0).unwrap();
+        assert!(distance((27649, 6391), next) < 60.0, "{next:?}");
+        assert!(free(&areas, as_f(next)), "{next:?}");
+        // There, on along the way, clear of the wall.
+        world.apply(
+            &Message::HeroMoveCommand(orbiter_protocol::HeroMoveCommand {
+                x: next.0,
+                y: next.1,
+            }),
+            100,
+        );
+        let after = steer(&mut world, &Profile::default(), (20967, 7399), 100).unwrap();
+        assert_ne!(after, next);
+        assert!(
+            !areas[0].crosses(as_f(next), as_f(after)),
+            "{next:?} -> {after:?}"
+        );
     }
 
     fn clear_of(areas: &[Area], from: (i32, i32), way: &[(i32, i32)]) -> bool {
