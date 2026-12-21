@@ -25,6 +25,10 @@ use crate::game::geometry::{Nearest, dist, distance};
 const POINT_DISTANCE: f64 = 100.0;
 /// And this far outside it.
 const MARGIN: f64 = 25.0;
+/// A wall's edge is kept this far off: no way runs along one or stops on one. The server stops
+/// a ship where its way meets a wall, and one stopped where two walls touch (5-2's station) can
+/// never leave: each step out is into one of them.
+const EDGE_CLEARANCE: f64 = 10.0;
 /// A battle station's weapon module shoots this far.
 const STATION_RANGE: f64 = 800.0;
 const MINE_RANGE: f64 = 200.0;
@@ -63,15 +67,43 @@ impl Area {
         }
     }
 
+    /// The leg from `a` to `b` goes into it, or for a polygon within [`EDGE_CLEARANCE`] of its
+    /// edge.
     fn crosses(&self, a: (f64, f64), b: (f64, f64)) -> bool {
         match self {
             Self::Circle { x, y, r } => segment_distance(a, b, (*x, *y)) <= *r,
             Self::Polygon(points) => {
                 self.contains(a)
                     || self.contains(b)
-                    || (0..points.len())
-                        .any(|i| segments_cross(a, b, points[i], points[(i + 1) % points.len()]))
+                    || self.near(a, b, EDGE_CLEARANCE)
+                        && edges(points)
+                            .any(|(c, d)| segments_distance(a, b, c, d) < EDGE_CLEARANCE)
             }
+        }
+    }
+
+    /// A polygon's box, widened by `by`, meets the leg's: its edges are worth a look.
+    fn near(&self, a: (f64, f64), b: (f64, f64), by: f64) -> bool {
+        let Self::Polygon(points) = self else {
+            return true;
+        };
+        let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+        for &(x, y) in points {
+            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+        }
+        a.0.min(b.0) <= x1 + by
+            && a.0.max(b.0) >= x0 - by
+            && a.1.min(b.1) <= y1 + by
+            && a.1.max(b.1) >= y0 - by
+    }
+
+    /// `p` is within `by` of a polygon's edge.
+    fn edge_within(&self, p: (f64, f64), by: f64) -> bool {
+        match self {
+            Self::Polygon(points) => {
+                self.near(p, p, by) && edges(points).any(|(c, d)| segment_distance(c, d, p) < by)
+            }
+            Self::Circle { .. } => false,
         }
     }
 
@@ -90,8 +122,26 @@ impl Area {
                     })
                     .collect()
             }
+            Self::Polygon(points) if winding(points) != 0.0 => {
+                // Each corner pushed out off both its edges, by MARGIN from each (pushed from
+                // the middle instead, a long thin wall's corner stays on its edge's line).
+                let n = points.len();
+                (0..n)
+                    .filter_map(|i| {
+                        let p = points[i];
+                        let before = (1..n).map(|k| points[(i + n - k) % n]).find(|&q| q != p)?;
+                        let after = (1..n).map(|k| points[(i + k) % n]).find(|&q| q != p)?;
+                        let (n1, n2) = (outward(points, before, p), outward(points, p, after));
+                        let bend = (1.0 + n1.0 * n2.0 + n1.1 * n2.1).max(0.2);
+                        Some((
+                            p.0 + (n1.0 + n2.0) / bend * MARGIN,
+                            p.1 + (n1.1 + n2.1) / bend * MARGIN,
+                        ))
+                    })
+                    .collect()
+            }
             Self::Polygon(points) => {
-                // Each corner pushed out from the middle.
+                // A line (no inside): each end pushed out from the middle.
                 let n = points.len() as f64;
                 let (cx, cy) = points
                     .iter()
@@ -110,19 +160,43 @@ impl Area {
         }
     }
 
-    /// The nearest point on its edge to `p`.
+    /// The nearest point just outside it to `p`, which is inside: past a circle's edge, or
+    /// [`MARGIN`] out from a polygon's nearest edge.
     fn to_side(&self, (px, py): (f64, f64)) -> (f64, f64) {
         match self {
             Self::Circle { x, y, r } => {
                 let angle = (y - py).atan2(x - px);
                 (x - angle.cos() * (r + 1.0), y - angle.sin() * (r + 1.0))
             }
-            Self::Polygon(points) => (0..points.len())
-                .map(|i| nearest_on_segment((px, py), points[i], points[(i + 1) % points.len()]))
+            Self::Polygon(points) => edges(points)
+                .filter(|(c, d)| c != d)
+                .map(|(c, d)| {
+                    let on = nearest_on_segment((px, py), c, d);
+                    let n = outward(points, c, d);
+                    (on.0 + n.0 * MARGIN, on.1 + n.1 * MARGIN)
+                })
                 .nearest_f((px, py), |&p| p)
                 .unwrap_or((px, py)),
         }
     }
+}
+
+/// A polygon's edges, each from a corner to the next.
+fn edges(points: &[(f64, f64)]) -> impl Iterator<Item = ((f64, f64), (f64, f64))> + '_ {
+    (0..points.len()).map(|i| (points[i], points[(i + 1) % points.len()]))
+}
+
+/// Twice a polygon's signed area: its corners' turning way (0 for a line).
+fn winding(points: &[(f64, f64)]) -> f64 {
+    edges(points).map(|(a, b)| a.0 * b.1 - b.0 * a.1).sum()
+}
+
+/// The unit normal of a polygon's edge from `a` to `b` pointing out of it.
+fn outward(points: &[(f64, f64)], a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let length = dx.hypot(dy).max(f64::EPSILON);
+    let sign = if winding(points) > 0.0 { 1.0 } else { -1.0 };
+    (sign * dy / length, -sign * dx / length)
 }
 
 /// What the hero should fly around now.
@@ -273,7 +347,7 @@ fn way(
         areas
             .iter()
             .flat_map(Area::points)
-            .filter(|&p| in_map(p) && !areas.iter().any(|a| a.contains(p))),
+            .filter(|&p| in_map(p) && free(areas, p)),
     );
     let found = match astar(&nodes, &clear) {
         Some(path) => {
@@ -299,13 +373,23 @@ pub fn closest_distance(areas: &[Area], p: (i32, i32), size: (i32, i32)) -> f64 
     dist(as_f(p), fix(areas, as_f(p), size))
 }
 
-/// `p`, or the nearest point to it outside every area and within the map: the side
-/// of the area it's in, else a widening spiral.
+/// `p` is outside every area and [`EDGE_CLEARANCE`] off every wall's edge.
+fn free(areas: &[Area], p: (f64, f64)) -> bool {
+    !areas
+        .iter()
+        .any(|a| a.contains(p) || a.edge_within(p, EDGE_CLEARANCE))
+}
+
+/// `p`, or the nearest point to it outside every area, off every wall's edge and within the
+/// map: just outside the side of the area it's in, else a widening spiral.
 fn fix(areas: &[Area], p: (f64, f64), size: (i32, i32)) -> (f64, f64) {
     let (w, h) = (f64::from(size.0), f64::from(size.1));
-    let free = |q: (f64, f64)| !areas.iter().any(|a| a.contains(q));
+    let free = |q: (f64, f64)| free(areas, q);
     let mut q = p;
-    if let Some(area) = areas.iter().find(|a| a.contains(q)) {
+    if let Some(area) = areas
+        .iter()
+        .find(|a| a.contains(q) || a.edge_within(q, EDGE_CLEARANCE))
+    {
         q = area.to_side(q);
     }
     q = (q.0.clamp(0.0, w), q.1.clamp(0.0, h));
@@ -448,6 +532,15 @@ fn segment_distance(a: (f64, f64), b: (f64, f64), p: (f64, f64)) -> f64 {
     dist(nearest_on_segment(p, a, b), p)
 }
 
+/// How near the segments `a`–`b` and `c`–`d` come: 0 where they cross.
+fn segments_distance(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> f64 {
+    if segments_cross(a, b, c, d) {
+        return 0.0;
+    }
+    (segment_distance(c, d, a).min(segment_distance(c, d, b)))
+        .min(segment_distance(a, b, c).min(segment_distance(a, b, d)))
+}
+
 fn segments_cross(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> bool {
     let side = |p: (f64, f64), q: (f64, f64), r: (f64, f64)| {
         (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0)
@@ -541,6 +634,43 @@ mod tests {
         let way = plan(&areas, from, to, (42000, 26200));
         assert!(way.len() > 1, "{way:?}");
         assert!(clear_of(&areas, from, &way));
+    }
+
+    /// 5-2's station: two no-access rectangles flush on y 7168 (seen live: a ship stopped on
+    /// that line could never leave, every step out was into one of them). No way stops on or
+    /// runs along a wall's edge, and one from the line leaves it.
+    #[test]
+    fn wall_edges_are_kept_off_where_two_walls_touch() {
+        let rect = |x0: f64, y0: f64, x1: f64, y1: f64| {
+            Area::Polygon(vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+        };
+        let areas = [
+            rect(9728.0, 7083.0, 11264.0, 7168.0),
+            rect(9984.0, 7168.0, 10752.0, 7424.0),
+        ];
+        let off_edges = |p: (i32, i32)| free(&areas, as_f(p));
+        // Corners of the long thin wall are offset off both its edges, not along its line.
+        for p in areas[0].points() {
+            assert!((p.1 - 7168.0).abs() >= MARGIN - 0.5 || (p.1 - 7083.0).abs() >= MARGIN - 0.5);
+            assert!(!areas[0].edge_within(p, MARGIN - 0.5), "{p:?}");
+        }
+        // A goal in a wall or on its edge comes out of it, off every edge.
+        for goal in [(10800, 7160), (10287, 7168), (10287, 7180), (11264, 7100)] {
+            let end = *plan(&areas, (10287, 8500), goal, MAP).last().unwrap();
+            assert!(off_edges(end), "{goal:?} -> {end:?}");
+        }
+        // From the line, the way out comes first, then nothing near an edge.
+        let way = plan(&areas, (10287, 7168), (10287, 6000), MAP);
+        assert!(way.iter().all(|&p| off_edges(p)), "{way:?}");
+        assert!(clear_of(&areas, way[0], &way[1..]), "{way:?}");
+        // Under the walls and up past them: around, no leg grazing a corner or an edge.
+        let (from, to) = ((10400, 7700), (10400, 6800));
+        let way = plan(&areas, from, to, MAP);
+        assert!(way.len() > 1 && clear_of(&areas, from, &way), "{way:?}");
+        assert!(way.iter().all(|&p| off_edges(p)), "{way:?}");
+        // A leg along the shared edge is blocked.
+        assert!(areas[1].crosses((10000.0, 7168.0), (10700.0, 7168.0)));
+        assert!(areas[0].crosses((9700.0, 7175.0), (10700.0, 7175.0)));
     }
 
     fn clear_of(areas: &[Area], from: (i32, i32), way: &[(i32, i32)]) -> bool {
