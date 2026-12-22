@@ -1047,6 +1047,11 @@ export const INFO = {
   "behaviours.sharedDanger.antiPush":
     "Anti Push's death count by one player includes the other accounts' deaths by that player on this game server.",
 
+  // Fleet Help
+  "behaviours.fleetHelp.enabled":
+    "An NPC firing at one of our accounts on the same game server is fought as if it fired at this one, Passive NPCs too. NPCs our accounts hold aren't left as another player's. Only NPCs the NPC table has on Kill.",
+  "behaviours.fleetHelp.radius": "Only for an account at most this far from this one.",
+
   // Auto Lab Upgrade
   "behaviours.autoLab.enabled":
     "Feed prime ore from cargo into the ship's four upgrade slots. Off by default; the per-slot settings are kept when this is off.",

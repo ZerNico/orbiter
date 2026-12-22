@@ -453,8 +453,17 @@ impl NpcKiller {
             self.was_near = false;
         }
         self.acquired_at = Some(now);
+        let here = hero.motion.at(now);
+        let help = &profile.behaviours.fleet_help;
+        // Fleet Help: one of our accounts near the hero that an NPC fires at.
+        let mate = |id: i32| {
+            help.enabled
+                && world.hub.ours(id)
+                && (world.ships.get(&id))
+                    .is_some_and(|s| distance(here, s.motion.at(now)) <= f64::from(help.radius))
+        };
         for ship in world.ships.values() {
-            if ship.npc && ship.fires_at(hero.user_id) {
+            if ship.npc && (ship.fires_at(hero.user_id) || ship.laser_target.is_some_and(mate)) {
                 self.provoked.insert(ship.user_id, now);
             }
         }
@@ -1072,7 +1081,7 @@ impl NpcKiller {
                 .and_then(|m| profile.preferred.get(&m))
                 .is_none_or(|z| z.is_empty())
             || in_zone(&profile.preferred);
-        let attacked_by_other = attacked_by_other(world, ship, now);
+        let attacked_by_other = attacked_by_other(world, profile, ship, now);
         let ish = world.has_modifier(ship.user_id, INVINCIBILITY);
         !self.blacklist.contains_key(&ship.user_id)
             && !ish
@@ -1081,7 +1090,7 @@ impl NpcKiller {
             && !avoid_npcs::avoids(profile, &ship.name)
             && !avoid_npcs::near_avoided(world, profile, at)
             && (!flags.contains(&NpcFlag::LeechOnly) || leech(world, now))
-            && (flags.contains(&NpcFlag::IgnoreOwnership) || free(world, ship, now))
+            && (flags.contains(&NpcFlag::IgnoreOwnership) || free(world, profile, ship, now))
             && preferred_ok
             && !in_zone(&profile.avoided)
             && pathfinder::closest_distance(areas, at, size) < REACHABLE
@@ -1112,13 +1121,16 @@ impl NpcKiller {
                 now,
             );
         }
-        if !self.gate && !row.flags.contains(&NpcFlag::IgnoreOwnership) && !free(world, ship, now) {
+        if !self.gate
+            && !row.flags.contains(&NpcFlag::IgnoreOwnership)
+            && !free(world, profile, ship, now)
+        {
             return self.leave(ship, "another player's", Some(SHORT_BLACKLIST), now);
         }
         if !self.gate
             && !row.flags.contains(&NpcFlag::IgnoreAttacked)
             && !row.flags.contains(&NpcFlag::AttackSecond)
-            && attacked_by_other(world, ship, now)
+            && attacked_by_other(world, profile, ship, now)
         {
             return self.leave(ship, "another player shoots it", Some(LONG_BLACKLIST), now);
         }
@@ -1823,20 +1835,23 @@ fn invoke(ship: &Ship) -> bool {
     ship.name.to_lowercase().contains("invoke")
 }
 
-/// The hero, or its P.E.T.
-fn ours(world: &World, id: i32) -> bool {
-    world.hero_is(id) || (world.pet.id > 0 && world.pet.id == id)
+/// The hero, or its P.E.T.; with Fleet Help on, any of our accounts on the game server too.
+fn ours(world: &World, profile: &Profile, id: i32) -> bool {
+    world.hero_is(id)
+        || (world.pet.id > 0 && world.pet.id == id)
+        || (profile.behaviours.fleet_help.enabled && world.hub.ours(id))
 }
 
 /// Ours or no one's.
-fn free(world: &World, ship: &Ship, now: Ms) -> bool {
-    lock_owner(ship, now).is_none_or(|owner| ours(world, owner))
+fn free(world: &World, profile: &Profile, ship: &Ship, now: Ms) -> bool {
+    lock_owner(ship, now).is_none_or(|owner| ours(world, profile, owner))
 }
 
 /// Another player on screen holds it.
-fn attacked_by_other(world: &World, ship: &Ship, now: Ms) -> bool {
-    lock_owner(ship, now)
-        .is_some_and(|owner| !ours(world, owner) && world.ships.get(&owner).is_some_and(|s| !s.npc))
+fn attacked_by_other(world: &World, profile: &Profile, ship: &Ship, now: Ms) -> bool {
+    lock_owner(ship, now).is_some_and(|owner| {
+        !ours(world, profile, owner) && world.ships.get(&owner).is_some_and(|s| !s.npc)
+    })
 }
 
 /// The radius an NPC is fought at: within laser range when it stands still (shots from its
@@ -2339,6 +2354,42 @@ mod tests {
         killer.tick(&world, &profile, 0, &mut Orders::default());
         killer.tick(&world, &profile, 100, &mut Orders::default());
         assert_eq!(killer.blacklist.get(&1), Some(&(100 + INVOKE_BLACKLIST)));
+    }
+
+    /// Fleet Help: a passive NPC firing at one of our accounts nearby is fought, and one it holds
+    /// isn't left as another player's; off, or past the radius, it's left alone.
+    #[test]
+    fn with_fleet_help_a_passive_npc_firing_at_one_of_ours_nearby_is_fought() {
+        use crate::game::hub::testing::who;
+        use crate::game::hub::{Hub, Notes, Stamp};
+        let (mut world, mut profile) = world();
+        flag(&mut profile, NpcFlag::Passive);
+        spawn(
+            &mut world,
+            ShipCreateCommand {
+                userId: 8,
+                userName: "hero8".into(),
+                x: 5900,
+                y: 5000,
+                ..Default::default()
+            },
+        );
+        let mut hub = Hub::default();
+        hub.exchange(&who("b", "de2", 8, 93), Notes::default(), Stamp(0));
+        world.hub = hub.exchange(&who("a", "de2", 7, 93), Notes::default(), Stamp(0));
+        let streuner = world.ships.get_mut(&1).unwrap();
+        (streuner.laser_target, streuner.owner) = (Some(8), Some((8, None)));
+        let fight = |profile: &Profile| {
+            let mut killer = NpcKiller::new(1);
+            killer.tick(&world, profile, 0, &mut Orders::default());
+            killer.tick(&world, profile, 100, &mut Orders::default());
+            killer.target
+        };
+        assert_eq!(fight(&profile), None);
+        profile.behaviours.fleet_help.enabled = true;
+        assert_eq!(fight(&profile), Some(1));
+        profile.behaviours.fleet_help.radius = 800;
+        assert_eq!(fight(&profile), None);
     }
 
     #[test]

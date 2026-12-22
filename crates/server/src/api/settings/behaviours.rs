@@ -26,6 +26,7 @@ pub struct BehaviourSettings {
     pub pvp_defense: PvpDefenseSettings,
     pub pvp_helper: PvpHelperSettings,
     pub shared_danger: SharedDangerSettings,
+    pub fleet_help: FleetHelpSettings,
     pub pet_gears: PetGearSettings,
     pub ammo_rules: AmmoRulesSettings,
     pub bonus_calendar: BonusCalendarSettings,
@@ -1163,6 +1164,26 @@ impl Default for SharedDangerSettings {
     }
 }
 
+/// Fleet Help: an NPC firing at one of our accounts on the game server is fought as if it fired at
+/// this one, and one our accounts hold counts as ours.
+#[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct FleetHelpSettings {
+    pub enabled: bool,
+    /// Only for an account at most this far from the hero.
+    pub radius: u32,
+}
+
+impl Default for FleetHelpSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            radius: 1500,
+        }
+    }
+}
+
 /// Anti Push's reactions.
 #[derive(Serialize, Deserialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -1242,6 +1263,7 @@ impl Default for BehaviourSettings {
             pvp_defense: PvpDefenseSettings::default(),
             pvp_helper: PvpHelperSettings::default(),
             shared_danger: SharedDangerSettings::default(),
+            fleet_help: FleetHelpSettings::default(),
             pet_gears: PetGearSettings::default(),
             ammo_rules: AmmoRulesSettings::default(),
             bonus_calendar: BonusCalendarSettings::default(),

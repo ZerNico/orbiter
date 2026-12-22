@@ -10,6 +10,7 @@ import type { AvoidNpcSettings } from "../generated/AvoidNpcSettings";
 import type { CrowdSettings } from "../generated/CrowdSettings";
 import type { EventConfigSettings } from "../generated/EventConfigSettings";
 import type { EventEntry } from "../generated/EventEntry";
+import type { FleetHelpSettings } from "../generated/FleetHelpSettings";
 import type { GameDetails } from "../generated/GameDetails";
 import type { HpLinkMode } from "../generated/HpLinkMode";
 import type { HpLinkSkip } from "../generated/HpLinkSkip";
@@ -70,6 +71,7 @@ type Edited =
   | "customEvents"
   | "dispatch"
   | "eventConfig"
+  | "fleetHelp"
   | "gateDispatch"
   | "groupManager"
   | "petGears"
@@ -361,6 +363,14 @@ export function BehavioursPage({
       settings: <SharedDanger value={b.sharedDanger} set={edit("sharedDanger")} />,
     },
     {
+      name: "Fleet Help",
+      about: "Fights the NPCs that attack our other accounts nearby, as if they attacked this one",
+      info: "behaviours.fleetHelp.enabled",
+      on: b.fleetHelp.enabled,
+      turn: (enabled) => edit("fleetHelp")({ enabled }),
+      settings: <FleetHelp value={b.fleetHelp} set={edit("fleetHelp")} />,
+    },
+    {
       name: "Stuck Detector",
       about: "Reconnects a frozen bot, and relogs when the server stops applying loadout changes",
       on: b.stuck.enabled,
@@ -560,6 +570,26 @@ function AntiPush({ value: a, set }: { value: AntiPushSettings; set: Setter<Anti
         onCommit={(fleeTimeoutS) => set({ fleeTimeoutS })}
       />
     </>
+  );
+}
+
+function FleetHelp({
+  value: h,
+  set,
+}: {
+  value: FleetHelpSettings;
+  set: Setter<FleetHelpSettings>;
+}) {
+  return (
+    <NumberField
+      label="Radius"
+      info="behaviours.fleetHelp.radius"
+      value={h.radius}
+      min={200}
+      max={5000}
+      step={100}
+      onCommit={(radius) => set({ radius })}
+    />
   );
 }
 

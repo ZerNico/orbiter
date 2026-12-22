@@ -224,6 +224,11 @@ impl View {
         self.me.as_ref()
     }
 
+    /// The player `user_id` is one of our accounts on this game server (this one too).
+    pub fn ours(&self, user_id: i32) -> bool {
+        self.server.is_some() && (self.snapshot.ours.0.values()).any(|(id, _)| *id == user_id)
+    }
+
     /// Our accounts on this game server.
     pub fn on_server(&self) -> Scope<'_> {
         Scope {
