@@ -905,49 +905,11 @@ impl Motion {
     }
 }
 
-/// A ship the server put back on a wall's edge (or in it) is held there while the position it
-/// gives is in the wall, every move refused, a relog changing nothing (seen live for hours on
-/// 5-1's maze and 5-2's station). So the position given is the first one out of the wall on
-/// the way, at most this far along.
-const WALL_NUDGE: i32 = 150;
-
-/// The `MoveRequest` from `from` to `to`, its position out of any wall (see [`WALL_NUDGE`]).
-fn move_request_clear(
-    from: (i32, i32),
-    to: (i32, i32),
-    in_wall: impl Fn((i32, i32)) -> bool,
-) -> MoveRequest {
-    let given = |p: (i32, i32)| {
-        let r = client_move_request(p, to);
-        (r.positionX, r.positionY)
-    };
-    let length = distance(from, to);
-    if in_wall(given(from)) && length >= 1.0 {
-        let (dx, dy) = (
-            f64::from(to.0 - from.0) / length,
-            f64::from(to.1 - from.1) / length,
-        );
-        let out = (1..=WALL_NUDGE.min(length as i32))
-            .map(|s| {
-                let s = f64::from(s);
-                (
-                    from.0 + (dx * s).round() as i32,
-                    from.1 + (dy * s).round() as i32,
-                )
-            })
-            .find(|&p| !in_wall(given(p)));
-        if let Some(p) = out {
-            return client_move_request(p, to);
-        }
-    }
-    client_move_request(from, to)
-}
-
 /// The `MoveRequest` from `from` to `to` as the client's `MoveHelper.QueueMoveRequest` writes it:
 /// it nudges the position so that `positionY + targetX` is never a multiple of 3 and
 /// `positionX + targetY` always is. (It also ORs three statics into the coordinates' top bits,
 /// but nothing sets them, so they are 0.)
-fn client_move_request(from: (i32, i32), to: (i32, i32)) -> MoveRequest {
+fn move_request(from: (i32, i32), to: (i32, i32)) -> MoveRequest {
     let (mut x, mut y) = from;
     if (y + to.0) % 3 == 0 {
         y += 1;
@@ -1399,14 +1361,11 @@ impl World {
 
     /// As [`Self::move_hero`], past the map's edge too.
     pub fn move_hero_out(&mut self, x: i32, y: i32, now: Ms) -> Option<MoveRequest> {
-        let walls = crate::game::pathfinder::zones(self);
         let hero = self.hero.as_mut()?;
         let to = (x, y);
         let from = hero.motion.at(now);
         hero.motion = hero.motion.towards(to, now, flight(from, to, hero.speed));
-        Some(move_request_clear(from, to, |p| {
-            crate::game::pathfinder::in_wall(&walls, p)
-        }))
+        Some(move_request(from, to))
     }
 
     /// The menu's `item` can be used now.
@@ -2634,21 +2593,6 @@ mod tests {
         assert_eq!((request.positionX, request.positionY), (99, 3500));
     }
 
-    /// Voltikus held on the right edge of 5-1's Maze39 (x 25856 to 26368).
-    #[test]
-    fn a_move_from_a_walls_edge_gives_a_position_out_of_the_wall() {
-        let wall =
-            |(x, y): (i32, i32)| (25856..=26368).contains(&x) && (10496..=13568).contains(&y);
-        let r = move_request_clear((26368, 13502), (26900, 13502), wall);
-        assert!(!wall((r.positionX, r.positionY)), "{r:?}");
-        assert!(r.positionX - 26368 <= 5, "{r:?}");
-        assert_eq!((r.positionX + r.targetY) % 3, 0);
-        assert_ne!((r.positionY + r.targetX) % 3, 0);
-        // Clear of walls: as the client gives it.
-        let free = move_request_clear((26500, 13502), (26900, 13502), wall);
-        assert_eq!(free, client_move_request((26500, 13502), (26900, 13502)));
-    }
-
     #[test]
     fn moves_carry_the_clients_checks() {
         for (from, to) in [
@@ -2656,7 +2600,7 @@ mod tests {
             ((18440, 2250), (16054, 5833)),
             ((5, 7), (11, 13)),
         ] {
-            let r = client_move_request(from, to);
+            let r = move_request(from, to);
             assert_ne!((r.positionY + r.targetX) % 3, 0, "{from:?} {to:?}");
             assert_eq!((r.positionX + r.targetY) % 3, 0, "{from:?} {to:?}");
             assert!((r.positionX - from.0).abs() <= 2 && (r.positionY - from.1).abs() <= 1);
