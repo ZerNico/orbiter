@@ -836,10 +836,15 @@ pub fn tick(
     // As Auto Loadout's last tick left it (this one's comes below, if nothing comes first).
     world.loadout_waiting = crew.auto_loadout.waiting().map(str::to_owned);
     let captcha = crew.captcha.tick(world, profile, now, &mut orders);
-    // Selling ores, the safety flees enemies only.
-    if crew.ore_seller.selling() {
+    // Selling ores, the safety flees enemies only; with the hull under the repair level it
+    // repairs first (a ship revived with 1,000 HP flew off to sell and died, over and over).
+    let hull_low = world.hero_hull() < crate::api::fraction(profile.safety.repair_hp_below_percent);
+    if crew.ore_seller.selling() && !hull_low {
         crew.safety.skip_hp_repair(now);
     }
+    // Docked and not fired at, Auto Loadout goes before the safety and the Ore Seller: it doesn't
+    // move a docked ship, and a repair bot it fits may be what the repair waits for.
+    let fit_first = world.equip_ready && !world.under_fire() && !in_gate;
     // Safety first, then the working map, then the job; each in its ship config and formation:
     // fleeing and travelling in the run config, roaming and collecting in the roam config,
     // repairing in the repair config.
@@ -877,6 +882,21 @@ pub fn tick(
         world.doing = Some(crew.pvp_defense.doing());
         crew.safety.release();
         orders.mode.take()
+    } else if fit_first
+        && !(crew.auto_loadout).tick(
+            &mut crew.travel,
+            &mut crew.gate_exit,
+            world,
+            profile,
+            profile_name,
+            loadout,
+            atlas,
+            now,
+            &mut orders,
+        )
+    {
+        world.doing = Some("Auto Loadout");
+        Some(profile.configs.run)
     } else if safety && !crew.safety.tick(world, profile, now, &mut orders) {
         world.doing = Some(match crew.safety.escaping() {
             Escaping::Enemy | Escaping::Sight => "Fleeing",
@@ -905,17 +925,19 @@ pub fn tick(
         // Asked for by hand to change the fit: Auto Loadout waits meanwhile.
         world.doing = Some("Docking");
         Some(profile.configs.run)
-    } else if !(crew.auto_loadout).tick(
-        &mut crew.travel,
-        &mut crew.gate_exit,
-        world,
-        profile,
-        profile_name,
-        loadout,
-        atlas,
-        now,
-        &mut orders,
-    ) {
+    } else if !fit_first
+        && !(crew.auto_loadout).tick(
+            &mut crew.travel,
+            &mut crew.gate_exit,
+            world,
+            profile,
+            profile_name,
+            loadout,
+            atlas,
+            now,
+            &mut orders,
+        )
+    {
         world.doing = Some("Auto Loadout");
         Some(profile.configs.run)
     } else if !in_gate
@@ -2520,5 +2542,104 @@ mod replay_bot {
                 world.apply(&message, ms);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod sell_ship_tests {
+    use orbiter_protocol::*;
+
+    use super::*;
+    use crate::api::{LoadoutTemplate, ModuleKind};
+    use crate::game::testing::with_hero;
+
+    /// Live: Palladium's sell ship, revived at the 3-8 base with 1,000 HP and palladium aboard,
+    /// no repair bot fitted: the Ore Seller flew it off to 5-2 at once (the repair skipped while
+    /// selling) and Auto Loadout, after it, never fitted the repair bot. Destroyed over and over.
+    #[test]
+    fn the_docked_sell_ship_on_a_low_hull_is_fitted_and_repaired_before_the_sell_trip() {
+        let mut world = with_hero(ShipInitializationCommand {
+            userId: 1,
+            mapId: 28,
+            x: 5000,
+            y: 5000,
+            factionId: 1,
+            speed: 300,
+            hitPoints: 1000,
+            hitMax: 116_000,
+            cargoSpace: 3000,
+            cargoSpaceMax: 400,
+            ..Default::default()
+        });
+        world.apply(
+            &Message::AttributeOreCountUpdateCommand(AttributeOreCountUpdateCommand {
+                oreCountList: vec![Some(Box::new(OreCountModule {
+                    oreType: Some(Box::new(OreTypeModule {
+                        typeValue: OreType::PALLADIUM,
+                    })),
+                    count: 3000,
+                }))],
+            }),
+            0,
+        );
+        // Docked at the base.
+        world.apply(
+            &Message::AssetCreateCommand(AssetCreateCommand {
+                assetId: 1,
+                r#type: Some(Box::new(AssetTypeModule {
+                    typeValue: AssetType::COMPANY_HQ_HOME,
+                })),
+                posX: 5000,
+                posY: 5000,
+                ..Default::default()
+            }),
+            0,
+        );
+        (world.hangars, world.hangar) = (vec![(1, String::new()), (2, String::new())], Some(2));
+        world.equip_ready = true;
+        let mut profile = Profile {
+            module: ModuleKind::Palladium,
+            ..Profile::default()
+        };
+        (
+            profile.palladium.sell_hangars,
+            profile.palladium.collect_hangars,
+        ) = (vec![2], vec![1]);
+        profile.ore_seller.enabled = true;
+        let sell = LoadoutTemplate {
+            name: "sell".into(),
+            hull: None,
+            context: None,
+            configs: [Vec::new(), Vec::new()],
+        };
+        profile.palladium.sell_loadout = Some(sell.name.clone());
+        let s = &mut profile.behaviours.auto_loadout;
+        (s.enabled, s.settle_s) = (true, 0);
+        let (atlas, setup) = (Atlas::known(), rotation::Setup::default());
+        let mut crew = Crew::new(1);
+        let mut m = super::module(profile.module, 1);
+        let mut doing = |profile: &Profile, world: &mut World, now| {
+            tick(
+                &mut crew,
+                m.as_mut(),
+                world,
+                (profile, "p"),
+                Some(&sell),
+                &setup,
+                &atlas,
+                now,
+            );
+            world.doing
+        };
+        // Docked: the sell ship's template first.
+        assert_eq!(doing(&profile, &mut world, 10_000), Some("Auto Loadout"));
+        // Fitted, the hull up: off to sell.
+        profile.behaviours.auto_loadout.enabled = false;
+        world.hero.as_mut().unwrap().hitpoints = 116_000;
+        assert_eq!(doing(&profile, &mut world, 11_000), Some("Ore Seller"));
+        // The hull down on the way: repaired first, the trip not going on.
+        world.hero.as_mut().unwrap().hitpoints = 1000;
+        doing(&profile, &mut world, 12_000);
+        assert_eq!(doing(&profile, &mut world, 13_000), Some("Repairing"));
     }
 }
