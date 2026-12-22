@@ -112,7 +112,8 @@ impl Fleet {
     ) -> Result<(), ApiError> {
         let mut profiles = state.profiles.clone();
         for profile in profiles.values_mut() {
-            let picks = profile.behaviours.auto_loadout.templates_mut();
+            let picks = (profile.behaviours.auto_loadout.templates_mut())
+                .chain([&mut profile.palladium.sell_loadout]);
             for pick in picks.filter(|p| p.as_deref() == Some(name)) {
                 *pick = to.map(str::to_owned);
             }

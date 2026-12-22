@@ -49,6 +49,8 @@ pub(super) struct BotGame {
     pub(super) profile: Profile,
     /// The library's template the profile's Auto Loadout names.
     pub(super) loadout: Option<LoadoutTemplate>,
+    /// The library's template Palladium's sell ship wears.
+    pub(super) sell_loadout: Option<LoadoutTemplate>,
     pub(super) rotation: game::behaviours::rotation::Setup,
     pub(super) atlas: Arc<game::atlas::Atlas>,
     pub(super) logging_out: bool,
@@ -355,12 +357,20 @@ pub(super) fn tick_once(
             (sent, false)
         }
         None => {
+            // Palladium's sell ship wears its own template, if one's set.
+            let on_sell = play.profile.module == crate::api::ModuleKind::Palladium
+                && (game::modules::palladium::role(world, &play.profile, now))
+                    == game::modules::palladium::Role::Sell;
+            let loadout = match &play.sell_loadout {
+                Some(sell) if on_sell => Some(sell),
+                _ => play.loadout.as_ref(),
+            };
             let sent = game::bot::tick(
                 crew,
                 module.as_mut(),
                 world,
                 (&play.profile, &play.profile_name),
-                play.loadout.as_ref(),
+                loadout,
                 &play.rotation,
                 &play.atlas,
                 now,
@@ -811,12 +821,16 @@ impl Fleet {
         let loadout = (profile.behaviours.auto_loadout.binding(profile.module).0)
             .and_then(|name| find_loadout(&state.loadouts, name))
             .cloned();
+        let sell_loadout = (profile.palladium.sell_loadout.as_deref())
+            .and_then(|name| find_loadout(&state.loadouts, name))
+            .cloned();
         Some(BotGame {
             events,
             account: account.name.clone(),
             profile_name,
             profile,
             loadout,
+            sell_loadout,
             rotation,
             atlas: Arc::clone(&state.atlas),
             logging_out,

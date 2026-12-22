@@ -10,7 +10,7 @@ import type { CubikonSettings } from "../generated/CubikonSettings";
 import type { DailyQuestsSettings } from "../generated/DailyQuestsSettings";
 import type { HitacSettings } from "../generated/HitacSettings";
 import { useState } from "react";
-import { call } from "../client";
+import { call, useCatalogue, useClient } from "../client";
 import { AlertDialog, AlertDialogTrigger } from "@ui-sdk/react/alert-dialog";
 import { toast } from "@ui-sdk/react/toast";
 import { buttonClass } from "../ui/button";
@@ -662,6 +662,11 @@ export function Palladium({
 }) {
   // By account: of the hangars set, each account's is one of its own.
   const own = new Set((hangars ?? []).map((h) => h.id));
+  const loadouts = useClient((s) => s.loadouts);
+  const catalogue = useCatalogue();
+  const names = [...loadouts, ...catalogue.stock].map((t) => t.name);
+  // A template gone from the library still shows as picked.
+  if (p.sellLoadout !== null && !names.includes(p.sellLoadout)) names.push(p.sellLoadout);
   const hangar = (
     label: string,
     info: InfoKey,
@@ -711,6 +716,16 @@ export function Palladium({
       >
         Sell ship: log out in the 5-2 base
       </Checkbox>
+      <Choice
+        label="Sell ship loadout"
+        info="palladium.sellLoadout"
+        width="w-56"
+        value={p.sellLoadout}
+        options={names}
+        none="Left as it is"
+        name={(n) => n}
+        onChange={(sellLoadout) => set({ sellLoadout })}
+      />
       <Checkbox checked={p.usePet} info="palladium.usePet" onChange={(usePet) => set({ usePet })}>
         Use pet
       </Checkbox>

@@ -1836,15 +1836,17 @@ impl Run {
 }
 
 /// Why the running module keeps its ship as it is: Palladium's sell ship in hangar mode, which
-/// only sells; the Galaxy Gate's spin ship, which only spins.
-fn skips(world: &World, profile: &Profile) -> Option<&'static str> {
+/// only sells (unless `template` is its own sell loadout); the Galaxy Gate's spin ship, which
+/// only spins.
+fn skips(world: &World, profile: &Profile, template: &LoadoutTemplate) -> Option<&'static str> {
     if profile.module == ModuleKind::GalaxyGate
         && crate::game::modules::spin_ship::on_spin_ship(world, &profile.galaxy_gate)
     {
         return Some("it is the Galaxy Gate's spin ship, which only spins - left as it is");
     }
     let (sell, _) = palladium::hangars(world, profile)?;
-    (profile.module == ModuleKind::Palladium && world.hangar == Some(sell))
+    let own = profile.palladium.sell_loadout.as_deref() == Some(template.name.as_str());
+    (profile.module == ModuleKind::Palladium && world.hangar == Some(sell) && !own)
         .then_some("it is Palladium's sell ship, which only sells - left as it is")
 }
 
@@ -2086,7 +2088,7 @@ impl AutoLoadout {
             .then(|| palladium::hangars(world, profile).map(|(sell, _)| sell))
             .flatten();
         // The module's own ship left as it is.
-        if let Some(why) = skips(world, profile) {
+        if let Some(why) = skips(world, profile, template) {
             self.say(format!("'{}' not applied: {why}", template.name));
             return self.stand_down(gate_exit);
         }
@@ -4866,7 +4868,7 @@ mod tests {
     }
 
     #[test]
-    fn palladiums_sell_ship_is_left_as_it_is() {
+    fn palladiums_sell_ship_is_left_as_it_is_unless_given_a_template() {
         use orbiter_protocol::ShipInitializationCommand;
         let mut world = with_hero(ShipInitializationCommand {
             userId: 1,
@@ -4904,7 +4906,13 @@ mod tests {
         // The collect ship, or another module: due.
         world.hangar = Some(1);
         assert!(tick(&world, &profile));
+        // The sell ship given its own template: that one is put on it.
         world.hangar = Some(2);
+        profile.palladium.sell_loadout = Some(fit.name.clone());
+        assert!(tick(&world, &profile));
+        profile.palladium.sell_loadout = Some("another".into());
+        assert!(!tick(&world, &profile));
+        profile.palladium.sell_loadout = None;
         profile.module = ModuleKind::default();
         assert!(tick(&world, &profile));
     }

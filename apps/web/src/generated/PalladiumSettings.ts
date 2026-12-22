@@ -9,4 +9,9 @@ export type PalladiumSettings = { sellAtCargoPercent: number,
  * Hangar mode, both set: the ship that sells on 5-2 and the one that collects on 5-3. By
  * account: each account's is the one of its own hangars here.
  */
-sellHangars: Array<number>, collectHangars: Array<number>, sellShipLogoutInBase: boolean, usePet: boolean, petGear: number, };
+sellHangars: Array<number>, collectHangars: Array<number>, sellShipLogoutInBase: boolean, 
+/**
+ * The library's template Auto Loadout puts on the sell ship (rows it doesn't name left as
+ * they are); None: the sell ship left as it is.
+ */
+sellLoadout: string | null, usePet: boolean, petGear: number, };

@@ -620,6 +620,9 @@ pub struct PalladiumSettings {
     pub sell_hangars: Vec<i32>,
     pub collect_hangars: Vec<i32>,
     pub sell_ship_logout_in_base: bool,
+    /// The library's template Auto Loadout puts on the sell ship (rows it doesn't name left as
+    /// they are); None: the sell ship left as it is.
+    pub sell_loadout: Option<String>,
     pub use_pet: bool,
     pub pet_gear: i16,
 }
@@ -631,6 +634,7 @@ impl Default for PalladiumSettings {
             sell_hangars: Vec::new(),
             collect_hangars: Vec::new(),
             sell_ship_logout_in_base: true,
+            sell_loadout: None,
             use_pet: true,
             pet_gear: 5,
         }

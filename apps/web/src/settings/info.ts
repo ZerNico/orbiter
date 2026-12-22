@@ -478,6 +478,8 @@ export const INFO = {
     "The only ship that collects palladium, and only in 5-3. Saved per account",
   "palladium.sellShipLogoutInBase":
     "On: the sell ship flies into the 5-2 base and logs out there to switch back to the collect ship. Off: it logs out where it stands",
+  "palladium.sellLoadout":
+    "Auto Loadout puts this template on the sell ship, e.g. a repair bot. Rows it doesn't name stay as they are. None: the sell ship is left as it is",
   "palladium.usePet": "Manage the pet while the collect ship farms",
   "palladium.petGear": "Gear the pet uses while farming",
 

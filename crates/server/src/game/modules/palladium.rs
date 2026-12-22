@@ -81,12 +81,21 @@ fn lots_known(world: &World) -> bool {
         || (world.hero.as_ref()).is_some_and(|h| h.cargo_max > 0 && i64::from(h.cargo) < LOT)
 }
 
+/// The sell ship docked with nothing to sell (revived at a base after a death): it switches back
+/// from there, not flown to 5-2 first.
+fn docked_empty(world: &World) -> bool {
+    world.equip_ready && lots_known(world) && lots(world) == 0
+}
+
 /// Where travel takes the ship: the collect ship to 5-3, the sell ship to 5-2 (to log out in its
-/// base, if so set), else the working map.
+/// base, if so set, unless [`docked_empty`]), else the working map.
 pub fn travel_target(world: &World, profile: &Profile, now: Ms) -> Option<u32> {
     match role(world, profile, now) {
         Role::Collect => Some(COLLECT_MAP),
-        Role::Sell if profile.palladium.sell_ship_logout_in_base || lots(world) > 0 => {
+        Role::Sell
+            if lots(world) > 0
+                || (profile.palladium.sell_ship_logout_in_base && !docked_empty(world)) =>
+        {
             Some(SELL_MAP)
         }
         Role::Sell | Role::Unknown => None,
@@ -283,8 +292,11 @@ impl Module for Palladium {
             }
             Role::Sell => {
                 // The Ore Seller sells what there is; nothing left, back to the collect ship
-                // (from the 5-2 base, if so set: the logout flies there).
-                let there = !p.sell_ship_logout_in_base || world.map_id == Some(SELL_MAP);
+                // (from the 5-2 base, if so set: the logout flies there; docked at another base
+                // with nothing aboard, from there).
+                let there = !p.sell_ship_logout_in_base
+                    || world.map_id == Some(SELL_MAP)
+                    || docked_empty(world);
                 let settled = self.cargo_since.is_some_and(|at| now >= at + SETTLE);
                 // Docked counts as a peace area: the 5-2 pirate base isn't one, and fighting a
                 // pirate there undocked the sell ship and kept it from ever switching back.
@@ -458,6 +470,29 @@ mod tests {
         orders_of(&mut module, &w, &profile, 1000);
         let o = orders_of(&mut module, &w, &profile, 7000);
         assert_eq!((o.hangar, module.farm.target()), (Some((1, true)), None));
+    }
+
+    /// Live: the sell ship destroyed, revived at the 3-8 base with no repair, flew off to log out
+    /// on 5-2 and was destroyed again on the way, over and over.
+    #[test]
+    fn the_sell_ship_revived_elsewhere_with_nothing_aboard_switches_back_from_its_base() {
+        let profile = profile();
+        let mut w = world(28, 0, 2);
+        let mut module = Palladium::new(1);
+        // In space on 3-8: off to 5-2 to log out there.
+        assert_eq!(travel_target(&w, &profile, 0), Some(SELL_MAP));
+        assert_eq!(orders_of(&mut module, &w, &profile, 1000).hangar, None);
+        // Docked: no trip, back to the collect ship from here.
+        w.equip_ready = true;
+        assert_eq!(travel_target(&w, &profile, 0), None);
+        assert_eq!(
+            orders_of(&mut module, &w, &profile, 7000).hangar,
+            Some((1, true))
+        );
+        // Palladium aboard: still off to 5-2 to sell it.
+        let mut w = world(28, 90, 2);
+        w.equip_ready = true;
+        assert_eq!(travel_target(&w, &profile, 0), Some(SELL_MAP));
     }
 
     #[test]
