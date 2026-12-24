@@ -20,4 +20,4 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Tag latest
-        run: docker buildx imagetools create -t ghcr.io/zernico/orbiter:latest "ghcr.io/zernico/orbiter:${{ github.event.release.tag_name }}"
+        run: docker buildx imagetools create -t ghcr.io/byzeni/orbiter:latest "ghcr.io/byzeni/orbiter:${{ github.event.release.tag_name }}"

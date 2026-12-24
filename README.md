@@ -13,7 +13,7 @@ A DarkOrbit bot with a web UI, for many accounts at once. It runs as a desktop a
 
 ### Desktop
 
-Download the installer for your system from [Releases](https://github.com/ZerNico/orbiter/releases): a `.dmg` for
+Download the installer for your system from [Releases](https://github.com/byzeni/orbiter/releases): a `.dmg` for
 macOS (Apple Silicon), `-setup.exe` for Windows, an `.AppImage` or `.deb` for Linux. The server runs inside the app;
 there's no login, and accounts live in the OS's app-data folder.
 
@@ -29,7 +29,7 @@ When a login meets a captcha, the app opens a window to solve it in.
 
 ### Docker
 
-The image is `ghcr.io/zernico/orbiter` (amd64 and arm64). While the repository is private, log in to the registry
+The image is `ghcr.io/byzeni/orbiter` (amd64 and arm64). While the repository is private, log in to the registry
 once with a [token](https://github.com/settings/tokens) that has `read:packages`:
 
 ```sh
@@ -126,7 +126,7 @@ git push origin main v0.2.0
 ```
 
 The tag starts `release.yaml`. It builds the desktop installers on their own runners (macOS arm64 dmg, Windows x64
-setup, Linux x64 AppImage and deb) and the Docker image for amd64 and arm64, pushed as `ghcr.io/zernico/orbiter:v0.2.0`.
+setup, Linux x64 AppImage and deb) and the Docker image for amd64 and arm64, pushed as `ghcr.io/byzeni/orbiter:v0.2.0`.
 Then it creates a draft GitHub release with the installers and the commits since the previous tag. Check the draft
 and publish it by hand; publishing moves the image's `latest` tag to it. A tag that doesn't match Cargo.toml's
 version fails the build. Running the Build workflow by hand is a dry run: the installers as the run's artifacts
