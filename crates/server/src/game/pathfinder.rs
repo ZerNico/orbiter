@@ -26,9 +26,17 @@ const POINT_DISTANCE: f64 = 100.0;
 /// And this far outside it.
 const MARGIN: f64 = 25.0;
 /// A wall's edge is kept this far off: no way runs along one or stops on one. The server stops
-/// a ship where its way meets a wall, and one stopped where two walls touch (5-2's station) can
-/// never leave: each step out is into one of them.
-const EDGE_CLEARANCE: f64 = 10.0;
+/// a ship where its way meets a wall, a little beyond the wall it shows, and one stopped where
+/// two walls touch (5-2's station) can never leave: each step out is into one of them.
+const EDGE_CLEARANCE: f64 = 30.0;
+/// A wall's corner is gone around this far out on each side, or, where that isn't free, just
+/// past the clearance.
+const CORNER_CLEARANCE: f64 = 130.0;
+const CORNER_CLEARANCE_NEAR: f64 = EDGE_CLEARANCE + 10.0;
+/// A ship at a wall first leaves it this far out from the wall's side; a destination at one is
+/// moved just past the clearance.
+const ESCAPE_CLEARANCE: f64 = EDGE_CLEARANCE + 150.0;
+const GOAL_CLEARANCE: f64 = EDGE_CLEARANCE + 5.0;
 /// A battle station's weapon module shoots this far.
 const STATION_RANGE: f64 = 800.0;
 const MINE_RANGE: f64 = 200.0;
@@ -107,8 +115,9 @@ impl Area {
         }
     }
 
-    /// The points a way around it goes through, just outside it.
-    fn points(&self) -> Vec<(f64, f64)> {
+    /// The points a way around it goes through: a circle's just outside it, a wall's corners
+    /// `margin` out.
+    fn points(&self, margin: f64) -> Vec<(f64, f64)> {
         match self {
             Self::Circle { x, y, r } => {
                 let count = ((std::f64::consts::TAU * r / POINT_DISTANCE) as usize).max(8);
@@ -123,7 +132,7 @@ impl Area {
                     .collect()
             }
             Self::Polygon(points) if winding(points) != 0.0 => {
-                // Each corner pushed out off both its edges, by MARGIN from each (pushed from
+                // Each corner pushed out off both its edges, by `margin` from each (pushed from
                 // the middle instead, a long thin wall's corner stays on its edge's line).
                 let n = points.len();
                 (0..n)
@@ -134,8 +143,8 @@ impl Area {
                         let (n1, n2) = (outward(points, before, p), outward(points, p, after));
                         let bend = (1.0 + n1.0 * n2.0 + n1.1 * n2.1).max(0.2);
                         Some((
-                            p.0 + (n1.0 + n2.0) / bend * MARGIN,
-                            p.1 + (n1.1 + n2.1) / bend * MARGIN,
+                            p.0 + (n1.0 + n2.0) / bend * margin,
+                            p.1 + (n1.1 + n2.1) / bend * margin,
                         ))
                     })
                     .collect()
@@ -151,8 +160,8 @@ impl Area {
                     .map(|&(x, y)| {
                         let length = (x - cx).hypot(y - cy).max(1.0);
                         (
-                            x + (x - cx) / length * MARGIN,
-                            y + (y - cy) / length * MARGIN,
+                            x + (x - cx) / length * margin,
+                            y + (y - cy) / length * margin,
                         )
                     })
                     .collect()
@@ -161,8 +170,8 @@ impl Area {
     }
 
     /// The nearest point just outside it to `p`, which is inside: past a circle's edge, or
-    /// [`MARGIN`] out from a polygon's nearest edge.
-    fn to_side(&self, (px, py): (f64, f64)) -> (f64, f64) {
+    /// `margin` out from a polygon's nearest edge.
+    fn to_side(&self, (px, py): (f64, f64), margin: f64) -> (f64, f64) {
         match self {
             Self::Circle { x, y, r } => {
                 let angle = (y - py).atan2(x - px);
@@ -173,7 +182,7 @@ impl Area {
                 .map(|(c, d)| {
                     let on = nearest_on_segment((px, py), c, d);
                     let n = outward(points, c, d);
-                    (on.0 + n.0 * MARGIN, on.1 + n.1 * MARGIN)
+                    (on.0 + n.0 * margin, on.1 + n.1 * margin)
                 })
                 .nearest_f((px, py), |&p| p)
                 .unwrap_or((px, py)),
@@ -315,8 +324,13 @@ fn way(
     size: (i32, i32),
 ) -> (Vec<(i32, i32)>, bool) {
     let start = (f64::from(from.0), f64::from(from.1));
-    let free_start = fix(areas, start, size);
-    let goal = fix(areas, (f64::from(to.0), f64::from(to.1)), size);
+    let free_start = fix(areas, start, size, ESCAPE_CLEARANCE);
+    let goal = fix(
+        areas,
+        (f64::from(to.0), f64::from(to.1)),
+        size,
+        GOAL_CLEARANCE,
+    );
     let clear = |a, b| !areas.iter().any(|area| area.crosses(a, b));
     let mut way = Vec::new();
     if dist(start, free_start) > 5.0 {
@@ -330,12 +344,14 @@ fn way(
         x >= 0.0 && y >= 0.0 && x <= f64::from(size.0) && y <= f64::from(size.1)
     };
     let mut nodes = vec![free_start, goal];
-    nodes.extend(
-        areas
-            .iter()
-            .flat_map(Area::points)
-            .filter(|&p| in_map(p) && free(areas, p)),
-    );
+    // Each corner well clear of its wall, or just past the clearance where that isn't free (a
+    // narrow passage); a corner where another wall touches has neither.
+    let usable = |p: (f64, f64)| in_map(p) && free(areas, p);
+    nodes.extend(areas.iter().flat_map(|area| {
+        let near = area.points(CORNER_CLEARANCE_NEAR);
+        (area.points(CORNER_CLEARANCE).into_iter().zip(near))
+            .filter_map(|(far, near)| [far, near].into_iter().find(|&p| usable(p)))
+    }));
     let found = match astar(&nodes, &clear) {
         Some(path) => {
             way.extend(path.into_iter().skip(1).map(|i| nodes[i]));
@@ -357,7 +373,7 @@ fn round(way: Vec<(f64, f64)>) -> Vec<(i32, i32)> {
 
 /// How far `p` is from the nearest point outside every area: how near the hero can get to it.
 pub fn closest_distance(areas: &[Area], p: (i32, i32), size: (i32, i32)) -> f64 {
-    dist(as_f(p), fix(areas, as_f(p), size))
+    dist(as_f(p), fix(areas, as_f(p), size, GOAL_CLEARANCE))
 }
 
 /// `p` is outside every area and [`EDGE_CLEARANCE`] off every wall's edge.
@@ -368,8 +384,8 @@ fn free(areas: &[Area], p: (f64, f64)) -> bool {
 }
 
 /// `p`, or the nearest point to it outside every area, off every wall's edge and within the
-/// map: just outside the side of the area it's in, else a widening spiral.
-fn fix(areas: &[Area], p: (f64, f64), size: (i32, i32)) -> (f64, f64) {
+/// map: `margin` out from the side of the area it's in, else a widening spiral.
+fn fix(areas: &[Area], p: (f64, f64), size: (i32, i32), margin: f64) -> (f64, f64) {
     let (w, h) = (f64::from(size.0), f64::from(size.1));
     let free = |q: (f64, f64)| free(areas, q);
     let mut q = p;
@@ -377,7 +393,7 @@ fn fix(areas: &[Area], p: (f64, f64), size: (i32, i32)) -> (f64, f64) {
         .iter()
         .find(|a| a.contains(q) || a.edge_within(q, EDGE_CLEARANCE))
     {
-        q = area.to_side(q);
+        q = area.to_side(q, margin);
     }
     q = (q.0.clamp(0.0, w), q.1.clamp(0.0, h));
     if free(q) {
@@ -491,7 +507,7 @@ pub fn steer(world: &mut World, profile: &Profile, to: (i32, i32), now: Ms) -> O
     // The way kept still ends where it's going now, not up to 50 short of it.
     let mut route = route;
     if let Some(end) = route.waypoints.last_mut() {
-        *end = round(vec![fix(&areas, as_f(to), size)])[0];
+        *end = round(vec![fix(&areas, as_f(to), size, GOAL_CLEARANCE)])[0];
     }
     // Near a waypoint, on to the next, if the way there from here is clear: the way out of a
     // wall's edge is a short first leg, not one to skip.
@@ -548,6 +564,69 @@ mod tests {
     use crate::game::testing::with_hero;
 
     const MAP: (i32, i32) = (21000, 13100);
+
+    /// 5-2's station as the game sends it (20 no-access walls, some flush, some only lines).
+    fn station() -> Vec<Area> {
+        let walls: [[i32; 8]; 20] = [
+            [10240, 5888, 10496, 5888, 10496, 6315, 10240, 6315],
+            [10496, 5888, 10752, 5888, 10752, 6315, 10496, 6315],
+            [10752, 5888, 11008, 5888, 11008, 6315, 10752, 6315],
+            [10752, 7168, 11008, 7168, 11008, 7168, 10752, 7168],
+            [10752, 7168, 11264, 7168, 11264, 7168, 10752, 7168],
+            [11008, 6144, 11264, 6144, 11264, 6315, 11008, 6315],
+            [11264, 6144, 11424, 6144, 11424, 6315, 11264, 6315],
+            [9216, 6400, 9216, 6400, 9216, 6912, 9216, 6912],
+            [9216, 6400, 9472, 6400, 9472, 7068, 9216, 7068],
+            [9216, 6656, 9216, 6656, 9216, 6656, 9216, 6656],
+            [9472, 6144, 9472, 6144, 9472, 6400, 9472, 6400],
+            [9472, 6144, 9728, 6144, 9728, 6144, 9472, 6144],
+            [9472, 6144, 9728, 6144, 9728, 7324, 9472, 7324],
+            [9728, 5888, 10240, 5888, 10240, 6315, 9728, 6315],
+            [9728, 5888, 9728, 5888, 9728, 6144, 9728, 6144],
+            [9728, 7083, 11264, 7083, 11264, 7168, 9728, 7168],
+            [9728, 7168, 9984, 7168, 9984, 7324, 9728, 7324],
+            [9984, 5888, 10240, 5888, 10240, 5888, 9984, 5888],
+            [9984, 7168, 10752, 7168, 10752, 7424, 9984, 7424],
+            [9984, 7424, 10240, 7424, 10240, 7552, 9984, 7552],
+        ];
+        (walls.iter())
+            .map(|w| Area::Polygon(w.chunks(2).map(|c| as_f((c[0], c[1]))).collect()))
+            .collect()
+    }
+
+    /// Ways into and out of 5-2's station keep the clearance off every wall, from the spots
+    /// ships were held at (the seam two walls share, and just under the station) too.
+    #[test]
+    fn ways_through_the_station_keep_off_its_walls() {
+        let areas = station();
+        let size = (21000, 13500);
+        let dock = (10194, 6691);
+        for from in [
+            (2800, 10900),
+            (2800, 3600),
+            (18200, 10900),
+            (10287, 7168),
+            (10720, 7168),
+            (10450, 7460),
+        ] {
+            for (a, b) in [(from, dock), (dock, from)] {
+                let (way, found) = way(&areas, a, b, size);
+                assert!(found, "{a:?} -> {b:?}: {way:?}");
+                let mut at = way[0];
+                for &next in &way[1..] {
+                    assert!(
+                        !areas.iter().any(|w| w.crosses(as_f(at), as_f(next))),
+                        "{a:?} -> {b:?}: leg {at:?} -> {next:?} of {way:?}"
+                    );
+                    at = next;
+                }
+                // Held on the seam or under it: the first point is well clear of every wall.
+                if a == from && from.1 > 7000 && from.1 < 7500 {
+                    assert!(free(&areas, as_f(way[0])), "{way:?}");
+                }
+            }
+        }
+    }
 
     fn circle(x: f64, y: f64, r: f64) -> Area {
         Area::Circle { x, y, r }
@@ -642,9 +721,10 @@ mod tests {
         ];
         let off_edges = |p: (i32, i32)| free(&areas, as_f(p));
         // Corners of the long thin wall are offset off both its edges, not along its line.
-        for p in areas[0].points() {
-            assert!((p.1 - 7168.0).abs() >= MARGIN - 0.5 || (p.1 - 7083.0).abs() >= MARGIN - 0.5);
-            assert!(!areas[0].edge_within(p, MARGIN - 0.5), "{p:?}");
+        for p in areas[0].points(CORNER_CLEARANCE) {
+            let m = CORNER_CLEARANCE - 0.5;
+            assert!((p.1 - 7168.0).abs() >= m || (p.1 - 7083.0).abs() >= m);
+            assert!(!areas[0].edge_within(p, m), "{p:?}");
         }
         // A goal in a wall or on its edge comes out of it, off every edge.
         for goal in [(10800, 7160), (10287, 7168), (10287, 7180), (11264, 7100)] {
@@ -665,8 +745,8 @@ mod tests {
         assert!(areas[0].crosses((9700.0, 7175.0), (10700.0, 7175.0)));
     }
 
-    /// 5-3: a ship 1 off a wall's side (seen live) first takes the short way out, not the leg
-    /// after it from where it is, which went into the wall for minutes.
+    /// 5-3: a ship 1 off a wall's side (seen live) first takes the way out, straight off the
+    /// side, not the leg after it from where it is, which went into the wall for minutes.
     #[test]
     fn from_a_walls_side_the_short_way_out_is_flown_first() {
         use orbiter_protocol::{
@@ -694,7 +774,10 @@ mod tests {
         );
         let areas = zones(&world);
         let next = steer(&mut world, &Profile::default(), (20967, 7399), 0).unwrap();
-        assert!(distance((27649, 6391), next) < 60.0, "{next:?}");
+        assert!(
+            distance((27649, 6391), next) <= ESCAPE_CLEARANCE + 1.0,
+            "{next:?}"
+        );
         assert!(free(&areas, as_f(next)), "{next:?}");
         // There, on along the way, clear of the wall.
         world.apply(
