@@ -382,6 +382,8 @@ pub struct PvpDefense {
     config_shield: [f64; 2],
     shield_config: Option<u8>,
     shield_switch_at: Option<Ms>,
+    /// The race's last pick logged, so a switch the game hasn't made yet is said once.
+    told_formation: Option<Formation>,
     configs: BTreeMap<(String, u8), ConfigSeen>,
     flown: Option<(u8, Ms)>,
     /// Maps fled from with attackers left there, the one we came from, an attacker near now.
@@ -1119,7 +1121,7 @@ impl PvpDefense {
     /// 10%; the rules' until there's damage both ways, and at 14% HP when they say HEART or
     /// DIAMOND.
     fn formation(
-        &self,
+        &mut self,
         world: &World,
         hero: &Hero,
         s: &PvpDefenseSettings,
@@ -1132,7 +1134,7 @@ impl PvpDefense {
 
     /// The race's pick over `rules` (the formation wanted otherwise).
     fn race_formation(
-        &self,
+        &mut self,
         world: &World,
         hero: &Hero,
         foe: &Ship,
@@ -1176,16 +1178,21 @@ impl PvpDefense {
         match choose(&fight, &owned, SWITCH_GAIN) {
             None => rules,
             Some(c) if c.switch => {
-                tracing::info!(
-                    "pvp defense: formation {:?} (kill/die {:.2}) over {current:?} ({:.2}){}",
-                    c.best.formation,
-                    c.best.score,
-                    c.current.score,
-                    if c.survive { ", surviving" } else { "" }
-                );
+                if self.told_formation.replace(c.best.formation) != Some(c.best.formation) {
+                    tracing::info!(
+                        "pvp defense: formation {:?} (kill/die {:.2}) over {current:?} ({:.2}){}",
+                        c.best.formation,
+                        c.best.score,
+                        c.current.score,
+                        if c.survive { ", surviving" } else { "" }
+                    );
+                }
                 c.best.formation
             }
-            Some(_) => current,
+            Some(_) => {
+                self.told_formation = None;
+                current
+            }
         }
     }
 
