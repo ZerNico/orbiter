@@ -3,7 +3,7 @@
 # says the request came over https (X-Forwarded-Proto).
 services:
   orbiter:
-    image: ghcr.io/zernico/orbiter:${ORBITER_VERSION:-latest}
+    image: ghcr.io/byzeni/orbiter:${ORBITER_VERSION:-latest}
     # `docker compose up -d --build` builds it from this checkout instead.
     build: .
     ports:
