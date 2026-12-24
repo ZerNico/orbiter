@@ -256,7 +256,8 @@ async fn gate_icon(_: Authed, State(app): State<Arc<App>>, Path(id): Path<String
     }
 }
 
-/// The icon, kept by the browser for a month; one the CDN lacks, a 404 kept for a day.
+/// The icon, kept by the browser for a month. An item the CDN lacks gets the transparent
+/// placeholder, kept for an hour; a gate it lacks, a 404 kept for a day.
 async fn icon(app: &App, icon: icons::Icon<'_>) -> Response {
     match app.icons.get(icon).await {
         Ok(Some(png)) => (
@@ -265,6 +266,14 @@ async fn icon(app: &App, icon: icons::Icon<'_>) -> Response {
                 (CACHE_CONTROL, "private, max-age=2592000, immutable"),
             ],
             png,
+        )
+            .into_response(),
+        Ok(None) if matches!(icon, icons::Icon::Item(..)) => (
+            [
+                (CONTENT_TYPE, "image/png"),
+                (CACHE_CONTROL, "private, max-age=3600"),
+            ],
+            icons::NONE,
         )
             .into_response(),
         Ok(None) => (

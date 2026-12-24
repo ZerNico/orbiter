@@ -16,10 +16,25 @@ const PNG_MAGIC: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 
 /// Ids whose art is under another name (the elite and veteran ships,
 /// which need the faction, have none here).
-const OVERRIDES: [(&str, &str); 3] = [
+const OVERRIDES: [(&str, &str); 5] = [
     ("ammunition_mine_smb-01", "equipment_extra_cpu_smb-01"),
     ("drone_apis", "drone_apis-5"),
     ("drone_zeus", "drone_zeus-5"),
+    ("equipment_extra_cpu_cl04k", "equipment_extra_cpu_cl04k-xs"),
+    (
+        "equipment_weapon_rocketlauncher_hst",
+        "equipment_weapon_rocketlauncher_hst-2",
+    ),
+];
+
+/// A transparent 1×1 PNG, served for an item the CDN has no icon for: an image, so a page asking
+/// for many such icons doesn't read as a scan of missing paths. The web UI hides it.
+pub const NONE: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+    0x89, 0x00, 0x00, 0x00, 0x0b, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x60, 0x00, 0x02, 0x00,
+    0x00, 0x05, 0x00, 0x01, 0x7a, 0x5e, 0xab, 0x3f, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44,
+    0xae, 0x42, 0x60, 0x82,
 ];
 
 /// An icon to serve.
@@ -123,6 +138,8 @@ pub fn valid_id(id: &str) -> bool {
 fn paths(icon: Icon<'_>) -> Vec<String> {
     match icon {
         Icon::Item(id, size) => {
+            // A shop's buy entry (`buy_ammunition_laser_lcb-10`) shows the item it buys.
+            let id = id.strip_prefix("buy_").unwrap_or(id);
             let id = (OVERRIDES.iter())
                 .find(|(from, _)| *from == id)
                 .map_or(id, |(_, to)| to);
@@ -163,7 +180,23 @@ mod tests {
             paths(Icon::Item("ammunition_mine_smb-01", 30))[0],
             "items/equipment/extra/cpu/smb-01_30x30.png"
         );
+        assert_eq!(
+            paths(Icon::Item("buy_ammunition_laser_lcb-10", 30))[0],
+            "items/ammunition/laser/lcb-10_30x30.png"
+        );
+        assert_eq!(
+            paths(Icon::Item("equipment_extra_cpu_cl04k", 30))[0],
+            "items/equipment/extra/cpu/cl04k-xs_30x30.png"
+        );
         assert_eq!(paths(Icon::Gate(12)), ["jumpgate/gate_12.png"]);
+    }
+
+    #[test]
+    fn the_placeholder_is_a_1x1_png() {
+        assert!(NONE.starts_with(&PNG_MAGIC));
+        assert_eq!(&NONE[12..16], b"IHDR");
+        assert_eq!(&NONE[16..24], [0, 0, 0, 1, 0, 0, 0, 1]);
+        assert!(NONE.ends_with(b"IEND\xae\x42\x60\x82"));
     }
 
     #[test]
