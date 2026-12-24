@@ -281,10 +281,13 @@ impl Events for GameEvents {
         self.touch();
     }
 
-    fn moved(&self, to: (i32, i32)) {
+    fn moved(&self, request: &orbiter_protocol::MoveRequest) {
         if let Some(viewer) = &self.viewer {
-            viewer.hero_moved(to);
+            viewer.hero_moved((request.targetX, request.targetY));
         }
+        // The death replay flies the hero as the bot did: the server never says where to.
+        let body = orbiter_protocol::Message::MoveRequest(request.clone()).encode();
+        self.ring.lock().unwrap().push(self.now() as u32, &body);
     }
 
     fn frame(&self, payload: &[u8]) {

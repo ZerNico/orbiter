@@ -31,7 +31,7 @@ use orbiter_protocol::compression;
 use orbiter_protocol::frame::{FrameDecoder, FrameEncoder};
 use orbiter_protocol::{
     ChannelCloseRequest, CommandType, LoginRequest, LoginResponse, LoginResponseStatus,
-    LogoutCommand, Message, ModuleBody, PROTOCOL_HASH, ReadyMessage, ReadyRequest,
+    LogoutCommand, Message, ModuleBody, MoveRequest, PROTOCOL_HASH, ReadyMessage, ReadyRequest,
     ShipInitializationCommand, UIButtonTriggerRequest, UIWindowUpdateRequest, VersionCommand,
     VersionRequest,
 };
@@ -186,14 +186,14 @@ pub trait Events: Send + Sync {
     /// The message's raw body, before decoding, for recordings.
     fn frame(&self, payload: &[u8]);
     /// A move went to the server (the server never says where the hero flies; the game window
-    /// viewer is told this way).
-    fn moved(&self, _to: (i32, i32)) {}
+    /// viewer and the death replay are told this way).
+    fn moved(&self, _move: &MoveRequest) {}
 }
 
 /// Tells `events` where a move sent to the server goes.
 fn moved(events: &dyn Events, message: &Message) {
     if let Message::MoveRequest(m) = message {
-        events.moved((m.targetX, m.targetY));
+        events.moved(m);
     }
 }
 

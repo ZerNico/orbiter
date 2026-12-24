@@ -75,6 +75,11 @@ pub fn read(bytes: &[u8], log: &str, saved_unix_ms: u64) -> Result<ReplayView, S
             view.packets.push((at, index));
         }
         let Some(message) = message else { continue };
+        // The bot's own move: the hero flies as it did live.
+        if let Message::MoveRequest(m) = &message {
+            world.move_hero_out(m.targetX, m.targetY, u64::from(at));
+            continue;
+        }
         let before = Before::of(&world);
         let event = marks_before(&world, &message, at, &mut last_hit);
         world.apply(&message, u64::from(at));
@@ -403,6 +408,38 @@ mod tests {
         assert_eq!(view.log[0].at, 171_000 - 70_000);
         assert_eq!(view.log[1].at, 171_000);
         assert_eq!(view.log[2].at, 171_000);
+    }
+
+    #[test]
+    fn the_hero_flies_where_the_bot_sent_it() {
+        let hero = Message::ShipInitializationCommand(ShipInitializationCommand {
+            userId: 7,
+            mapId: 1,
+            x: 1000,
+            y: 1000,
+            speed: 300,
+            hitPoints: 100_000,
+            hitMax: 100_000,
+            ..Default::default()
+        });
+        let sent = Message::MoveRequest(MoveRequest {
+            positionX: 1000,
+            positionY: 1000,
+            targetX: 4000,
+            targetY: 1000,
+        });
+        let bodies = [
+            (0, hero.encode()),
+            (1000, sent.encode()),
+            (6000, vec![0, 0]),
+        ];
+        let frames: Vec<(u32, &[u8])> = bodies.iter().map(|(a, b)| (*a, b.as_slice())).collect();
+        let mut bytes = Vec::new();
+        crate::replay::write_recording(&mut bytes, &frames).unwrap();
+        let view = read(&bytes, "", 6000).unwrap();
+        let at_3 = &view.frames[3];
+        assert_eq!((at_3.at, at_3.x, at_3.y), (3000, 1600, 1000));
+        assert_eq!(at_3.target, Some(crate::api::MapPoint { x: 4000, y: 1000 }));
     }
 
     #[test]
